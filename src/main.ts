@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= Config ================= */
 type ElementId = 'water' | 'earth' | 'fire' | 'air';
@@ -22,6 +23,9 @@ const ICONS: Record<ElementId, string> = {
   fire: '<svg viewBox="0 0 24 24" fill="#ff7043"><path d="M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z"/><path d="M12 21.5a3 3 0 0 1-3-3c0-1.8 1.6-2.8 3-4.6 1.4 1.8 3 2.8 3 4.6a3 3 0 0 1-3 3z" fill="#ffca28"/></svg>',
   air: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff59d" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M2 13h14a3 3 0 1 1-3 3"/><path d="M4 18h7"/></svg>',
 };
+/* Colorblind-safe element shapes (Round 12): identity never relies on color alone */
+const EL_SHAPE: Record<ElementId, string> = { water: '●', earth: '▲', fire: '◆', air: '■' };
+const shapeTag = (el: ElementId) => settings.shapes ? `<span class="elShape" aria-hidden="true">${EL_SHAPE[el]}</span>` : '';
 const ELEMENTS: Record<ElementId, ElementDef> = {
   water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb?v=4', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
     recolor: [['outfit', 0x1565c0], ['shoes', 0x0d47a1], ['hair', 0x263238]], icon: ICONS.water, lightName: 'سوط الماء', heavyName: 'الموجة العاتية' },
@@ -37,9 +41,11 @@ const $ = (id: string) => document.getElementById(id)!;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /* Persistent settings (versioned) */
-interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; ambient: number; lockOn: boolean; bloom: boolean; reduceFlash: boolean; bigHud: boolean; showFps: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean; qualityMode: 'auto' | 'high' | 'balanced' | 'perf'; fpsCap30: boolean }
+interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; ambient: number; lockOn: boolean; bloom: boolean; reduceFlash: boolean; bigHud: boolean; showFps: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean; qualityMode: 'auto' | 'high' | 'balanced' | 'perf'; fpsCap30: boolean;
+  /* Round 12 accessibility + minimal fight text (default: text must never cover the opponent) */
+  fightText: 'minimal' | 'full' | 'hidden'; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.7, sfx: 1, ambient: 0.8, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2 },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
@@ -48,12 +54,21 @@ function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stri
   settings.btnScale = num(settings.btnScale, 0.8, 1.4, 1.15);
   settings.btnOpacity = num(settings.btnOpacity, 0.45, 1, 0.94);
   settings.camSens = num(settings.camSens, 0.5, 1.8, 1);
-  settings.music = num(settings.music, 0, 1, 0.7);
+  settings.music = num(settings.music, 0, 1, 0.45);
   settings.sfx = num(settings.sfx, 0, 1, 1);
-  settings.ambient = num(settings.ambient, 0, 1, 0.8);
+  settings.ambient = num(settings.ambient, 0, 1, 0.5);
+  /* Round 12 audio pass: one-time rebalance for existing saves (music/ambient
+     were overpowering SFX on phone speakers) */
+  if (settings.audioMixV !== 2) { settings.music *= 0.62; settings.ambient *= 0.62; settings.audioMixV = 2; }
   settings.padDeadzone = num(settings.padDeadzone, 0.05, 0.4, 0.18);
   if (!['auto', 'high', 'balanced', 'perf'].includes(settings.qualityMode)) settings.qualityMode = 'auto';
   settings.fpsCap30 = !!settings.fpsCap30;
+  if (!['minimal', 'full', 'hidden'].includes(settings.fightText)) settings.fightText = 'minimal';
+  settings.captions = settings.captions !== false;
+  settings.blockHold = settings.blockHold !== false;
+  settings.shapes = settings.shapes !== false;
+  settings.shakeAmt = num(settings.shakeAmt, 0, 1, 1);
+  settings.flashAmt = num(settings.flashAmt, 0, 1, 1);
   if (!settings.layout || typeof settings.layout !== 'object') settings.layout = {};
 }
 
@@ -66,12 +81,16 @@ class GameAudio {
     try {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.55 * settings.sfx;
+      /* Round 12 audio pass: warmth lowpass tames phone-speaker hiss;
+         music now goes through the same limiter (it bypassed it before) */
+      const warmth = this.ctx.createBiquadFilter(); warmth.type = 'lowpass';
+      warmth.frequency.value = 7600; warmth.Q.value = 0.4;
       const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 8;
-      comp.attack.value = 0.003; comp.release.value = 0.24;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.muted ? 0 : 0.5 * settings.music;
-      this.musicGain.connect(this.ctx.destination);
+      comp.threshold.value = -16; comp.knee.value = 24; comp.ratio.value = 10;
+      comp.attack.value = 0.003; comp.release.value = 0.28;
+      this.master.connect(warmth); warmth.connect(comp); comp.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.muted ? 0 : 0.42 * settings.music;
+      this.musicGain.connect(comp);
       this.startAmbient();
       this.startMusic();
     } catch { /* no audio */ }
@@ -80,7 +99,7 @@ class GameAudio {
   applyVolumes() {
     if (!this.ctx) return; const t = this.ctx.currentTime;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55 * settings.sfx, t, 0.03);
-    if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.5 * settings.music, t, 0.03);
+    if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.42 * settings.music, t, 0.03);
   }
   private noiseBuf(): AudioBuffer { return this.noiseBufFor(this.ctx!); }
   /* ===== Round 7: realistic per-action SFX recipes (procedural, no samples) =====
@@ -114,8 +133,10 @@ class GameAudio {
     const src = c.createBufferSource(); src.buffer = this.noiseBufFor(c); src.loop = true;
     src.playbackRate.value = o.rate ?? rand(0.92, 1.08);
     const f = c.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 0.9;
-    f.frequency.setValueAtTime(Math.max(30, o.f0), t);
-    if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1), t + o.dur);
+    /* cap harsh highs: nothing screams above ~4.2kHz on a phone speaker */
+    const capF = (x: number) => clamp(x, 30, 4200);
+    f.frequency.setValueAtTime(capF(o.f0), t);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(capF(o.f1), t + o.dur);
     const g = c.createGain(); const atk = o.atk ?? 0.012;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(o.g, t + atk);
@@ -125,8 +146,9 @@ class GameAudio {
   }
   private tn(c: BaseAudioContext, dest: AudioNode, t: number, o: { type?: OscillatorType; f0: number; f1?: number; dur: number; g: number; atk?: number; pan?: number }) {
     const osc = c.createOscillator(); osc.type = o.type || 'sine';
-    osc.frequency.setValueAtTime(Math.max(24, o.f0), t);
-    if (o.f1) osc.frequency.exponentialRampToValueAtTime(Math.max(24, o.f1), t + o.dur);
+    const vary = rand(0.988, 1.012); // per-trigger pitch variation: less repetition fatigue
+    osc.frequency.setValueAtTime(Math.max(24, o.f0 * vary), t);
+    if (o.f1) osc.frequency.exponentialRampToValueAtTime(Math.max(24, o.f1 * vary), t + o.dur);
     const g = c.createGain(); const atk = o.atk ?? 0.008;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(o.g, t + atk);
@@ -137,13 +159,13 @@ class GameAudio {
   /** short random bursts: fire crackle, gravel, ice/glass crack, sparks */
   private crack(c: BaseAudioContext, dest: AudioNode, t: number, n: number, span: number, freq: number, g: number, pan = 0, type: BiquadFilterType = 'highpass') {
     for (let i = 0; i < n; i++) {
-      this.nz(c, dest, t + Math.random() * span, { dur: rand(0.02, 0.07), type, f0: freq * rand(0.7, 1.5), q: 0.7, g: g * rand(0.4, 1), atk: 0.002, pan: pan + rand(-0.15, 0.15) });
+      this.nz(c, dest, t + Math.random() * span, { dur: rand(0.02, 0.07), type, f0: Math.min(freq, 3200) * rand(0.7, 1.25), q: 0.7, g: g * 0.72 * rand(0.4, 1), atk: 0.002, pan: pan + rand(-0.15, 0.15) });
     }
   }
   /** water droplets: tiny pitch-dropping sine blips */
   private drops(c: BaseAudioContext, dest: AudioNode, t: number, n: number, span: number, g: number, pan = 0) {
     for (let i = 0; i < n; i++) {
-      const f0 = rand(950, 2500);
+      const f0 = rand(680, 1650); // droplet body, not piercing blips
       this.tn(c, dest, t + Math.random() * span, { f0, f1: f0 * rand(0.42, 0.6), dur: rand(0.05, 0.11), g: g * rand(0.5, 1), atk: 0.003, pan: pan + rand(-0.2, 0.2) });
     }
   }
@@ -158,7 +180,7 @@ class GameAudio {
   private voice(c: BaseAudioContext, dest: AudioNode, t: number, syllables: { f0: number; f1: number; dur: number; formant: number }[], g: number, pan = 0) {
     let at = t;
     for (const sy of syllables) {
-      const osc = c.createOscillator(); osc.type = 'sawtooth';
+      const osc = c.createOscillator(); osc.type = 'triangle'; // softer than sawtooth: less robotic harshness
       osc.frequency.setValueAtTime(sy.f0, at);
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, sy.f1), at + sy.dur);
       const vib = c.createOscillator(); vib.frequency.value = 26;
@@ -169,7 +191,7 @@ class GameAudio {
       out.gain.linearRampToValueAtTime(g, at + 0.035);
       out.gain.setValueAtTime(g, at + Math.max(0.04, sy.dur - 0.06));
       out.gain.exponentialRampToValueAtTime(0.0008, at + sy.dur);
-      for (const [mult, q, gg] of [[1, 6, 1], [2.55, 9, 0.45], [4.1, 11, 0.18]] as const) {
+      for (const [mult, q, gg] of [[1, 4.5, 1], [2.4, 6, 0.32], [3.6, 8, 0.1]] as const) {
         const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
         f.frequency.setValueAtTime(sy.formant * mult, at);
         f.frequency.exponentialRampToValueAtTime(sy.formant * mult * 0.82, at + sy.dur);
@@ -177,8 +199,14 @@ class GameAudio {
         osc.connect(f); f.connect(fg); fg.connect(out);
       }
       const breath = c.createBiquadFilter(); breath.type = 'highpass'; breath.frequency.value = 2400;
-      const bg = c.createGain(); bg.gain.value = 0.05;
+      const bg = c.createGain(); bg.gain.value = 0.014;
       osc.connect(breath); breath.connect(bg); bg.connect(out);
+      /* Warm direct body: triangle + narrow formants alone measured almost
+         silent for grunt/annCombo; a lowpassed fundamental restores presence
+         without bringing back sawtooth harshness. */
+      const body = c.createBiquadFilter(); body.type = 'lowpass'; body.frequency.value = 900; body.Q.value = 0.5;
+      const bodyG = c.createGain(); bodyG.gain.value = 0.38;
+      osc.connect(body); body.connect(bodyG); bodyG.connect(out);
       out.connect(this.out(c, dest, pan));
       osc.start(at); osc.stop(at + sy.dur + 0.05);
       vib.start(at); vib.stop(at + sy.dur + 0.05);
@@ -190,10 +218,10 @@ class GameAudio {
     switch (name) {
       /* ---- throws: each element sounds like the real material in flight ---- */
       case 'throwWater': // liquid whoosh + droplets trailing
-        this.nz(c, dest, t, { dur: 0.42 * s, type: 'bandpass', f0: 520, f1: 1750, q: 1.15, g: 0.46 * v, atk: 0.05, pan: p });
-        this.nz(c, dest, t, { dur: 0.3 * s, type: 'lowpass', f0: 950, f1: 420, g: 0.2 * v, atk: 0.04, pan: p });
+        this.nz(c, dest, t, { dur: 0.42 * s, type: 'bandpass', f0: 420, f1: 1150, q: 1.0, g: 0.42 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t, { dur: 0.3 * s, type: 'lowpass', f0: 800, f1: 380, g: 0.3 * v, atk: 0.04, pan: p });
         this.tn(c, dest, t, { f0: 330, f1: 175, dur: 0.24, g: 0.1 * v, atk: 0.03, pan: p }); // liquid glug
-        this.drops(c, dest, t + 0.05, big ? 9 : 6, 0.34, 0.055 * v, p);
+        this.drops(c, dest, t + 0.05, big ? 7 : 5, 0.34, 0.04 * v, p);
         break;
       case 'waveCast': // a wall of water surging forward
         this.nz(c, dest, t, { dur: 0.85, type: 'lowpass', f0: 1500, f1: 380, g: 0.5 * v, atk: 0.14, pan: p });
@@ -202,8 +230,8 @@ class GameAudio {
         this.tn(c, dest, t, { f0: 150, f1: 62, dur: 0.6, g: 0.22 * v, atk: 0.1, pan: p });
         break;
       case 'splash': // water impact burst
-        this.nz(c, dest, t, { dur: 0.38 * s, type: 'lowpass', f0: 2600, f1: 480, g: 0.42 * v, atk: 0.008, pan: p });
-        this.nz(c, dest, t, { dur: 0.22, type: 'bandpass', f0: 1100, f1: 2400, q: 0.9, g: 0.22 * v, atk: 0.006, pan: p });
+        this.nz(c, dest, t, { dur: 0.38 * s, type: 'lowpass', f0: 1650, f1: 430, g: 0.46 * v, atk: 0.008, pan: p });
+        this.nz(c, dest, t, { dur: 0.22, type: 'bandpass', f0: 850, f1: 1500, q: 0.9, g: 0.16 * v, atk: 0.006, pan: p });
         this.drops(c, dest, t + 0.02, big ? 16 : 10, 0.42, 0.07 * v, p);
         this.tn(c, dest, t, { f0: 165, f1: 68, dur: 0.26, g: 0.2 * v, pan: p });
         break;
@@ -233,13 +261,13 @@ class GameAudio {
         break;
       case 'throwFire': // fireball: roaring whoosh + crackle
         this.nz(c, dest, t, { dur: 0.48 * s, type: 'bandpass', f0: 380, f1: 1250, q: 0.85, g: 0.38 * v, atk: 0.045, pan: p });
-        this.nz(c, dest, t, { dur: 0.4 * s, type: 'lowpass', f0: 720, f1: 300, g: 0.28 * v, atk: 0.04, pan: p });
-        this.crack(c, dest, t + 0.02, big ? 16 : 10, 0.4, 2600, 0.06 * v, p);
+        this.nz(c, dest, t, { dur: 0.4 * s, type: 'lowpass', f0: 640, f1: 280, g: 0.36 * v, atk: 0.04, pan: p });
+        this.crack(c, dest, t + 0.02, big ? 13 : 8, 0.4, 1750, 0.045 * v, p);
         this.tn(c, dest, t, { type: 'sawtooth', f0: 92, f1: 58, dur: 0.42, g: 0.07 * v, atk: 0.05, pan: p });
         break;
       case 'fireImpact':
         this.nz(c, dest, t, { dur: 0.42 * s, type: 'lowpass', f0: 1900, f1: 320, g: 0.44 * v, atk: 0.008, pan: p });
-        this.crack(c, dest, t, big ? 18 : 11, 0.45, 2400, 0.08 * v, p);
+        this.crack(c, dest, t, big ? 14 : 9, 0.45, 1700, 0.06 * v, p);
         this.tn(c, dest, t, { f0: 140, f1: 44, dur: 0.34, g: 0.34 * v, pan: p });
         break;
       case 'explosion':
@@ -250,13 +278,13 @@ class GameAudio {
         this.tn(c, dest, t + 0.16, { f0: 84, f1: 34, dur: 0.6, g: 0.3 * v, atk: 0.01, pan: p }); // echo thump
         break;
       case 'meteorFall': // descending scream of fire
-        this.nz(c, dest, t, { dur: 0.78, type: 'bandpass', f0: 2400, f1: 480, q: 1.6, g: 0.5 * v, atk: 0.1, pan: p });
+        this.nz(c, dest, t, { dur: 0.78, type: 'bandpass', f0: 1550, f1: 430, q: 1.3, g: 0.42 * v, atk: 0.1, pan: p });
         this.crack(c, dest, t + 0.1, 12, 0.6, 2400, 0.06 * v, p);
         this.tn(c, dest, t, { type: 'sawtooth', f0: 320, f1: 90, dur: 0.78, g: 0.05 * v, atk: 0.12, pan: p });
         break;
       case 'throwAir': // wind blade gust
-        this.nz(c, dest, t, { dur: 0.4 * s, type: 'bandpass', f0: 850, f1: 2500, q: 2.4, g: 0.52 * v, atk: 0.05, pan: p });
-        this.nz(c, dest, t + 0.12, { dur: 0.34, type: 'bandpass', f0: 2100, f1: 760, q: 2.2, g: 0.36 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t, { dur: 0.4 * s, type: 'bandpass', f0: 640, f1: 1550, q: 1.35, g: 0.5 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t + 0.12, { dur: 0.34, type: 'bandpass', f0: 1450, f1: 620, q: 1.3, g: 0.3 * v, atk: 0.05, pan: p });
         break;
       case 'airImpact':
         this.nz(c, dest, t, { dur: 0.36 * s, type: 'bandpass', f0: 1600, f1: 520, q: 1.7, g: 0.34 * v, atk: 0.01, pan: p });
@@ -268,35 +296,35 @@ class GameAudio {
         this.nz(c, dest, t, { dur: 1.1, type: 'lowpass', f0: 480, f1: 220, g: 0.22 * v, atk: 0.3, pan: p });
         break;
       case 'vacuum': // suction: pitch collapses inward
-        this.nz(c, dest, t, { dur: 1.2, type: 'bandpass', f0: 2600, f1: 300, q: 2.4, g: 0.4 * v, atk: 0.14, pan: p });
+        this.nz(c, dest, t, { dur: 1.2, type: 'bandpass', f0: 1650, f1: 300, q: 1.7, g: 0.38 * v, atk: 0.14, pan: p });
         this.tn(c, dest, t, { type: 'sine', f0: 880, f1: 110, dur: 1.05, g: 0.12 * v, atk: 0.16, pan: p });
         this.crack(c, dest, t + 0.15, 8, 0.8, 3000, 0.035 * v, p);
         break;
       /* ---- sub-bending ---- */
       case 'iceCast': // crystal spikes erupting
-        this.partials(c, dest, t, 1568, [1, 1.335, 1.782, 2.67], 0.55, 0.13 * v, p, 'sine');
-        this.crack(c, dest, t, 12, 0.3, 4200, 0.08 * v, p);
-        this.nz(c, dest, t, { dur: 0.4, type: 'highpass', f0: 3200, f1: 1500, g: 0.14 * v, atk: 0.02, pan: p }); // frost hiss
+        this.partials(c, dest, t, 1175, [1, 1.335, 1.782, 2.4], 0.55, 0.11 * v, p, 'sine');
+        this.crack(c, dest, t, 10, 0.3, 2900, 0.06 * v, p);
+        this.nz(c, dest, t, { dur: 0.4, type: 'bandpass', f0: 2100, f1: 1100, q: 1.1, g: 0.1 * v, atk: 0.02, pan: p }); // frost hiss
         break;
       case 'iceFreeze': // prison snapping shut
-        this.crack(c, dest, t, 18, 0.22, 4600, 0.11 * v, p);
+        this.crack(c, dest, t, 14, 0.22, 3000, 0.08 * v, p);
         this.partials(c, dest, t + 0.04, 1175, [1, 1.5, 2.02, 2.99], 0.8, 0.15 * v, p, 'sine');
         this.nz(c, dest, t, { dur: 0.55, type: 'bandpass', f0: 2400, f1: 700, q: 1.4, g: 0.2 * v, atk: 0.03, pan: p });
         this.tn(c, dest, t, { f0: 196, f1: 82, dur: 0.4, g: 0.18 * v, pan: p });
         break;
       case 'iceCrack': // shattering
-        this.crack(c, dest, t, 16, 0.26, 4800, 0.1 * v, p);
-        this.partials(c, dest, t, 2093, [1, 1.26, 1.68], 0.4, 0.09 * v, p, 'sine');
+        this.crack(c, dest, t, 13, 0.26, 3000, 0.075 * v, p);
+        this.partials(c, dest, t, 1568, [1, 1.26, 1.68], 0.4, 0.08 * v, p, 'sine');
         this.drops(c, dest, t + 0.05, 5, 0.3, 0.04 * v, p);
         break;
       case 'metalZing': // blade slicing air
-        this.nz(c, dest, t, { dur: 0.24, type: 'bandpass', f0: 1800, f1: 5200, q: 3.2, g: 0.36 * v, atk: 0.02, pan: p });
-        this.partials(c, dest, t, 2637, [1, 1.51, 2.09], 0.3, 0.12 * v, p);
+        this.nz(c, dest, t, { dur: 0.24, type: 'bandpass', f0: 1500, f1: 3100, q: 2.2, g: 0.28 * v, atk: 0.02, pan: p });
+        this.partials(c, dest, t, 1975, [1, 1.51, 2.09], 0.3, 0.09 * v, p);
         break;
       case 'metalClang':
-        this.partials(c, dest, t, 1244, [1, 1.5, 2.02, 2.74, 3.76], 0.5, 0.16 * v, p, 'square');
-        this.nz(c, dest, t, { dur: 0.08, type: 'highpass', f0: 3800, g: 0.16 * v, atk: 0.002, pan: p });
-        this.crack(c, dest, t + 0.02, 6, 0.18, 5200, 0.05 * v, p); // sparks
+        this.partials(c, dest, t, 932, [1, 1.5, 2.02, 2.74, 3.4], 0.5, 0.13 * v, p, 'triangle');
+        this.nz(c, dest, t, { dur: 0.08, type: 'bandpass', f0: 2600, q: 1.2, g: 0.1 * v, atk: 0.002, pan: p });
+        this.crack(c, dest, t + 0.02, 5, 0.18, 3000, 0.035 * v, p); // sparks
         break;
       case 'cableWhip':
         this.nz(c, dest, t, { dur: 0.3, type: 'bandpass', f0: 3400, f1: 620, q: 2.6, g: 0.3 * v, atk: 0.03, pan: p });
@@ -304,14 +332,14 @@ class GameAudio {
         this.partials(c, dest, t + 0.24, 1568, [1, 1.5, 2.02], 0.34, 0.1 * v, p, 'square');
         break;
       case 'lightningCharge': // crackling build-up
-        this.crack(c, dest, t, 22, 0.32, 5200, 0.12 * v, p);
+        this.crack(c, dest, t, 16, 0.32, 3000, 0.085 * v, p);
         this.tn(c, dest, t, { type: 'sawtooth', f0: 190, f1: 1450, dur: 0.34, g: 0.045 * v, atk: 0.1, pan: p });
-        this.nz(c, dest, t, { dur: 0.34, type: 'highpass', f0: 4200, f1: 6800, g: 0.17 * v, atk: 0.12, pan: p });
+        this.nz(c, dest, t, { dur: 0.34, type: 'bandpass', f0: 2600, f1: 3600, q: 1.4, g: 0.11 * v, atk: 0.12, pan: p });
         break;
       case 'thunder': // crack + rolling rumble
-        this.nz(c, dest, t, { dur: 0.34, type: 'highpass', f0: 5600, f1: 900, g: 0.62 * v, atk: 0.002, pan: p });
-        this.crack(c, dest, t, 10, 0.16, 6000, 0.12 * v, p);
-        this.nz(c, dest, t + 0.06, { dur: 1.15, type: 'lowpass', f0: 640, f1: 90, g: 0.5 * v, atk: 0.03, pan: p });
+        this.nz(c, dest, t, { dur: 0.34, type: 'bandpass', f0: 3400, f1: 800, q: 0.9, g: 0.5 * v, atk: 0.002, pan: p });
+        this.crack(c, dest, t, 8, 0.16, 3200, 0.09 * v, p);
+        this.nz(c, dest, t + 0.06, { dur: 1.45, type: 'lowpass', f0: 560, f1: 80, g: 0.52 * v, atk: 0.03, pan: p });
         this.tn(c, dest, t, { f0: 118, f1: 30, dur: 0.8, g: 0.5 * v, atk: 0.004, pan: p });
         break;
       /* ---- body / combat ---- */
@@ -337,7 +365,7 @@ class GameAudio {
         this.tn(c, dest, t, { f0: 147, f1: 74, dur: 0.2, g: 0.24 * v, pan: p });
         break;
       case 'blockFire': // sizzle against flame shield
-        this.nz(c, dest, t, { dur: 0.3, type: 'highpass', f0: 3400, f1: 5200, g: 0.2 * v, atk: 0.006, pan: p });
+        this.nz(c, dest, t, { dur: 0.3, type: 'bandpass', f0: 2100, f1: 2900, q: 1.1, g: 0.14 * v, atk: 0.006, pan: p });
         this.crack(c, dest, t, 9, 0.24, 2800, 0.06 * v, p);
         this.tn(c, dest, t, { f0: 330, f1: 196, dur: 0.18, g: 0.13 * v, pan: p });
         break;
@@ -346,7 +374,7 @@ class GameAudio {
         this.tn(c, dest, t, { f0: 523, f1: 349, dur: 0.16, g: 0.1 * v, pan: p });
         break;
       case 'parry': // perfect deflect ring
-        this.partials(c, dest, t, 1760, [1, 1.5, 2.01, 2.99], 0.6, 0.16 * v, p, 'sine');
+        this.partials(c, dest, t, 1318, [1, 1.5, 2.01, 2.7], 0.6, 0.13 * v, p, 'sine');
         this.nz(c, dest, t, { dur: 0.22, type: 'bandpass', f0: 2600, f1: 900, q: 2, g: 0.2 * v, atk: 0.004, pan: p });
         break;
       case 'dashWater':
@@ -362,7 +390,7 @@ class GameAudio {
         this.crack(c, dest, t, 8, 0.28, 2600, 0.05 * v, p);
         break;
       case 'dashAir':
-        this.nz(c, dest, t, { dur: 0.32, type: 'bandpass', f0: 950, f1: 2600, q: 2.4, g: 0.46 * v, atk: 0.04, pan: p });
+        this.nz(c, dest, t, { dur: 0.32, type: 'bandpass', f0: 720, f1: 1650, q: 1.4, g: 0.42 * v, atk: 0.04, pan: p });
         break;
       case 'jump':
         this.nz(c, dest, t, { dur: 0.26, type: 'bandpass', f0: 760, f1: 1700, q: 1.9, g: 0.28 * v, atk: 0.04, pan: p });
@@ -387,8 +415,8 @@ class GameAudio {
         break;
       /* ---- UI / stingers ---- */
       case 'uiClick':
-        this.tn(c, dest, t, { type: 'triangle', f0: 740, f1: 560, dur: 0.09, g: 0.2 * v, atk: 0.004, pan: p });
-        this.nz(c, dest, t, { dur: 0.04, type: 'highpass', f0: 3000, g: 0.06 * v, atk: 0.002, pan: p });
+        this.tn(c, dest, t, { type: 'triangle', f0: 660, f1: 520, dur: 0.09, g: 0.11 * v, atk: 0.004, pan: p });
+        this.nz(c, dest, t, { dur: 0.04, type: 'bandpass', f0: 2100, q: 1, g: 0.03 * v, atk: 0.002, pan: p });
         break;
       case 'uiSelect': // element-tinted confirm (pitch set by vol sign hack: use pan as index)
         [523.25, 659.25, 783.99].forEach((fr, i) => this.tn(c, dest, t + i * 0.07, { type: 'triangle', f0: fr, dur: 0.34, g: 0.13 * v, atk: 0.008, pan: p }));
@@ -420,55 +448,83 @@ class GameAudio {
         break;
       /* ---- announcer stingers (Round 9, formant voice synth) ---- */
       case 'annRound': // "round!" two rising syllables over war drums
-        this.voice(c, dest, t, [{ f0: 128, f1: 158, dur: 0.24, formant: 640 }, { f0: 172, f1: 138, dur: 0.34, formant: 520 }], 0.34 * v, p);
+        this.voice(c, dest, t, [{ f0: 128, f1: 158, dur: 0.24, formant: 640 }, { f0: 172, f1: 138, dur: 0.34, formant: 520 }], 0.24 * v, p);
         this.tn(c, dest, t, { f0: 92, f1: 40, dur: 0.4, g: 0.4 * v, pan: p });
         break;
       case 'annFight': // "fight!" one sharp shout + horn stab
-        this.voice(c, dest, t, [{ f0: 196, f1: 118, dur: 0.42, formant: 860 }], 0.42 * v, p);
+        this.voice(c, dest, t, [{ f0: 196, f1: 118, dur: 0.42, formant: 860 }], 0.3 * v, p);
         this.tn(c, dest, t, { type: 'sawtooth', f0: 293.7, dur: 0.4, g: 0.07 * v, atk: 0.02, pan: p });
         this.tn(c, dest, t, { f0: 138, f1: 44, dur: 0.42, g: 0.5 * v, pan: p });
         break;
       case 'annKO': // deep long "K-O!"
-        this.voice(c, dest, t, [{ f0: 104, f1: 88, dur: 0.3, formant: 480 }, { f0: 92, f1: 58, dur: 0.85, formant: 420 }], 0.46 * v, p);
-        this.tn(c, dest, t + 0.36, { f0: 120, f1: 30, dur: 0.95, g: 0.55 * v, pan: p });
+        this.voice(c, dest, t, [{ f0: 104, f1: 88, dur: 0.3, formant: 480 }, { f0: 92, f1: 58, dur: 0.85, formant: 420 }], 0.27 * v, p);
+        this.tn(c, dest, t + 0.36, { f0: 120, f1: 30, dur: 0.95, g: 0.44 * v, pan: p });
         break;
       case 'annCombo': // quick triple rise for combo milestones
         this.voice(c, dest, t, [
           { f0: 168, f1: 196, dur: 0.15, formant: 780 },
           { f0: 212, f1: 252, dur: 0.15, formant: 880 },
           { f0: 268, f1: 224, dur: 0.3, formant: 980 },
-        ], 0.52 * v, p);
+        ], 0.34 * v, p);
         break;
       case 'annBoss': // ominous low announcement for boss phase 2
-        this.voice(c, dest, t, [{ f0: 74, f1: 66, dur: 0.42, formant: 360 }, { f0: 82, f1: 54, dur: 0.8, formant: 310 }], 0.44 * v, p);
+        this.voice(c, dest, t, [{ f0: 74, f1: 66, dur: 0.42, formant: 360 }, { f0: 82, f1: 54, dur: 0.8, formant: 310 }], 0.26 * v, p);
         [55, 82.4, 110].forEach(fr => this.tn(c, dest, t, { type: 'sawtooth', f0: fr, dur: 1.25, g: 0.055 * v, atk: 0.3, pan: p }));
         break;
       case 'grunt': // effort/hurt grunt layer on heavy hits
-        this.voice(c, dest, t, [{ f0: 142, f1: 92, dur: 0.19, formant: 560 }], 0.36 * v, p);
+        this.voice(c, dest, t, [{ f0: 142, f1: 92, dur: 0.19, formant: 560 }], 0.24 * v, p);
         break;
       default: // generic element whoosh fallback
         this.nz(c, dest, t, { dur: 0.36 * s, type: 'bandpass', f0: 650, f1: 1700, q: 1.2, g: 0.28 * v, atk: 0.04, pan: p });
     }
   }
   /** Play a named recipe with voice cap + log (log is the headless proof). */
+  private lastPlayAt = new Map<string, number>();
+  private duckUntil = 0;
+  /** Duck music+ambient briefly under big SFX so hits punch through */
+  private duck(amount = 0.4, holdMs = 520) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    this.duckUntil = performance.now() + holdMs;
+    if (this.musicGain) this.musicGain.gain.setTargetAtTime(0.42 * settings.music * amount, t, 0.03);
+    setTimeout(() => {
+      if (!this.ctx || performance.now() < this.duckUntil - 40) return;
+      this.applyVolumes();
+    }, holdMs);
+  }
   play(name: string, o: { pan?: number; vol?: number; big?: boolean } = {}) {
     this.sfxLog.push(name);
     if (this.sfxLog.length > 90) this.sfxLog.shift();
     if (!this.ctx || !this.master || this.muted) return;
+    const nowMs = performance.now();
+    const priority = /explosion|thunder|ultSurge|koBoom|ann|roundStart|parry/.test(name) || !!o.big;
+    /* same-kind cap: identical sounds can't machine-gun / stack harshly */
+    const last = this.lastPlayAt.get(name) || 0;
+    if (!priority && nowMs - last < 75) return;
+    this.lastPlayAt.set(name, nowMs);
     if (this.voices > 26) return;
+    if (!priority && this.voices > 15) return; // voice stealing: minor sounds yield first
     this.voices++;
     const durMs = /explosion|thunder|ultSurge|koBoom|vacuum|vortex/.test(name) ? 1500 : 850;
     setTimeout(() => { this.voices = Math.max(0, this.voices - 1); }, durMs);
-    try { this.recipe(name, this.ctx, this.master, this.ctx.currentTime, o); } catch { /* audio is best-effort */ }
+    if (/explosion|koBoom|thunder|ultSurge|annKO/.test(name)) this.duck(0.35, 620);
+    /* velocity variation + distance attenuation (far fighters sound farther) */
+    let vol = (o.vol ?? 1) * rand(0.88, 1.04);
+    try {
+      const pl = (globalThis as unknown as { __elSep?: number }).__elSep;
+      if (typeof pl === 'number' && o.pan !== undefined) vol *= clamp(1.12 - pl * 0.02, 0.58, 1);
+    } catch { /* ignore */ }
+    try { this.recipe(name, this.ctx, this.master, this.ctx.currentTime, { ...o, vol }); } catch { /* audio is best-effort */ }
   }
   /** Objective check: render a recipe offline, report peak/RMS (no clipping). */
   async renderOffline(name: string): Promise<{ peak: number; rms: number; dur: number }> {
     const sr = 44100;
     const oc = new OfflineAudioContext(2, sr * 2, sr);
     const g = oc.createGain(); g.gain.value = 0.55;
+    const warmth = oc.createBiquadFilter(); warmth.type = 'lowpass'; warmth.frequency.value = 7600; warmth.Q.value = 0.4;
     const comp = oc.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.24;
-    g.connect(comp); comp.connect(oc.destination);
+    comp.threshold.value = -16; comp.knee.value = 24; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.28;
+    g.connect(warmth); warmth.connect(comp); comp.connect(oc.destination);
     this.recipe(name, oc, g, 0.02, {});
     const buf = await oc.startRendering();
     let peak = 0, sum = 0, n = 0, last = 0;
@@ -520,13 +576,13 @@ class GameAudio {
         const notes = [880, 1046.5, 1174.7, 1318.5, 1568];
         const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = notes[Math.floor(Math.random() * notes.length)];
         const og = c.createGain(); const t = c.currentTime;
-        og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.045 * settings.ambient, t + 0.02);
+        og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.028 * settings.ambient, t + 0.02);
         og.gain.exponentialRampToValueAtTime(0.0008, t + 1.6);
         o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 1.7);
       } else if (!this.muted && Math.random() < 0.7) {
         const o = c.createOscillator(); const og = c.createGain(); const t = c.currentTime;
-        o.frequency.setValueAtTime(rand(2400, 3400), t); o.frequency.exponentialRampToValueAtTime(rand(1800, 2400), t + 0.14);
-        og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.025, t + 0.03); og.gain.linearRampToValueAtTime(0, t + 0.18);
+        o.frequency.setValueAtTime(rand(1700, 2300), t); o.frequency.exponentialRampToValueAtTime(rand(1300, 1700), t + 0.14);
+        og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.012, t + 0.03); og.gain.linearRampToValueAtTime(0, t + 0.18);
         o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.2);
       }
       setTimeout(chirp, rand(3500, 9000));
@@ -571,9 +627,9 @@ class GameAudio {
         const o = c.createOscillator(); o.type = 'triangle';
         o.frequency.value = scale[note] * (this.intensity >= 2 && step % 8 === 6 ? 2 : 1);
         const g = c.createGain();
-        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.intensity >= 1 ? 0.16 : 0.1, t + 0.02);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.intensity >= 1 ? 0.11 : 0.075, t + 0.02);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1900;
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1450;
         o.connect(f); f.connect(g); g.connect(this.musicGain);
         o.start(t); o.stop(t + 0.45);
       }
@@ -583,15 +639,15 @@ class GameAudio {
         o.frequency.setValueAtTime(step % 8 === 0 ? 92 : 74, t);
         o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
         const g = c.createGain();
-        g.gain.setValueAtTime(this.intensity >= 1 ? 0.5 : 0.3, t);
+        g.gain.setValueAtTime(this.intensity >= 1 ? 0.34 : 0.22, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
         o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + 0.3);
       }
       // shaker
       if (!this.muted && this.intensity >= 1 && step % 2 === 1) {
         const src = c.createBufferSource(); src.buffer = this.noiseBuf();
-        const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6500;
-        const g = c.createGain(); g.gain.setValueAtTime(0.045, t);
+        const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3900; f.Q.value = 0.8;
+        const g = c.createGain(); g.gain.setValueAtTime(0.018, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
         src.connect(f); f.connect(g); g.connect(this.musicGain); src.start(t); src.stop(t + 0.09);
       }
@@ -599,7 +655,7 @@ class GameAudio {
       if (!this.muted && step % 16 === 0) {
         const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 110;
         const g = c.createGain(); g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(0.12, t + 0.3); g.gain.linearRampToValueAtTime(0.001, t + stepDur * 15);
+        g.gain.linearRampToValueAtTime(0.085, t + 0.3); g.gain.linearRampToValueAtTime(0.001, t + stepDur * 15);
         o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + stepDur * 16);
       }
       this.musicStep++;
@@ -1434,7 +1490,7 @@ function groundHeightAt(x: number, z: number): number {
       c2.stroke();
     }
     for (let i = 0; i < 1500; i++) { c2.fillStyle = `rgba(120,90,55,${rand(0.1, 0.35)})`; c2.fillRect(rand(0, s), rand(0, s), rand(2, 7), rand(2, 7)); }
-  }, 1024);
+  }, 512);
   const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.4, 48),
     new THREE.MeshStandardMaterial({ map: crackTex, transparent: true, roughness: 1, depthWrite: false }));
   overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.03; overlay.receiveShadow = true; g.add(overlay);
@@ -1458,7 +1514,7 @@ function groundHeightAt(x: number, z: number): number {
   const basaltTex = canvasTexture((c2, s) => {
     c2.fillStyle = 'rgba(26,20,22,.88)'; c2.fillRect(0, 0, s, s);
     for (let i = 0; i < 2600; i++) { c2.fillStyle = `rgba(${rand(45, 85)},${rand(32, 55)},${rand(30, 50)},${rand(0.15, 0.5)})`; c2.fillRect(rand(0, s), rand(0, s), rand(3, 12), rand(3, 12)); }
-  }, 1024);
+  }, 512);
   const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.4, 48),
     new THREE.MeshStandardMaterial({ map: basaltTex, transparent: true, roughness: 0.95, depthWrite: false }));
   overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.03; overlay.receiveShadow = true; g.add(overlay);
@@ -1596,7 +1652,7 @@ function groundHeightAt(x: number, z: number): number {
     for (let i = 0; i < 5200; i++) { c2.fillStyle = `rgba(${rand(170, 240)},${rand(130, 195)},${rand(70, 120)},${rand(0.12, 0.4)})`; c2.fillRect(rand(0, sz), rand(0, sz), rand(2, 6), rand(1, 3)); }
     c2.strokeStyle = 'rgba(140,100,55,.35)';
     for (let i = 0; i < 26; i++) { c2.lineWidth = rand(2, 5); c2.beginPath(); c2.arc(rand(0, sz), rand(0, sz), rand(60, 220), rand(0, 3), rand(3, 6)); c2.stroke(); }
-  }, 1024);
+  }, 512);
   const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 52),
     new THREE.MeshStandardMaterial({ map: sandTex, transparent: true, roughness: 1, depthWrite: false }));
   overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.035; overlay.receiveShadow = true; g.add(overlay);
@@ -1821,6 +1877,94 @@ function setMap(map: MapId) {
   audio.setArena(map);
 }
 setMap('balance');
+/* Round 12 performance audit: merge static arena decor by root+material+
+   shadow flags. Animated bits, crates, crystals, statue eyes, torch flames,
+   ponds, ground (visibility-toggled), instanced detail and transparent/
+   shader/skinned meshes stay untouched, so map switching and animation
+   behave exactly as before — only draw calls drop. Quality floors untouched. */
+const perfMergeStats = { beforeMeshes: 0, afterMeshes: 0, mergedGroups: 0, mergedMeshes: 0, removedMeshes: 0 };
+function mergeStaticDecor() {
+  const excluded = new Set<THREE.Object3D>();
+  const excludeTree = (o: THREE.Object3D) => { o.traverse(x => excluded.add(x)); };
+  for (const b of animatedBits) excludeTree(b.obj);
+  for (const c of crates) excluded.add(c.mesh);
+  for (const c of crystals) excluded.add(c);
+  for (const e of statueEyes) excluded.add(e);
+  for (const t of torches) excluded.add(t.flame);
+  excluded.add(pond); excluded.add(pond2); excluded.add(ground);
+  if (detailPebbles) excluded.add(detailPebbles);
+  if (detailTufts) excluded.add(detailTufts);
+  const roots: THREE.Object3D[] = [treesGroup, ...Object.values(mapGroups), arena];
+  const rootOf = (o: THREE.Object3D): THREE.Object3D => {
+    let cur: THREE.Object3D | null = o;
+    while (cur) { if (roots.includes(cur)) return cur; cur = cur.parent; }
+    return arena;
+  };
+  arena.updateMatrixWorld(true);
+  const candidates: THREE.Mesh[] = [];
+  arena.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || excluded.has(m) || !m.visible) return;
+    if ((m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+    if (Array.isArray(m.material)) return;
+    const mat = m.material as THREE.Material;
+    if (mat.transparent || (mat as THREE.ShaderMaterial).isShaderMaterial) return;
+    if (!m.geometry?.attributes?.position) return;
+    if (m.geometry.morphAttributes && Object.keys(m.geometry.morphAttributes).length) return;
+    candidates.push(m);
+  });
+  perfMergeStats.beforeMeshes = candidates.length;
+  const groups = new Map<string, { root: THREE.Object3D; mat: THREE.Material; cast: boolean; recv: boolean; order: number; meshes: THREE.Mesh[] }>();
+  const worldPos = new THREE.Vector3();
+  for (const m of candidates) {
+    const root = rootOf(m);
+    const mat = m.material as THREE.Material;
+    /* Quadrant buckets keep some frustum culling after merging: one
+       arena-wide merged mesh would draw every triangle every frame. */
+    m.getWorldPosition(worldPos);
+    const bucket = `${worldPos.x < 0 ? 0 : 1}${worldPos.z < 0 ? 0 : 1}`;
+    const key = `${root.uuid}|${mat.uuid}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${bucket}`;
+    let g = groups.get(key);
+    if (!g) { g = { root, mat, cast: m.castShadow, recv: m.receiveShadow, order: m.renderOrder, meshes: [] }; groups.set(key, g); }
+    g.meshes.push(m);
+  }
+  const invRoot = new THREE.Matrix4();
+  for (const g of groups.values()) {
+    if (g.meshes.length < 2) continue;
+    g.root.updateMatrixWorld(true);
+    invRoot.copy(g.root.matrixWorld).invert();
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of g.meshes) {
+      let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const name of Object.keys(geo.attributes)) {
+        if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+      }
+      if (!geo.attributes.uv) {
+        const count = geo.attributes.position.count;
+        geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      geo.clearGroups();
+      const rel = new THREE.Matrix4().multiplyMatrices(invRoot, m.matrixWorld);
+      geo.applyMatrix4(rel);
+      geos.push(geo);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const geo of geos) geo.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, g.mat);
+    mesh.castShadow = g.cast; mesh.receiveShadow = g.recv; mesh.renderOrder = g.order;
+    mesh.name = 'merged-static-decor';
+    for (const m of g.meshes) m.parent?.remove(m);
+    g.root.add(mesh);
+    perfMergeStats.mergedGroups++;
+    perfMergeStats.mergedMeshes += g.meshes.length;
+    perfMergeStats.removedMeshes += g.meshes.length - 1;
+  }
+  perfMergeStats.afterMeshes = perfMergeStats.beforeMeshes - perfMergeStats.removedMeshes;
+}
+mergeStaticDecor();
 function updateArenaBits(t: number, dt: number) {
   for (const b of animatedBits) {
     if (!b.obj.parent?.visible && b.obj.parent !== arena) { /* still cheap */ }
@@ -1891,6 +2035,10 @@ class Fighter {
   /* Round 9 defensive tech + hit reactions */
   downTime = 0; techCd = 0; throwWindow = 0; throwId = 0; throwBrokenId = -1;
   comboDamage = 0; leanFwd = 0; leanSide = 0; leanT = 0;
+  /* Round 12 animation polish: landing squash, block shake, hit dip,
+     turn-in-place lean, run-to-stop tracking */
+  landT = 0; landPower = 0; blockShakeT = 0; hitDipT = 0; hitDipAmt = 0;
+  prevFacing = 0; turnLean = 0; lastLocoSpeed = 0;
   dead = false; avatarState = 0; castLock = 0; comboCount = 0; comboTimer = 0;
   aura: THREE.Mesh; shield: THREE.Mesh; orbiters: THREE.Group; eyeGlow: THREE.Group;
   contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = []; modelBaseY = 0; modelScale = 1; idlePhase = Math.random() * 9;
@@ -2035,19 +2183,25 @@ class Fighter {
       this.scarves.push(scarf);
     }
   }
-  play(name: string, loop = false, speed = 1) {
+  play(name: string, loop = false, speed = 1, fadeOverride?: number) {
     if (!this.mixer) return;
     const action = this.actions.get(name) || this.actions.get('stance');
     if (!action) return;
-    if (this.current === name && loop) return;
+    if (this.current === name && loop) { action.timeScale = speed; return; }
     const prev = this.actions.get(this.current);
     action.reset(); action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
     action.clampWhenFinished = !loop; action.timeScale = speed; action.enabled = true;
-    const fade = loop ? 0.2 : 0.1;
+    /* Crossfade by action class: locomotion blends long (no pops between
+       run/walk/strafe/stance), reactions snap, attacks stay crisp. */
+    const fade = fadeOverride ?? (loop
+      ? (name === 'block' ? 0.14 : name === 'cheer' ? 0.3 : 0.24)
+      : (name === 'hit' || name === 'knockdown' || name === 'death' ? 0.06
+        : name === 'dodge' || name === 'jump' || name === 'getup' ? 0.09
+        : name === 'cheer' ? 0.22 : 0.08));
     action.fadeIn(fade); action.play();
     if (prev && prev !== action) prev.fadeOut(fade);
     this.current = name;
-    if (!loop) this.oneShotUntil = performance.now() / 1000 + (action.getClip().duration / speed) * 0.92;
+    if (!loop) this.oneShotUntil = performance.now() / 1000 + (action.getClip().duration / Math.abs(speed || 1)) * 0.92;
   }
   get busy() { return performance.now() / 1000 < this.oneShotUntil; }
   pos() { return this.group.position; }
@@ -2070,7 +2224,9 @@ class Fighter {
     this.juggleCount = 0; this.wallBounceUsed = false;
     this.downTime = 0; this.techCd = 0; this.throwWindow = 0; this.comboDamage = 0;
     this.leanFwd = 0; this.leanSide = 0; this.leanT = 0;
-    if (this.model) this.model.rotation.set(0, 0, 0);
+    this.landT = 0; this.landPower = 0; this.blockShakeT = 0; this.hitDipT = 0; this.hitDipAmt = 0;
+    this.prevFacing = facing; this.turnLean = 0; this.lastLocoSpeed = 0;
+    if (this.model) { this.model.rotation.set(0, 0, 0); this.model.position.set(0, this.modelBaseY, 0); this.model.scale.setScalar(this.modelScale); }
     this.orbiters.visible = false; this.eyeGlow.visible = false; this.shield.visible = false;
     this.oneShotUntil = 0; this.play('stance', true);
   }
@@ -2104,17 +2260,37 @@ class Fighter {
     else if (this.skinVariant === 2 && this.isPlayer) (this.aura.material as THREE.MeshBasicMaterial).color.setHSL((t * 0.25) % 1, 0.9, 0.6);
     else if (this.skinVariant === 6 && this.isPlayer) (this.aura.material as THREE.MeshBasicMaterial).color.setHSL(0.13 + Math.sin(t * 2.4) * 0.035, 0.95, 0.62 + Math.sin(t * 3.1) * 0.1);
     else (this.aura.material as THREE.MeshBasicMaterial).color.set(this.auraColor);
-    /* Hit-direction flinch: lean away from the blow, decaying fast */
+    /* Hit-direction flinch + Round 12 body polish: turn lean, landing
+       squash, block shake, hit-height dip — all decaying, none gameplay. */
+    this.landT = Math.max(0, this.landT - dt);
+    this.blockShakeT = Math.max(0, this.blockShakeT - dt);
+    this.hitDipT = Math.max(0, this.hitDipT - dt);
+    {
+      let dyaw = this.facing - this.prevFacing;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      this.prevFacing = this.facing;
+      const yawRate = dt > 0.0001 ? dyaw / dt : 0;
+      const turnTarget = this.grounded && !this.dead
+        ? clamp(-yawRate * 0.045, -0.17, 0.17) * (speedNow < 1.2 ? 1 : 0.45) : 0;
+      this.turnLean += (turnTarget - this.turnLean) * Math.min(1, dt * 9);
+    }
     if (this.model) {
       const k = this.leanT > 0 ? Math.sin(clamp(this.leanT / 0.34, 0, 1) * Math.PI) : 0;
-      /* idle breathing + weight shift micro-motion (stance, grounded, alive) */
       const idle = this.current === 'stance' && this.grounded && !this.dead && speedNow < 0.4;
       const breath = idle ? Math.sin(t * 1.9 + this.idlePhase) : 0;
-      this.model.rotation.x = this.leanFwd * k + breath * 0.012;
-      this.model.rotation.z = this.leanSide * k + (idle ? Math.sin(t * 0.62 + this.idlePhase) * 0.02 : 0);
-      this.model.position.y = this.modelBaseY + (idle ? breath * 0.011 : 0);
+      const landK = this.landT > 0 ? Math.sin(clamp(1 - this.landT / 0.3, 0, 1) * Math.PI) * this.landPower : 0;
+      const blockK = this.blockShakeT > 0 ? this.blockShakeT / 0.2 : 0;
+      const dipK = this.hitDipT > 0 ? Math.sin(clamp(1 - this.hitDipT / 0.34, 0, 1) * Math.PI) * this.hitDipAmt : 0;
+      this.model.rotation.x = this.leanFwd * k + breath * 0.012 + landK * 0.09;
+      this.model.rotation.z = this.leanSide * k + this.turnLean + (idle ? Math.sin(t * 0.62 + this.idlePhase) * 0.02 : 0);
+      this.model.position.x = Math.sin(t * 86 + (this.isPlayer ? 0 : 2.1)) * 0.034 * blockK;
+      this.model.position.z = Math.cos(t * 73 + (this.isPlayer ? 1.3 : 0)) * 0.02 * blockK;
+      this.model.position.y = this.modelBaseY + (idle ? breath * 0.011 : 0) - landK * 0.085 - dipK;
       const bs = 1 + (idle ? breath * 0.006 : 0);
-      this.model.scale.set(this.modelScale * bs, this.modelScale, this.modelScale * bs);
+      this.model.scale.set(
+        this.modelScale * bs * (1 + landK * 0.07),
+        this.modelScale * (1 - landK * 0.1),
+        this.modelScale * bs * (1 + landK * 0.07));
     }
     this.iceShell.visible = this.frozenTime > 0 && !this.dead;
     if (this.iceShell.visible) { const s = 1 + Math.sin(t * 9) * 0.02; this.iceShell.scale.set(s, 1.18 * s, s); this.iceShell.rotation.y += dt * 0.4; }
@@ -2320,7 +2496,7 @@ let flashLightT = 0;
 function flashAt(pos: THREE.Vector3, color: number, intensity = 130) {
   flashLightPool.color.set(color);
   flashLightPool.position.copy(pos); flashLightPool.position.y += 0.7;
-  flashLightPool.intensity = settings.reduceFlash ? intensity * 0.35 : intensity;
+  flashLightPool.intensity = intensity * settings.flashAmt * (settings.reduceFlash ? 0.35 : 1);
   flashLightT = 0.34;
 }
 interface Debris { mesh: THREE.Mesh; vel: THREE.Vector3; rot: THREE.Vector3; life: number }
@@ -2551,6 +2727,76 @@ let camOffsetYaw = 0, camOffsetPitch = 0, lastCamDragAt = -9;
 let matchTime = 0;
 const matchStats = { dealt: 0, taken: 0, maxCombo: 0, shots: 0, hits: 0, startAt: 0 };
 let ladderStage = 0, survivalWave = 1;
+/* Round 12: story chapter 2 with per-stage modifiers + survival boons */
+let storyChapter: 1 | 2 = 1;
+type StoryMod = 'none' | 'lowgrav' | 'burning' | 'storm' | 'surge';
+let storyModifier: StoryMod = 'none';
+let gravityScale = 1, hazardTimer = 0, windDir = 1;
+const boons = { dmg: 1, speed: 1, regen: 1, maxHpBonus: 0 };
+let boonOpen = false;
+const STORY_MOD_INFO: Record<StoryMod, { label: string; desc: string }> = {
+  none: { label: '', desc: '' },
+  lowgrav: { label: 'جاذبية منخفضة', desc: 'معبد السماء: قفزات أعلى وسقوط أبطأ للجميع' },
+  burning: { label: 'ساحة محترقة', desc: 'البركان يثور: دوائر نارية تحذيرية تنفجر تحت الأقدام' },
+  storm: { label: 'عاصفة الأرواح', desc: 'رياح عاتية تدفع المقاتلين دورياً — ثبّت قدميك' },
+  surge: { label: 'فيض العناصر', desc: 'طاقة العناصر تتدفق: شحن أسرع بكثير للطرفين' },
+};
+function storyUnlocked2(): boolean {
+  return !!profile.story.ch1Done || Object.keys(profile.endings).length > 0 || !!achState.storyDone;
+}
+function storyStageLabel(): string {
+  return storyChapter === 2 ? `الفصل الثاني • مرحلة ${ladderStage + 1}/4` : `مرحلة ${ladderStage + 1}/4`;
+}
+interface StoryStage { foe: ElementId; map: MapId; diff: Difficulty; mod: StoryMod }
+function storyStageInfo(): StoryStage {
+  const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
+  const bossFoe = (Object.keys(ELEMENTS) as ElementId[]).find(e => ELEMENTS[e].beats === playerEl)!;
+  const st = Math.min(ladderStage, 3);
+  if (storyChapter === 2) {
+    const rot = [others[1], others[2], others[0], bossFoe];
+    const maps: MapId[] = ['air', 'fire', 'spirit', 'night'];
+    const mods: StoryMod[] = ['lowgrav', 'burning', 'storm', 'surge'];
+    const diffs: Difficulty[] = ['hard', 'hard', 'master', 'master'];
+    return { foe: rot[st], map: maps[st], diff: diffs[st], mod: mods[st] };
+  }
+  const ladder: ElementId[] = [...others, bossFoe];
+  return { foe: ladder[st], map: st >= 3 ? 'night' : ladder[st],
+    diff: (['easy', 'normal', 'hard', 'master'] as const)[st], mod: 'none' };
+}
+function refreshChapterUI() {
+  const show = mode === 'story';
+  $('chapterLabel').style.display = show ? '' : 'none';
+  $('chapterGroup').style.display = show ? '' : 'none';
+  $('chapterInfo').style.display = show ? '' : 'none';
+  if (!show) return;
+  const unlocked = storyUnlocked2();
+  const b2 = $('chapter2Btn') as HTMLButtonElement;
+  b2.disabled = !unlocked;
+  b2.textContent = unlocked ? 'الفصل الثاني: العودة' : 'الفصل الثاني (أكمل الفصل الأول)';
+  if (!unlocked && storyChapter === 2) storyChapter = 1;
+  document.querySelectorAll('#chapterGroup button').forEach(b =>
+    b.classList.toggle('on', (b as HTMLElement).dataset.v === String(storyChapter)));
+  const info = storyStageInfo();
+  $('chapterInfo').textContent = storyChapter === 2
+    ? `عودة السادة بمعدّلات خاصة • أبعد مرحلة وصلتها: ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' • أكملت الفصل الثاني!' : ''} • المرحلة ${ladderStage + 1}: ${STORY_MOD_INFO[info.mod].label} — ${STORY_MOD_INFO[info.mod].desc}`
+    : 'واجه سادة العناصر الثلاثة ثم سيد العناصر الأربعة في معبد الليل.';
+}
+function updateStoryModifier(dt: number) {
+  if (mode !== 'story' || storyChapter !== 2 || phase !== 'fight' || !player || !enemy) return;
+  hazardTimer -= dt;
+  if (storyModifier === 'burning' && hazardTimer <= 0) {
+    hazardTimer = 2.9;
+    const victim = Math.random() < 0.55 ? player : enemy;
+    const owner = victim === player ? enemy : player;
+    spawnEruption(owner, victim.pos().clone().add(victim.vel.clone().multiplyScalar(0.25)), 8, 2.7, 0.95, false, 'fire');
+    announce('البركان يثور — ابتعد عن الدائرة!', 700, '#ffab40');
+  } else if (storyModifier === 'storm') {
+    if (hazardTimer <= 0) { hazardTimer = rand(3.4, 5); windDir = Math.random() < 0.5 ? -1 : 1; announce('هبّة عاصفة!', 650, '#b3e5fc'); audio.play('vortex', { vol: 0.5 }); }
+    const push = windDir * dt * 3.1;
+    for (const f of [player, enemy]) if (f.grounded && !f.dead) { f.vel.x += push; }
+    if (Math.random() < 0.6) spawnParticles(player.chestPos(), 0xb3e5fc, 2, 5, 0.5, 0.6, -0.4, 2.4);
+  }
+}
 const progress = {
   wins: parseInt(localStorage.getItem('el-wins') || '0', 10) || 0,
   save() { try { localStorage.setItem('el-wins', String(this.wins)); } catch { /* private mode */ } },
@@ -2570,12 +2816,15 @@ const setupStore = {
 const profile = Object.assign(
   { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
     mastery: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
-    endings: {} as Partial<Record<ElementId, string>> },
+    endings: {} as Partial<Record<ElementId, string>>,
+    story: { ch1Done: false, ch2Best: 0, ch2Done: false }, survivalBest: 0 },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
 if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0 };
 if (!profile.mastery || typeof profile.mastery !== 'object') profile.mastery = { water: 0, earth: 0, fire: 0, air: 0 };
 if (!profile.endings || typeof profile.endings !== 'object') profile.endings = {};
+if (!profile.story || typeof profile.story !== 'object') profile.story = { ch1Done: false, ch2Best: 0, ch2Done: false };
+if (typeof profile.survivalBest !== 'number') profile.survivalBest = 0;
 for (const e of ['water', 'earth', 'fire', 'air'] as ElementId[])
   if (typeof profile.mastery[e] !== 'number' || !isFinite(profile.mastery[e])) profile.mastery[e] = 0;
 /* Per-element mastery (Round 9): XP from playing/winning with an element */
@@ -2643,7 +2892,125 @@ function recordMatchEnd(won: boolean): string {
   const bonus = Math.min(30, matchStats.maxCombo * 2) + (mode === 'daily' && won ? 40 : 0);
   const xpMsg = awardXP(base + bonus);
   const mMsg = awardMastery(playerEl, (won ? 45 : 20) + Math.min(20, matchStats.maxCombo * 2));
+  if (won && mode !== 'versus') { missionEvent('winAny'); missionEvent('winEl', 1, playerEl); if (mode === 'daily') missionEvent('dailyWin'); }
+  missionEvent('combo', matchStats.maxCombo, playerEl, true);
   return [xpMsg, mMsg].filter(Boolean).join(' • ');
+}
+/* ================= Daily missions + weekly challenge (Round 12) ================= */
+type MissionKind = 'winAny' | 'winEl' | 'subBend' | 'parry' | 'combo' | 'reaction' | 'dailyWin' | 'survivalWave' | 'storyStage';
+interface MissionDef { id: string; kind: MissionKind; el?: ElementId; target: number; text: string; xp: number; mastery: number }
+const missionStore = Object.assign(
+  { date: '', progress: {} as Record<string, number>, claimed: {} as Record<string, boolean>,
+    streak: 0, lastDoneDate: '', week: '', weekProgress: 0, weekClaimed: false },
+  (() => { try { return JSON.parse(localStorage.getItem('el-missions-v1') || '{}'); } catch { return {}; } })(),
+);
+function saveMissions() { try { localStorage.setItem('el-missions-v1', JSON.stringify(missionStore)); } catch { /* private mode */ } }
+function dateKey(d = new Date()): string { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+function weekKey(d = new Date()): string {
+  const onejan = new Date(d.getFullYear(), 0, 1);
+  const week = Math.ceil((((d.getTime() - onejan.getTime()) / 86400000) + onejan.getDay() + 1) / 7);
+  return `${d.getFullYear()}-W${week}`;
+}
+function seededRand(seed: number) { let h = seed >>> 0; return () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; }; }
+function dailyMissions(): MissionDef[] {
+  const els: ElementId[] = ['water', 'earth', 'fire', 'air'];
+  const rnd = seededRand(dailySeed() ^ 0x9e3779b9);
+  const el = els[Math.floor(rnd() * 4)];
+  const pool: MissionDef[] = [
+    { id: 'winEl', kind: 'winEl', el, target: 1, text: `اربح مباراة بعنصر ${ELEMENTS[el].ar} ${EL_SHAPE[el]}`, xp: 45, mastery: 30 },
+    { id: 'winAny2', kind: 'winAny', target: 2, text: 'اربح مباراتين اليوم', xp: 50, mastery: 15 },
+    { id: 'sub2', kind: 'subBend', target: 2, text: 'نفّذ التسخير الفرعي مرتين (خفيف، خفيف، خاص)', xp: 40, mastery: 25 },
+    { id: 'parry3', kind: 'parry', target: 3, text: 'نفّذ 3 صدّات مثالية', xp: 45, mastery: 20 },
+    { id: 'combo8', kind: 'combo', target: 8, text: 'حقق كومبو من 8 ضربات', xp: 40, mastery: 20 },
+    { id: 'react3', kind: 'reaction', target: 3, text: 'فعّل 3 تفاعلات عنصرية (ماء+برق، تحطيم جليد…)', xp: 45, mastery: 25 },
+    { id: 'dailyWin', kind: 'dailyWin', target: 1, text: 'أنجز تحدي اليوم', xp: 55, mastery: 20 },
+    { id: 'surv5', kind: 'survivalWave', target: 5, text: 'اصمد حتى الموجة 5 في البقاء', xp: 50, mastery: 20 },
+    { id: 'story1', kind: 'storyStage', target: 1, text: 'اجتز مرحلة في القصة', xp: 45, mastery: 25 },
+  ];
+  const picked: MissionDef[] = [];
+  const used = new Set<string>();
+  while (picked.length < 3) {
+    const m = pool[Math.floor(rnd() * pool.length)];
+    if (used.has(m.id)) continue;
+    used.add(m.id); picked.push(m);
+  }
+  return picked;
+}
+function weeklyMission(): MissionDef {
+  const wk = weekKey();
+  let h = 0; for (const ch of wk) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool: MissionDef[] = [
+    { id: 'wWin', kind: 'winAny', target: 8, text: 'التحدي الأسبوعي: اربح 8 مباريات', xp: 220, mastery: 90 },
+    { id: 'wSub', kind: 'subBend', target: 10, text: 'التحدي الأسبوعي: نفّذ التسخير الفرعي 10 مرات', xp: 220, mastery: 110 },
+    { id: 'wParry', kind: 'parry', target: 12, text: 'التحدي الأسبوعي: 12 صدّة مثالية', xp: 240, mastery: 90 },
+    { id: 'wReact', kind: 'reaction', target: 12, text: 'التحدي الأسبوعي: فعّل 12 تفاعلاً عنصرياً', xp: 240, mastery: 110 },
+  ];
+  return pool[h % pool.length];
+}
+function rollMissionsIfNeeded() {
+  const today = dateKey(), wk = weekKey();
+  let changed = false;
+  if (missionStore.date !== today) { missionStore.date = today; missionStore.progress = {}; missionStore.claimed = {}; changed = true; }
+  if (missionStore.week !== wk) { missionStore.week = wk; missionStore.weekProgress = 0; missionStore.weekClaimed = false; changed = true; }
+  if (changed) saveMissions();
+}
+function missionEvent(kind: MissionKind, amount = 1, el?: ElementId, isMax = false) {
+  rollMissionsIfNeeded();
+  let dirty = false;
+  for (const m of dailyMissions()) {
+    if (m.kind !== kind || missionStore.claimed[m.id]) continue;
+    if (m.kind === 'winEl' && m.el !== el) continue;
+    const cur = missionStore.progress[m.id] || 0;
+    const next = isMax ? Math.max(cur, amount) : cur + amount;
+    if (next === cur) continue;
+    missionStore.progress[m.id] = next; dirty = true;
+    if (next >= m.target) {
+      missionStore.claimed[m.id] = true;
+      const xpMsg = awardXP(m.xp);
+      const mMsg = awardMastery(el || playerEl, m.mastery);
+      toast(`مهمة منجزة: ${m.text} (+${m.xp} XP)${xpMsg ? ' • ' + xpMsg : ''}${mMsg ? ' • ' + mMsg : ''}`, 4200);
+      audio.sting(true);
+      const allDone = dailyMissions().every(x => missionStore.claimed[x.id]);
+      if (allDone && missionStore.lastDoneDate !== dateKey()) {
+        const yesterday = dateKey(new Date(Date.now() - 86400000));
+        missionStore.streak = missionStore.lastDoneDate === yesterday ? missionStore.streak + 1 : 1;
+        missionStore.lastDoneDate = dateKey();
+        setTimeout(() => toast(`أنجزت مهام اليوم كلها! سلسلة ${missionStore.streak} أيام`, 4200), 600);
+      }
+    }
+  }
+  const w = weeklyMission();
+  if (w.kind === kind && !missionStore.weekClaimed) {
+    const next = isMax ? Math.max(missionStore.weekProgress, amount) : missionStore.weekProgress + amount;
+    if (next !== missionStore.weekProgress) {
+      missionStore.weekProgress = next; dirty = true;
+      if (next >= w.target) {
+        missionStore.weekClaimed = true;
+        awardXP(w.xp); awardMastery(el || playerEl, w.mastery);
+        toast(`التحدي الأسبوعي منجز! (+${w.xp} XP)`, 4600);
+      }
+    }
+  }
+  if (dirty) { saveMissions(); renderMissions(); }
+}
+function renderMissions() {
+  rollMissionsIfNeeded();
+  const list = document.getElementById('missionsList');
+  const streakEl = document.getElementById('missionStreak');
+  const heroEl = document.getElementById('heroMissions');
+  const daily = dailyMissions(), w = weeklyMission();
+  const doneCount = daily.filter(m => missionStore.claimed[m.id]).length;
+  if (streakEl) streakEl.textContent = `سلسلة المهام: ${missionStore.streak} أيام • اليوم ${doneCount}/3`;
+  if (heroEl) heroEl.textContent = `مهام اليوم: ${doneCount}/3 منجزة • سلسلة ${missionStore.streak} أيام`;
+  if (!list) return;
+  const row = (m: MissionDef, prog: number, claimed: boolean) => `
+    <div class="mission ${claimed ? 'done' : ''}">
+      <span class="mTxt">${claimed ? '✓ ' : ''}${m.text}</span>
+      <span class="mBar"><i style="width:${clamp(prog / m.target * 100, 0, 100)}%"></i></span>
+      <span class="mRew">${Math.min(prog, m.target)}/${m.target} • +${m.xp} XP</span>
+    </div>`;
+  list.innerHTML = daily.map(m => row(m, missionStore.progress[m.id] || 0, !!missionStore.claimed[m.id])).join('')
+    + row(w, missionStore.weekProgress, missionStore.weekClaimed);
 }
 function renderStats() {
   const lvl = profileLevel();
@@ -2660,6 +3027,9 @@ function renderStats() {
     [ELEMENTS[favEl].title, 'عنصرك المفضل'],
     [lifeStats.parries, 'صدّة مثالية'],
     [`${Object.keys(profile.endings).length}/4`, 'نهايات قصة شاهدتها'],
+    [profile.survivalBest, 'أفضل موجة بقاء'],
+    [`فصل 1 ${profile.story.ch1Done ? '✓' : '…'} • فصل 2 ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' ✓' : ''}`, 'تقدم القصة'],
+    [missionStore.streak, 'سلسلة مهام يومية (أيام)'],
     ...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e =>
       [`${masteryTitle(e)} • ${masteryLevelOf(profile.mastery[e] || 0)}`, `إتقان ${ELEMENTS[e].ar} (${profile.mastery[e] || 0} XP)`] as [string, string]),
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
@@ -2712,6 +3082,11 @@ let announceTimer = 0;
    covers the opponent (Amine, 2026-12-20); big=true is only for pre-fight /
    round-end moments when play is paused. */
 function announce(text: string, ms = 1100, color = '#fff', big = false) {
+  if (!big && settings.fightText === 'hidden') return;
+  if (!big && settings.fightText === 'minimal') {
+    ms = Math.min(ms, 900); // short-lived, one line only — never stacked over the opponent
+    $('comboPrompt').classList.remove('show');
+  }
   const el = $('announce'); el.textContent = text; el.style.color = color;
   el.classList.toggle('big', big);
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
@@ -2719,30 +3094,50 @@ function announce(text: string, ms = 1100, color = '#fff', big = false) {
   announceTimer = window.setTimeout(() => el.classList.remove('show'), ms);
 }
 function flashScreen(opacity = 0.55) {
-  if (settings.reduceFlash) opacity *= 0.12;
+  opacity *= settings.flashAmt * (settings.reduceFlash ? 0.12 : 1);
   const f = $('flash'); f.style.transition = 'none'; f.style.opacity = String(opacity);
   requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
 }
 function damageNumber(worldPos: THREE.Vector3, amount: number, colorCss: string, big = false) {
   if (mode === 'training' && !train.dmgNumbers) return;
+  if (settings.fightText === 'hidden') return;
+  if (settings.fightText === 'minimal') worldPos = worldPos.clone().add(new THREE.Vector3(0, 0.85, 0)); // above the head, off the body
   const v = worldPos.clone().project(camera);
   if (v.z > 1) return;
   const d = document.createElement('div'); d.className = 'dmg';
   d.textContent = String(Math.round(amount));
   d.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; d.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
-  d.style.color = colorCss; d.style.fontSize = big ? '25px' : '17px';
+  d.style.color = colorCss; d.style.fontSize = settings.fightText === 'minimal' ? (big ? '14px' : '11px') : (big ? '25px' : '17px');
   $('dmgLayer').appendChild(d);
-  setTimeout(() => d.remove(), 880);
+  setTimeout(() => d.remove(), settings.fightText === 'minimal' ? 520 : 880);
 }
 function vibrate(ms: number) {
   try { navigator.vibrate?.(ms); } catch { /* ignore */ }
   padRumble(ms);
 }
 let toastTimer = 0;
+const deferredToasts: { msg: string; ms: number }[] = [];
 function toast(msg: string, ms = 3200) {
+  /* Round 12: toasts NEVER appear mid-fight (they covered the opponent);
+     they queue and flush at round end / select. */
+  if (phase === 'fight') { deferredToasts.push({ msg, ms }); return; }
   const el = $('toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el.classList.remove('show'), ms);
 }
+function flushDeferredToasts() {
+  if (phase === 'fight' || !deferredToasts.length) return;
+  const t = deferredToasts.shift()!;
+  toast(t.msg, t.ms);
+  if (deferredToasts.length) setTimeout(flushDeferredToasts, t.ms + 250);
+}
+/* Announcer captions (accessibility): what the synth voice says, in text */
+let captionTimer = 0;
+function caption(text: string) {
+  if (!settings.captions || settings.fightText === 'hidden') return;
+  const el = $('caption'); el.textContent = text; el.classList.add('show');
+  clearTimeout(captionTimer); captionTimer = window.setTimeout(() => el.classList.remove('show'), 1600);
+}
+function announcer(text: string, sound: string) { caption(text); audio.play(sound); }
 /* Input buffering: taps during cast-lock/stun execute as soon as possible */
 type ActionName = 'light' | 'heavy' | 'ult' | 'jump' | 'dash' | 'special';
 const inputBuffer: { action: ActionName; at: number }[] = [];
@@ -2865,7 +3260,7 @@ function enterBossPhase2(boss: Fighter) {
   boss.play('cheer', false, 0.9);
   slowmo = 0.38; slowmoTimer = Math.max(slowmoTimer, 0.9);
   shake = Math.max(shake, 0.8); flashScreen(0.42); fovKick = settings.reduceFlash ? 3 : 9;
-  audio.play('annBoss'); audio.play('ultSurge', { pan: panOf(boss), vol: 0.8 });
+  announcer('المذيع: مرحلة الزعيم الثانية!', 'annBoss'); audio.play('ultSurge', { pan: panOf(boss), vol: 0.8 });
   spawnRing(boss.pos(), 0xffffff, 9, 0.95, 0.25);
   spawnRing(boss.pos(), ELEMENTS[bossCycleEl].color, 12, 1.2, 0.4);
   spawnParticles(boss.chestPos(), 0xffd54f, 80, 6.5, 1.2, 6, -1.5, 2);
@@ -2878,7 +3273,7 @@ function enterBossPhase2(boss: Fighter) {
 function bossBarrage(boss: Fighter, foe: Fighter) {
   const el = bossCycleEl;
   announce(`الزعيم يستدعي ${ELEMENTS[el].ar}!`, 950, ELEMENTS[el].colorCss);
-  audio.play('annCombo', { vol: 0.55 });
+  announcer('المذيع: كومبو رائع!', 'annCombo');
   boss.play('combo', false, 1.25);
   boss.castLock = Math.max(boss.castLock, 0.5);
   const base = foe.pos().clone().add(foe.vel.clone().multiplyScalar(0.3));
@@ -2964,21 +3359,31 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     audio.play('parry', { pan: panOf(target) });
     announce(target.isPlayer ? 'صدّ مثالي! +طاقة' : 'صدّ الخصم المثالي!', 750, '#b3e5fc');
     attacker.stun = Math.max(attacker.stun, 1.0);
-    attacker.play('hit');
+    attacker.play('hit', false, 1.35);
+    attacker.hitDipT = 0.34; attacker.hitDipAmt = 0.045;
+    target.blockShakeT = 0.16;
     target.energy = clamp(target.energy + 18, 0, 100);
     target.stamina = clamp(target.stamina + 30, 0, 100);
     if (target.isPlayer) {
       vibrate(35); slowmo = 0.45; slowmoTimer = Math.max(slowmoTimer, 0.45);
       lifeStats.parries++; saveLifeStats(); if (lifeStats.parries >= 10) unlockAchievement('parryMaster');
+      missionEvent('parry');
     }
     updateHUD();
     return;
   }
-  let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target);
+  let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target) * (attacker.isPlayer && mode === 'survival' ? boons.dmg : 1);
   if (attacker.avatarState > 0) dmg *= 1.35;
   const blocked = target.blocking && target.stamina > 0;
   if (blocked) {
     dmg *= 0.18; target.stamina = Math.max(0, target.stamina - 26);
+    target.blockShakeT = 0.2;
+    {
+      const fxv = Math.sin(target.facing), fzv = Math.cos(target.facing);
+      target.leanFwd = clamp(knockDir.x * fxv + knockDir.z * fzv, -1, 1) * 0.11;
+      target.leanSide = clamp(-(knockDir.x * fzv - knockDir.z * fxv), -1, 1) * 0.08;
+      target.leanT = Math.max(target.leanT, 0.2);
+    }
     spawnParticles(target.chestPos(), target.def.color, 16, 3.4, 0.45, 2.4, -3);
     audio.blockEl(target.def.id, panOf(target));
     /* Guard crush: blocking under pressure until stamina breaks = stunned open */
@@ -2986,16 +3391,19 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   } else {
     target.stun = Math.max(target.stun, opts.heavy ? 0.55 : 0.3);
     if (opts.heavy) target.downTime = Math.max(target.downTime, 0.9); // knockdown: wake-up game opens
-    if (!target.busy || opts.heavy) target.play(opts.heavy ? 'knockdown' : 'hit', false, opts.heavy ? 1.25 : 1.5);
+    if (!target.busy || opts.heavy) target.play(opts.heavy ? 'knockdown' : 'hit', false, opts.heavy ? 1.18 : 1.42 + Math.random() * 0.16);
     audio.impactEl(attacker.def.id, !!opts.heavy, panOf(target));
     if (opts.heavy) { audio.play('hitFlesh', { big: true, pan: panOf(target), vol: 0.7 }); audio.play('grunt', { pan: panOf(target), vol: 0.8 }); }
     /* Hit-direction flinch: lean away from the blow (side + height read) */
     const fxv = Math.sin(target.facing), fzv = Math.cos(target.facing);
     const fwdDot = knockDir.x * fxv + knockDir.z * fzv;
     const sideDot = knockDir.x * fzv - knockDir.z * fxv;
-    target.leanFwd = clamp(fwdDot, -1, 1) * (opts.heavy ? 0.34 : 0.2);
-    target.leanSide = clamp(-sideDot, -1, 1) * (opts.heavy ? 0.3 : 0.17);
+    const hitWeight = (opts.heavy ? 1.18 : 0.85 + Math.min(rawDmg, 30) / 110) * (target.grounded ? 1 : 1.22);
+    target.leanFwd = clamp(fwdDot, -1, 1) * (opts.heavy ? 0.34 : 0.2) * hitWeight;
+    target.leanSide = clamp(-sideDot, -1, 1) * (opts.heavy ? 0.3 : 0.17) * hitWeight + rand(-0.025, 0.025);
     target.leanT = 0.34;
+    target.hitDipT = 0.34;
+    target.hitDipAmt = opts.launch ? -0.035 : opts.heavy ? 0.075 : 0.035;
   }
   if (!attacker.isPlayer && mode !== 'versus' && mode !== 'online')
     dmg *= DIFF[difficulty].dmg * attacker.dmgMult * (mode === 'training' ? 0.6 : 1);
@@ -3013,7 +3421,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (!blocked) {
     const react = (msg: string, color: string) => {
       announce(msg, 850, color);
-      if (attacker.isPlayer) { profile.reactions++; saveProfile(); }
+      if (attacker.isPlayer) { profile.reactions++; saveProfile(); missionEvent('reaction'); }
     };
     if (target.frozenTime > 0 && dmg > 5 && src !== 'ice') {
       // shatter: heavy hits on a frozen target deal bonus damage
@@ -3082,14 +3490,14 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (mode === 'training' && attacker.isPlayer) {
     trainInfo.lastHit = dmg; trainInfo.comboTotal = attacker.comboDamage; refreshTrainBar();
   }
-  if (attacker.isPlayer) { matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount); if (attacker.comboCount >= 10) unlockAchievement('combo10'); }
+  if (attacker.isPlayer) { matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount); if (attacker.comboCount >= 10) unlockAchievement('combo10'); if (attacker.comboCount >= 5) missionEvent('combo', attacker.comboCount, playerEl, true); }
   if ((attacker.isPlayer || mode === 'versus') && attacker.comboCount >= 2) {
     $('comboN').textContent = String(attacker.comboCount);
     $('comboDmg').textContent = `ضرر الكومبو: ${Math.round(attacker.comboDamage)}`;
     const cb = $('combo'); cb.classList.add('show');
     cb.classList.remove('pop'); void cb.offsetWidth; cb.classList.add('pop');
     if ([5, 10, 15, 20].includes(attacker.comboCount)) {
-      audio.play('annCombo');
+      announcer(`المذيع: كومبو ${attacker.comboCount} ضربات!`, 'annCombo');
       announce(`كومبو ${attacker.comboCount} ضربات!`, 900, '#ffd54f');
     }
   }
@@ -3322,6 +3730,8 @@ const SUB: Record<ElementId, { name: string; desc: string; color: string }> = {
 const SUB_COST = 45;
 function showComboPrompt(f: Fighter) {
   if (!f.isPlayer && mode !== 'versus') return;
+  if (settings.fightText === 'hidden') return;
+  if (settings.fightText === 'minimal') $('announce').classList.remove('show'); // one slim line at a time
   const el = $('comboPrompt');
   if (!el) return;
   el.innerHTML = `${f.isPlayer ? '' : 'اللاعب 2: '}خاص الآن = <b style="color:${SUB[f.def.id].color}">${SUB[f.def.id].name}!</b>`;
@@ -3340,7 +3750,7 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
   f.cooldowns.special = Math.max(f.cooldowns.special, 2.2);
   f.castLock = 0.55;
   f.chainCount = 0; f.chainTimer = 0;
-  if (f.isPlayer) { matchStats.shots++; trainInfo.lastMove = SUB[f.def.id].name; unlockAchievement('subBend'); $('comboPrompt')?.classList.remove('show'); }
+  if (f.isPlayer) { matchStats.shots++; trainInfo.lastMove = SUB[f.def.id].name; unlockAchievement('subBend'); $('comboPrompt')?.classList.remove('show'); missionEvent('subBend', 1, f.def.id); }
   const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
   f.facing = Math.atan2(to.x, to.z);
   announce(`${SUB[f.def.id].name}!`, 1050, SUB[f.def.id].color);
@@ -3510,7 +3920,7 @@ function updateHUD() {
   hudSet('stE', () => { $('stE').style.width = stE + '%'; }, String(stE));
   const tSec = Math.max(0, Math.ceil(timer));
   hudSet('timer', () => { $('timer').textContent = String(tSec); $('timer').style.color = tSec < 11 ? '#ff5252' : '#fff'; }, String(tSec));
-  const label = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : mode === 'versus' ? `لاعبان • الجولة ${round}` : mode === 'online' ? `أونلاين • الجولة ${round}` : `الجولة ${round}`;
+  const label = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? storyStageLabel() : mode === 'versus' ? `لاعبان • الجولة ${round}` : mode === 'online' ? `أونلاين • الجولة ${round}` : `الجولة ${round}`;
   hudSet('roundLabel', () => { $('roundLabel').textContent = label; }, label);
   hudSet('pips', () => {
     document.querySelectorAll('#pipsP .pip').forEach((p, i) => p.classList.toggle('won', i < winsP));
@@ -3530,7 +3940,7 @@ function onKO(loser: Fighter, winner: Fighter) {
   if (winner.isPlayer && winner.avatarState > 0) unlockAchievement('avatarKO');
   slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
   flashScreen(0.4); audio.play('koBoom', { pan: panOf(loser) });
-  if (mode !== 'training') audio.play('annKO');
+  if (mode !== 'training') announcer('المذيع: الضربة القاضية!', 'annKO');
   spawnRing(loser.pos(), winner.def.color, 9, 1, 0.25);
   spawnParticles(loser.chestPos(), winner.def.color, 80, 7, 1.2, 6, -4);
   arenaReact(loser.pos(), winner.def.id, true);
@@ -3611,7 +4021,7 @@ function showVS(): Promise<void> {
         : mode === 'online' ? 'مباراة عبر الإنترنت — الأفضل من 3 جولات'
         : enemy.isBoss ? 'يتحكم في العناصر الأربعة كلها' : `${pers.name} — ${pers.desc}`);
     $('vsArena').textContent = MAP_INFO[currentMap].ar;
-    $('vsSub').textContent = mode === 'story' ? `القصة • المرحلة ${ladderStage + 1}/4`
+    $('vsSub').textContent = mode === 'story' ? `القصة • ${storyStageLabel()}${storyChapter === 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`
       : mode === 'survival' ? `البقاء • الموجة ${survivalWave}`
       : mode === 'daily' ? `تحدي اليوم • ${dailyModifier}`
       : mode === 'versus' ? 'لاعبان على نفس الجهاز — الأفضل من 3 جولات'
@@ -3634,14 +4044,14 @@ function startRound() {
   enemy.reset(6.5, 0, -Math.PI / 2);
   if (mode === 'training') enemy.energy = 0;
   bossPhase2 = false; bossBarrageTimer = 0; bossCycleTimer = 0;
-  if (enemy.isBoss) enemy.dmgMult = 1.3;
+  if (enemy.isBoss && mode === 'story') enemy.dmgMult = 1.3;
   timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   phase = 'intro'; phaseTimer = 1.7;
   announce(mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
   audio.play('roundStart');
   refreshTrainBar();
-  if (mode !== 'training') audio.play('annRound');
-  setTimeout(() => { if (phase === 'intro') { announce('قاتل!', 750, '#ffd54f', true); if (mode !== 'training') audio.play('annFight'); } }, 1150);
+  if (mode !== 'training') announcer(`المذيع: الجولة ${round}!`, 'annRound');
+  setTimeout(() => { if (phase === 'intro') { announce('قاتل!', 750, '#ffd54f', true); if (mode !== 'training') announcer('المذيع: قاتل!', 'annFight'); } }, 1150);
   updateHUD();
 }
 function fillEndStats() {
@@ -3654,7 +4064,69 @@ function fillEndStats() {
     [`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'وقت القتال'],
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
 }
+/* Survival boons (Round 12): choose 1 of 3 between waves, roguelite style */
+const BOON_POOL: { id: string; name: string; desc: string; icon: string; apply: () => string }[] = [
+  { id: 'heal', name: 'شفاء العناصر', desc: 'استعد 45% من صحتك الآن', icon: 'M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z',
+    apply: () => { if (player) player.hp = clamp(player.hp + player.maxHp * 0.45, 0, player.maxHp); return 'شفاء +45%'; } },
+  { id: 'dmg', name: 'قبضة أثقل', desc: 'ضررك +12% لبقية الجولة', icon: 'M13 2L4.5 13.5H11L9.5 22 19 10h-6.5z',
+    apply: () => { boons.dmg *= 1.12; return `الضرر الآن ×${boons.dmg.toFixed(2)}`; } },
+  { id: 'speed', name: 'خطوات الريح', desc: 'سرعة حركتك +10% لبقية الجولة', icon: 'M3 8h10a3 3 0 1 0-3-3M2 13h14a3 3 0 1 1-3 3M4 18h7',
+    apply: () => { boons.speed *= 1.1; return `السرعة الآن ×${boons.speed.toFixed(2)}`; } },
+  { id: 'regen', name: 'فيض الطاقة', desc: 'شحن الطاقة أسرع +45% وطاقة ممتلئة الآن', icon: 'M12 2l2.4 6.9L21 11l-6.6 2.1L12 20l-2.4-6.9L3 11l6.6-2.1z',
+    apply: () => { boons.regen *= 1.45; if (player) player.energy = 100; return 'طاقة ممتلئة وشحن أسرع'; } },
+  { id: 'maxhp', name: 'قلب الجبل', desc: 'صحتك القصوى +18 وشفاء فوري بنفس القدر', icon: 'M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5z',
+    apply: () => { boons.maxHpBonus += 18; if (player) { player.maxHp += 18; player.hp = clamp(player.hp + 18, 0, player.maxHp); } return 'صحة قصوى +18'; } },
+  { id: 'stam', name: 'نَفَس لا ينقطع', desc: 'تحمّل ممتلئ وصدّ أرخص لبقية الجولة', icon: 'M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.2-2.6 5.7-.9 1-1.4 1.8-1.4 3.3h-6c0-1.5-.5-2.3-1.4-3.3C6.2 13.2 5 11.4 5 9a7 7 0 0 1 7-7zM9 20h6v2H9z',
+    apply: () => { if (player) player.stamina = 100; boons.regen *= 1.2; return 'تحمّل ممتلئ'; } },
+];
+function showBoonChoice(done: () => void) {
+  boonOpen = true;
+  phase = 'roundEnd'; phaseTimer = 9999; // hold the wave transition until chosen
+  const pool = [...BOON_POOL];
+  const picks: typeof BOON_POOL = [];
+  while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  $('boonTitle').textContent = `سقطت الموجة ${survivalWave - 1}! اختر نعمة`;
+  $('boonSub').textContent = survivalWave % 5 === 0
+    ? `الموجة التالية ${survivalWave} موجة زعيم — اختر بحكمة!`
+    : `الموجة التالية: ${survivalWave} • أفضل موجة وصلتها: ${profile.survivalBest}`;
+  $('boonGrid').innerHTML = '';
+  for (const b of picks) {
+    const btn = document.createElement('button');
+    btn.className = 'boon';
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="#ffd54f"><path d="${b.icon}"/></svg><b>${b.name}</b><span>${b.desc}</span>`;
+    btn.addEventListener('click', () => {
+      audio.ensure(); audio.play('uiConfirm');
+      const msg = b.apply();
+      boonOpen = false;
+      $('boonOverlay').classList.add('hidden');
+      toast(`نعمة: ${b.name} — ${msg}`, 3000);
+      updateHUD();
+      done();
+    });
+    $('boonGrid').appendChild(btn);
+  }
+  $('boonOverlay').classList.remove('hidden');
+}
+function continueSurvivalWave() {
+  if (!enemy || !player) return;
+  const bossWave = survivalWave % 5 === 0;
+  enemy.isBoss = bossWave;
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (1 + (survivalWave - 1) * 0.22) * (bossWave ? 1.45 : 1));
+  enemy.dmgMult = (1 + (survivalWave - 1) * 0.12) * (bossWave ? 1.18 : 1);
+  player.hp = clamp(player.hp + player.maxHp * 0.35, 0, player.maxHp);
+  $('nameE').innerHTML = shapeTag(enemyEl) + (bossWave ? `زعيم الموجة ${survivalWave} • ${ELEMENTS[enemyEl].title}` : `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`);
+  announce(bossWave ? `موجة زعيم ${survivalWave}!` : `الموجة ${survivalWave}!`, 1300, '#ff8a65', true);
+  if (bossWave) announcer('المذيع: موجة زعيم!', 'annBoss');
+  audio.play('roundStart');
+  /* startRound resets both fighters; survival keeps the player's carried HP
+     (boon + 35% between-wave heal above), only the new enemy starts full. */
+  const hpKeep = player.hp;
+  startRound();
+  player.hp = clamp(hpKeep, 1, player.maxHp);
+  updateHUD();
+}
 function afterRound() {
+  setTimeout(flushDeferredToasts, 400);
   if (mode === 'online') {
     if (winsP >= 2 || winsE >= 2) {
       phase = 'matchEnd';
@@ -3696,20 +4168,17 @@ function afterRound() {
   }
   if (mode === 'survival') {
     if (enemy && player && winsE === 0) {
-      // next wave: stronger enemy respawns, player heals a bit
-      enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (1 + (survivalWave - 1) * 0.22));
-      enemy.dmgMult = 1 + (survivalWave - 1) * 0.12;
-      player.hp = clamp(player.hp + player.maxHp * 0.35, 0, player.maxHp);
-      $('nameE').textContent = `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`;
-      announce(`الموجة ${survivalWave}!`, 1300, '#ff8a65', true);
-      audio.play('roundStart');
-      startRound();
+      profile.survivalBest = Math.max(profile.survivalBest, survivalWave - 1); saveProfile();
+      missionEvent('survivalWave', survivalWave, playerEl, true);
+      showBoonChoice(() => continueSurvivalWave());
       return;
     }
     // player fell: fall through to end screen
     winsE = 2;
   }
   if (mode === 'story' && winsP >= 2 && ladderStage < 3) {
+    missionEvent('storyStage');
+    if (storyChapter === 2) { profile.story.ch2Best = Math.max(profile.story.ch2Best, ladderStage + 1); saveProfile(); }
     ladderStage++;
     const xpMsg = [awardXP(40 + Math.min(20, matchStats.maxCombo * 2)), awardMastery(playerEl, 35)].filter(Boolean).join(' • ');
     if (xpMsg) setTimeout(() => toast(xpMsg, 3600), 700);
@@ -3719,14 +4188,18 @@ function afterRound() {
     $('endTitle').style.color = '#ffd54f';
     $('endSub').textContent = ladderStage >= 3
       ? 'الخصم الأخير ينتظرك: سيد العناصر الأربعة في معبد الليل…'
-      : `المرحلة التالية ${ladderStage + 1}/4 — خصم أقوى ينتظرك`;
+      : `${storyStageLabel()} التالية — خصم أقوى ينتظرك${storyChapter === 2 ? ' بمعدّل جديد' : ''}`;
     fillEndStats();
     ($('rematchBtn') as HTMLButtonElement).textContent = 'الخصم التالي';
     $('endOverlay').classList.remove('hidden');
     return;
   }
   if (winsP >= 2 || winsE >= 2) {
-    if (mode === 'survival' && survivalWave >= 5) unlockAchievement('survivor');
+    if (mode === 'survival') {
+      profile.survivalBest = Math.max(profile.survivalBest, survivalWave - 1); saveProfile();
+      missionEvent('survivalWave', survivalWave, playerEl, true);
+      if (survivalWave >= 5) unlockAchievement('survivor');
+    }
     phase = 'matchEnd';
     const won = winsP >= 2;
     if (player) player.play(won ? 'cheer' : 'stance', won);
@@ -3737,7 +4210,12 @@ function afterRound() {
     if (won) {
       progress.wins++; progress.save();
       unlockAchievement('firstWin');
-      if (mode === 'story' && ladderStage >= 3) unlockAchievement('storyDone');
+      if (mode === 'story' && ladderStage >= 3) {
+        unlockAchievement('storyDone'); missionEvent('storyStage');
+        if (storyChapter === 2) { profile.story.ch2Done = true; profile.story.ch2Best = 4; }
+        else profile.story.ch1Done = true;
+        saveProfile();
+      }
       if (progress.wins === 1) unlockMsg = 'فتحت: هالة ذهبية!';
       if (progress.wins === 3) unlockMsg = 'فتحت: صعوبة «سيد العناصر»!';
       if (progress.wins === 5) unlockMsg = 'فتحت: هالة قوس قزح!';
@@ -3761,7 +4239,9 @@ function afterRound() {
     $('endTitle').textContent = won ? 'النصر! أنت سيد العنصر' : 'الهزيمة… حاول مجدداً';
     $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
     $('endSub').textContent = mode === 'story' && won
-      ? `أكملت القصة وهزمت سيد العناصر الأربعة!${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
+      ? (storyChapter === 2
+        ? `أكملت الفصل الثاني! التوازن عاد إلى المعابد الأربعة${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
+        : `أكملت القصة وهزمت سيد العناصر الأربعة! الفصل الثاني فُتح الآن${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`)
       : mode === 'survival'
         ? `صمدت حتى الموجة ${survivalWave}${survivalWave >= 5 ? ' — إنجاز «الصامد»!' : ''} • مجموع انتصاراتك: ${progress.wins}`
         : `${player?.def.title} ${winsP} — ${winsE} ${enemy?.def.title} • ${MAP_INFO[currentMap].ar}${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`;
@@ -3772,7 +4252,7 @@ function afterRound() {
     ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
     refreshSelectMeta();
     if (mode === 'story' && won && ladderStage >= 3) {
-      showEnding(playerEl, () => $('endOverlay').classList.remove('hidden'));
+      showEnding(playerEl, () => $('endOverlay').classList.remove('hidden'), storyChapter === 2 ? 'وبعد أن هدأ فيض العناصر، جلس البطل مع السادة الأربعة على مائدة واحدة لأول مرة منذ قرون — لا غالب ولا مغلوب، بل حكاية تُروى للأجيال: أن التوازن ليس أن تنتصر على العناصر، بل أن تصادقها.' : '');
     } else {
       $('endOverlay').classList.remove('hidden');
     }
@@ -3784,6 +4264,29 @@ function afterRound() {
 let bossCine = false;
 function storyLines(): { who: string; el: ElementId | null; text: string }[] {
   const foe = ELEMENTS[enemyEl], me = ELEMENTS[playerEl];
+  if (storyChapter === 2) {
+    if (ladderStage >= 3) return [
+      { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'عدتَ يا بطل التوازن… لكن العناصر اليوم في فيضٍ لا يهدأ. طاقتها تتدفق فينا معاً، فلا تختبئ خلف الانتظار.' },
+      { who: me.title, el: playerEl, text: 'في الفصل الأول تعلّمت القوة، وفي هذا الفصل أتعلم الحكمة. هيّا — آخر درس!' },
+      { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'إذن أرِني أن التوازن يسكن قلبك، لا قبضتك فقط.' },
+    ];
+    const foe2: Record<ElementId, string> = {
+      water: 'عدنا إلى التيار يا صديقي… لكن الماء هذه المرة أعمق، وأنا أهدأ. لا تظن أن انتصارك الأول كان نهاية الدرس.',
+      earth: 'الجبل يتذكر من صعده. عدتَ أقوى، فوجدتَ الصخر أصلب. هكذا هي الأرض: تحترم من يعود.',
+      fire: 'لهبك صار أنضج منذ لقائنا الأول… لكن ناري أيضاً لم تنطفئ. أرِني من يحترق أطول!',
+      air: 'الريح تحمل أخبارك في كل المعابد! قالوا صرتَ بطلاً… دعنا نرى إن كنتَ تستطيع إمساكي هذه المرة.',
+    };
+    const modLine: Record<StoryMod, string> = {
+      none: '', lowgrav: 'انتبه: جاذبية معبد السماء خفيفة اليوم — قفزاتنا ستطول!',
+      burning: 'البركان غاضب اليوم، والأرض نفسها تقاتل معنا. راقب الدوائر النارية!',
+      storm: 'عاصفة الأرواح تهبّ على الساحة… ثبّت قدميك وإلا حملتك الريح.',
+      surge: 'فيض العناصر يملأ الهواء — طاقتنا ستشتعل بسرعة!',
+    };
+    return [
+      { who: foe.title, el: enemyEl, text: foe2[enemyEl] },
+      { who: me.title, el: playerEl, text: modLine[storyModifier] || 'عدتُ لأكمل الحكاية. هيّا!' },
+    ];
+  }
   if (ladderStage >= 3) return [
     { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'أخيراً… مقاتل جمع شجاعة العناصر كلها ووقف أمامي. أنا من وازن الماء والأرض والنار والهواء قبل أن تولد ممالكهم.' },
     { who: me.title, el: playerEl, text: 'لم آتِ لأسرق التوازن، بل لأثبت أن العناصر تُتقَن بالقلب لا بالخوف. قاتلني بكل ما عندك!' },
@@ -3817,7 +4320,7 @@ function showStoryDialogue(): Promise<void> {
     const render = () => {
       const line = lines[i];
       $('storyName').textContent = line.who;
-      $('storyStage').textContent = ladderStage >= 3 ? 'المواجهة الأخيرة' : `المرحلة ${ladderStage + 1} من 4`;
+      $('storyStage').textContent = ladderStage >= 3 ? (storyChapter === 2 ? 'الفصل الثاني • المواجهة الأخيرة' : 'المواجهة الأخيرة') : `${storyStageLabel()}${storyChapter === 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`;
       $('storyPortrait').innerHTML = line.el ? ELEMENTS[line.el].icon : '';
       card.style.setProperty('--sc', line.el ? ELEMENTS[line.el].colorCss : '#ffd54f');
       $('storyText').textContent = line.text;
@@ -3873,7 +4376,7 @@ const ENDINGS: Record<ElementId, { title: string; earned: string; cards: string[
   },
 };
 let endingOpen = false;
-function showEnding(el: ElementId, done: () => void) {
+function showEnding(el: ElementId, done: () => void, variantLine = '') {
   const def = ENDINGS[el];
   const firstTime = !profile.endings[el];
   if (firstTime) { profile.endings[el] = new Date().toISOString().slice(0, 10); saveProfile(); }
@@ -3882,7 +4385,8 @@ function showEnding(el: ElementId, done: () => void) {
   card.style.setProperty('--ec', ELEMENTS[el].colorCss);
   overlay.style.setProperty('--ec2', ELEMENTS[el].colorCss + '55');
   $('endingEmblem').innerHTML = ELEMENTS[el].icon;
-  $('endingTitle').textContent = def.title;
+  $('endingTitle').textContent = def.title + (variantLine ? ' — الفصل الثاني' : '');
+  const cards = variantLine ? [variantLine, ...def.cards] : def.cards;
   const secs = Math.max(1, Math.round(performance.now() / 1000 - matchStats.startAt));
   $('endingStats').innerHTML = [
     [`${Object.keys(profile.endings).length}/4`, 'نهايات شاهدتها'],
@@ -3892,11 +4396,11 @@ function showEnding(el: ElementId, done: () => void) {
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
   let i = 0;
   const render = () => {
-    $('endingKicker').textContent = i >= def.cards.length - 1
-      ? `اللقب المكتسب: ${def.earned}${firstTime ? ' • نهاية جديدة!' : ''}` : `نهاية القصة • ${i + 1} من ${def.cards.length}`;
-    $('endingText').textContent = def.cards[i];
-    $('endingDots').innerHTML = def.cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
-    ($('endingNext') as HTMLButtonElement).textContent = i >= def.cards.length - 1 ? 'إلى شاشة النصر' : 'التالي';
+    $('endingKicker').textContent = i >= cards.length - 1
+      ? `اللقب المكتسب: ${def.earned}${firstTime ? ' • نهاية جديدة!' : ''}` : `نهاية القصة • ${i + 1} من ${cards.length}`;
+    $('endingText').textContent = cards[i];
+    $('endingDots').innerHTML = cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+    ($('endingNext') as HTMLButtonElement).textContent = i >= cards.length - 1 ? 'إلى شاشة النصر' : 'التالي';
   };
   const finish = () => {
     endingOpen = false;
@@ -3905,7 +4409,7 @@ function showEnding(el: ElementId, done: () => void) {
     $('endingSkip').removeEventListener('click', finish);
     done();
   };
-  const next = () => { audio.ensure(); audio.play('uiClick'); i++; if (i >= def.cards.length) finish(); else render(); };
+  const next = () => { audio.ensure(); audio.play('uiClick'); i++; if (i >= cards.length) finish(); else render(); };
   $('endingNext').addEventListener('click', next);
   $('endingSkip').addEventListener('click', finish);
   overlay.classList.remove('hidden');
@@ -3960,13 +4464,14 @@ async function startMatchInner() {
   setMap(map);
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
   let storyMap: MapId | null = null;
+  storyModifier = 'none'; gravityScale = 1; hazardTimer = 2.2;
   if (mode === 'story') {
-    const ladder: ElementId[] = [...others, ELEMENTS[playerEl].beats === playerEl ? others[0] : (Object.keys(ELEMENTS) as ElementId[]).find(e => ELEMENTS[e].beats === playerEl)!];
-    enemyEl = ladder[Math.min(ladderStage, ladder.length - 1)];
-    difficulty = (['easy', 'normal', 'hard', 'master'] as const)[Math.min(ladderStage, 3)];
-    storyMap = ladderStage >= 3 ? 'night' : enemyEl;
+    const info = storyStageInfo();
+    enemyEl = info.foe; difficulty = info.diff; storyMap = info.map; storyModifier = info.mod;
+    gravityScale = info.mod === 'lowgrav' ? 0.52 : 1;
     setMap(storyMap);
-  } else if (mode === 'daily') {
+  }
+  if (mode === 'survival' && survivalWave === 1) { boons.dmg = 1; boons.speed = 1; boons.regen = 1; boons.maxHpBonus = 0; } else if (mode === 'daily') {
     const seed = dailySeed();
     enemyEl = others[seed % others.length];
     const dailyMaps = ALL_MAPS;
@@ -4015,11 +4520,13 @@ async function startMatchInner() {
   bossPhase2 = false;
   await Promise.all([player.load(skinVariant), enemy.load(0)]);
   warmUpEffects();
-  enemy.isBoss = mode === 'story' && ladderStage >= 3;
-  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : 1;
+  enemy.isBoss = (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0);
+  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
   if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
   if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier}`), 900);
-  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : 1));
+  if (mode === 'story' && storyChapter === 2) setTimeout(() => toast(`الفصل الثاني • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
+  if (mode === 'survival' && survivalWave % 5 === 0) setTimeout(() => toast(`موجة زعيم! اهزم ${ELEMENTS[enemyEl].title} بمرحلتيه`, 3200), 900);
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
   replay.bestCount = 0; replay.bestFrames = [];
@@ -4028,16 +4535,16 @@ async function startMatchInner() {
   $('portE').innerHTML = ELEMENTS[enemyEl].icon;
   ($('hudP') as HTMLElement).style.setProperty('--pc', ELEMENTS[playerEl].colorCss);
   ($('hudE') as HTMLElement).style.setProperty('--pc', ELEMENTS[enemyEl].colorCss);
-  $('nameP').textContent = mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`;
-  $('nameE').textContent = mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
+  $('nameP').innerHTML = shapeTag(playerEl) + (mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`);
+  $('nameE').innerHTML = shapeTag(enemyEl) + (mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
     : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
     : mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}`
     : enemy.isBoss ? 'سيد العناصر الأربعة'
-    : mode === 'story' ? `${ELEMENTS[enemyEl].title} • المرحلة ${ladderStage + 1}/4`
+    : mode === 'story' ? `${ELEMENTS[enemyEl].title} • ${storyStageLabel()}`
     : mode === 'survival' ? `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`
-    : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`;
-  $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? '▲ أفضلية +25%' : '';
-  $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? '▲ أفضلية +25%' : '';
+    : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`);
+  $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? `${EL_SHAPE[playerEl]} أفضلية ${ELEMENTS[playerEl].ar} +25%` : '';
+  $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? `${EL_SHAPE[enemyEl]} أفضلية ${ELEMENTS[enemyEl].ar} +25%` : '';
   if (mapSynergy(currentMap, playerEl)) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
   winsP = 0; winsE = 0; round = 1;
   if (!lifeStats.arenas.includes(currentMap)) {
@@ -4077,6 +4584,7 @@ function showLoadFailure(retry: () => void) {
   $('loadBtns').classList.remove('hidden');
 }
 function backToSelect() {
+  setTimeout(flushDeferredToasts, 300);
   replay.active = false; document.body.classList.remove('replaying'); $('replayBar').classList.add('hidden');
   phase = 'select';
   $('trainBar').classList.add('hidden');
@@ -4207,7 +4715,7 @@ function updateAI(dt: number) {
 }
 function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) {
   if (f.dead || f.stun > 0 || f.frozenTime > 0) return;
-  const speed = f.def.speed * speedMult * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1) * (f.slowTime > 0 ? 0.55 : 1) * (f.armorTime > 0 ? 0.85 : 1) * (f.wetTime > 0 ? 0.92 : 1);
+  const speed = f.def.speed * speedMult * (f.isPlayer && mode === 'survival' ? boons.speed : 1) * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1) * (f.slowTime > 0 ? 0.55 : 1) * (f.armorTime > 0 ? 0.85 : 1) * (f.wetTime > 0 ? 0.92 : 1);
   f.vel.x += dir.x * speed * dt * 7;
   f.vel.z += dir.z * speed * dt * 7;
   const moving = dir.lengthSq() > 0.05;
@@ -4219,18 +4727,23 @@ function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) 
   }
   if (!f.busy && f.grounded && !f.blocking) {
     const spd = Math.hypot(f.vel.x, f.vel.z);
-    if (spd > 0.7 && lockFacing && moving) {
+    const wasFast = f.lastLocoSpeed > 3.2 || f.current === 'run';
+    const runSpeed = clamp(0.84 + spd * 0.075, 0.92, 1.3);
+    const walkSpeed = clamp(0.78 + spd * 0.16, 0.85, 1.28);
+    if (spd > 0.62 && lockFacing && moving) {
       // strafe/backpedal animation relative to enemy-facing
       const fx = Math.sin(f.facing), fz = Math.cos(f.facing);
       const fwd = dir.x * fx + dir.z * fz;
       const side = dir.x * fz - dir.z * fx;
-      if (Math.abs(side) > Math.abs(fwd) * 1.15) f.play(side > 0 ? 'strafeR' : 'strafeL', true, 1.25);
-      else if (fwd < -0.35) f.play('walk', true, -1.05);
-      else f.play(spd > 3.4 ? 'run' : 'walk', true, 1.1);
+      if (Math.abs(side) > Math.abs(fwd) * 1.15) f.play(side > 0 ? 'strafeR' : 'strafeL', true, clamp(0.95 + spd * 0.09, 1, 1.42));
+      else if (fwd < -0.35) f.play('walk', true, -walkSpeed);
+      else if (spd > 3.4 || (f.current === 'run' && spd > 2.85)) f.play('run', true, runSpeed);
+      else f.play('walk', true, walkSpeed, wasFast ? 0.3 : undefined);
     }
-    else if (spd > 3.4) f.play('run', true, 1.05);
-    else if (spd > 0.7) f.play('walk', true, 1.15);
-    else f.play('stance', true);
+    else if (spd > 3.4 || (f.current === 'run' && spd > 2.85 && moving)) f.play('run', true, runSpeed);
+    else if (spd > 0.62 || (f.current === 'walk' && spd > 0.42 && moving)) f.play('walk', true, walkSpeed, wasFast ? 0.3 : undefined);
+    else f.play('stance', true, 1, wasFast ? 0.38 : f.current === 'walk' || f.current.startsWith('strafe') ? 0.3 : undefined);
+    f.lastLocoSpeed = spd;
   }
   if (moving && f.isPlayer && !lockFacing) {
     if (f.castLock <= 0) f.facing = Math.atan2(dir.x, dir.z);
@@ -4325,6 +4838,11 @@ addEventListener('keyup', e => {
   if (k === '0') setBlockP2(false);
 });
 function setBlock(on: boolean) {
+  /* Accessibility: toggle-block mode — press once to raise guard, press again to drop it */
+  if (!settings.blockHold) {
+    if (!on) return; // release does nothing in toggle mode
+    on = !blockHeld;
+  }
   blockHeld = on;
   if (isOnlineGuest()) { onlineSend({ t: 'block', on }); $('btnBlock').classList.toggle('held', on); return; }
   if (on) habits.block = Math.min(8, habits.block + 0.7);
@@ -4598,7 +5116,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   // regen
   const synergy = mapSynergy(currentMap, f.def.id) ? 1.7 : 1;
   if (phase === 'fight' && !f.dead) {
-    f.energy = clamp(f.energy + dt * 2.1 * synergy * (f.def.id === 'water' ? 1.35 : 1), 0, 100);
+    f.energy = clamp(f.energy + dt * 2.1 * synergy * (f.def.id === 'water' ? 1.35 : 1) * (storyModifier === 'surge' && mode === 'story' ? 2.4 : 1) * (f.isPlayer ? boons.regen : 1), 0, 100);
     if (!f.blocking) f.stamina = clamp(f.stamina + dt * 17, 0, 100);
     else f.stamina = Math.max(0, f.stamina - dt * 11);
     if (mode === 'training' && train.infinite && f.isPlayer) { f.energy = 100; f.stamina = 100; }
@@ -4618,11 +5136,16 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   // gravity / ground (platforms)
   const gh = groundHeightAt(p.x, p.z) + (f.avatarState > 0 && f.castLock > 0.4 ? 0.55 : 0);
   if (!f.grounded || p.y > gh + 0.02) {
-    f.vy -= 21 * dt; p.y += f.vy * dt;
+    f.vy -= 21 * gravityScale * dt; p.y += f.vy * dt;
     if (p.y <= gh) {
+      const fallSpeed = -f.vy;
+      if (!f.grounded && fallSpeed > 2.2) {
+        f.landT = 0.3;
+        f.landPower = clamp((fallSpeed - 2.2) / 8.5, 0.22, 1);
+      }
       if (!f.grounded && f.vy < -5) { spawnParticles(p.clone().setY(gh + 0.15), 0xd7ccc8, 16, 3, 0.6, 1.6, -3); audio.play('land', { pan: panOf(f), vol: 0.8 }); }
       p.y = gh; f.vy = 0; f.grounded = true; f.jumps = 0; f.juggleCount = 0; f.wallBounceUsed = false;
-      if (!f.busy && !f.dead) f.play('stance', true);
+      if (!f.busy && !f.dead) f.play('stance', true, 1, fallSpeed > 4 ? 0.3 : 0.22);
     }
   } else {
     p.y += (gh - p.y) * Math.min(1, dt * 14); // step up/down platforms smoothly
@@ -4947,6 +5470,7 @@ function updateReplay(rawDt: number, t: number) {
 
 /* ================= Select screen ================= */
 function refreshMatchup() {
+  refreshChapterUI();
   const me = ELEMENTS[playerEl];
   const auto = mode === 'story' || mode === 'daily';
   $('opponentGroup').classList.toggle('off', auto || mode === 'online');
@@ -4958,7 +5482,7 @@ function refreshMatchup() {
   const foeTxt = mode === 'versus'
     ? (opponentChoice === 'random' ? 'اللاعب 2 (عنصر عشوائي)' : `اللاعب 2 • ${ELEMENTS[opponentChoice].title}${opponentChoice === playerEl ? ' (مرآة!)' : ''}`)
     : mode === 'online' ? (online.oppEl ? `صديقك • ${ELEMENTS[online.oppEl].title}` : 'صديقك عبر الإنترنت')
-    : mode === 'story' ? 'سادة العناصر بالترتيب… والزعيم الأخير'
+    : mode === 'story' ? (storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
     : mode === 'daily' ? 'خصم اليوم وساحته (يتجدد كل يوم)'
     : opponentChoice === 'random' ? 'خصم عشوائي'
     : ELEMENTS[opponentChoice].title + (opponentChoice === playerEl ? ' (مرآة!)' : '');
@@ -4975,6 +5499,7 @@ function refreshMatchup() {
 }
 function refreshSelectMeta() {
   refreshMatchup();
+  renderMissions();
   refreshProfileUI();
   $('winsLine').textContent = progress.wins > 0 ? `انتصاراتك: ${progress.wins}` : '';
   const milestones: [number, string][] = [[1, 'الهالة الذهبية'], [3, 'صعوبة سيد العناصر'], [5, 'هالة قوس قزح'], [8, 'الزي الملكي'], [12, 'الزي الليلي'], [16, 'زي الأرواح']];
@@ -5013,7 +5538,7 @@ function buildCards() {
     const card = document.createElement('div');
     card.className = 'card' + (def.id === playerEl ? ' sel' : '');
     card.style.setProperty('--c', def.colorCss);
-    card.innerHTML = `<div class="emblem">${def.icon}</div><h3 style="color:${def.colorCss}">${def.title}</h3>
+    card.innerHTML = `<div class="emblem">${def.icon}</div><h3 style="color:${def.colorCss}">${shapeTag(def.id)}${def.title}</h3>
       <div class="role">${def.role}<br/>${def.lightName} • ${def.heavyName}</div>
       <div class="stat"><span>سرعة</span><div class="bar"><i style="width:${def.speed / 6.5 * 100}%"></i></div></div>
       <div class="stat"><span>قوة</span><div class="bar"><i style="width:${def.power / 1.25 * 100}%"></i></div></div>
@@ -5330,6 +5855,7 @@ function animate() {
       }
       processInputBuffer();
       processP2Buffer();
+      updateStoryModifier(dt);
       updateAI(dt);
       updateTraining(dt);
       if (Math.floor(matchTime * 12) !== Math.floor((matchTime - dt) * 12)) updateHUD();
@@ -5343,6 +5869,7 @@ function animate() {
     }
     // camera follow — default: locked behind player, facing the enemy, both framed
     const sep = player.pos().distanceTo(enemy.pos());
+    (globalThis as unknown as { __elSep?: number }).__elSep = sep;
     let focus: THREE.Vector3;
     let dist: number;
     if (mode === 'versus') {
@@ -5390,6 +5917,7 @@ function animate() {
       focus.lerp(winner.pos().clone().add(new THREE.Vector3(0, 1.45, 0)), 0.55);
       dist *= 0.68;
     }
+    if (camera.aspect < 0.85 && phase === 'fight') focus.y += 0.62; // portrait: fighters sit below the slim HUD strip
     camTarget.lerp(focus, 1 - Math.pow(0.001, dt));
     dist *= camera.aspect < 0.85 ? 1.38 : camera.aspect < 1.25 ? 1.16 : 1;
     dist *= 1 + introSweep * 0.38;
@@ -5412,8 +5940,8 @@ function animate() {
     }
     shake = Math.max(0, shake - rawDt * 2.6);
     if (shake > 0.01) {
-      camera.position.x += rand(-1, 1) * shake * 0.16;
-      camera.position.y += rand(-1, 1) * shake * 0.13;
+      camera.position.x += rand(-1, 1) * shake * 0.16 * settings.shakeAmt;
+      camera.position.y += rand(-1, 1) * shake * 0.13 * settings.shakeAmt;
     }
     camera.lookAt(camTarget);
     if (bossCine) {
@@ -6027,13 +6555,13 @@ function onlineGuestFrame(t: number, dt: number) {
       phase = newPhase as Phase;
       if (newPhase === 'intro' && prevPhase !== 'intro') {
         announce(`الجولة ${round}`, 1100, '#fff', true);
-        audio.play('roundStart'); audio.play('annRound');
-        setTimeout(() => { if (phase === 'intro') { announce('قاتل!', 750, '#ffd54f', true); audio.play('annFight'); } }, 1150);
+        audio.play('roundStart'); announcer('المذيع: جولة جديدة!', 'annRound');
+        setTimeout(() => { if (phase === 'intro') { announce('قاتل!', 750, '#ffd54f', true); announcer('المذيع: قاتل!', 'annFight'); } }, 1150);
       }
       if (newPhase === 'roundEnd' && prevPhase === 'fight') {
         const iWonRound = player.hp > enemy.hp;
         announce(iWonRound ? 'الضربة القاضية!' : 'سقطت!', 1900, iWonRound ? '#ffd54f' : '#ff8a80', true);
-        audio.play('koBoom'); audio.play('annKO');
+        audio.play('koBoom'); announcer('المذيع: الضربة القاضية!', 'annKO');
         shake = Math.max(shake, 0.7);
       }
       if (newPhase === 'matchEnd' && !online.endShown) {
@@ -6430,6 +6958,17 @@ function applySettings() {
     perf: 'أخف وضع للهواتف الضعيفة: دقة أقل ودون ظلال — الأولوية للسلاسة.',
   }[settings.qualityMode];
   $('setFpsCap').classList.toggle('on', settings.fpsCap30);
+  /* Round 12 accessibility + fight-text mode */
+  document.body.classList.toggle('fightText-minimal', settings.fightText === 'minimal');
+  document.body.classList.toggle('fightText-hidden', settings.fightText === 'hidden');
+  $('setFightText').textContent = { minimal: 'مصغّرة', full: 'كاملة', hidden: 'مخفية' }[settings.fightText];
+  $('setCaptions').classList.toggle('on', settings.captions);
+  $('setBlockHold').classList.toggle('on', settings.blockHold);
+  $('setShapes').classList.toggle('on', settings.shapes);
+  ($('setShake') as HTMLInputElement).value = String(Math.round(settings.shakeAmt * 100));
+  $('valShake').textContent = Math.round(settings.shakeAmt * 100) + '%';
+  ($('setFlash') as HTMLInputElement).value = String(Math.round(settings.flashAmt * 100));
+  $('valFlash').textContent = Math.round(settings.flashAmt * 100) + '%';
 }
 function wireSettings() {
   const slider = (id: string, fn: (v: number) => void) => {
@@ -6455,6 +6994,18 @@ function wireSettings() {
     toast(`الجودة: ${$('setQualityMode').textContent}`);
   });
   $('setFpsCap').addEventListener('click', () => { settings.fpsCap30 = !settings.fpsCap30; applySettings(); saveSettings(); });
+  $('setFightText').addEventListener('click', () => {
+    const order: Settings['fightText'][] = ['minimal', 'full', 'hidden'];
+    settings.fightText = order[(order.indexOf(settings.fightText) + 1) % order.length];
+    applySettings(); saveSettings();
+    toast(settings.fightText === 'minimal' ? 'نصوص القتال: مصغّرة — سطر واحد رفيع في الأعلى'
+      : settings.fightText === 'full' ? 'نصوص القتال: كاملة' : 'نصوص القتال: مخفية — أشرطة الصحة فقط');
+  });
+  $('setCaptions').addEventListener('click', () => { settings.captions = !settings.captions; applySettings(); saveSettings(); if (settings.captions) caption('المذيع: الترجمة مفعّلة'); });
+  $('setBlockHold').addEventListener('click', () => { settings.blockHold = !settings.blockHold; blockHeld = false; if (player) player.blocking = false; applySettings(); saveSettings(); });
+  $('setShapes').addEventListener('click', () => { settings.shapes = !settings.shapes; applySettings(); saveSettings(); refreshSelectMeta(); });
+  slider('setShake', v => { settings.shakeAmt = v; });
+  slider('setFlash', v => { settings.flashAmt = v; });
   $('setPadDead').addEventListener('input', e => { settings.padDeadzone = parseInt((e.target as HTMLInputElement).value, 10) / 100; applySettings(); saveSettings(); });
   $('setPadVib').addEventListener('click', () => { settings.padVibrate = !settings.padVibrate; applySettings(); saveSettings(); if (settings.padVibrate) padRumble(90); });
   const open = () => { audio.ensure(); $('settingsOverlay').classList.remove('hidden'); };
@@ -6549,6 +7100,7 @@ $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
 }
 pillGroup('diffGroup', v => { userDifficulty = v as Difficulty; difficulty = userDifficulty; setupStore.save(); refreshMatchup(); });
 pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; if (mode !== 'online') setupStore.save(); refreshMatchup(); });
+pillGroup('chapterGroup', v => { storyChapter = v === '2' && storyUnlocked2() ? 2 : 1; ladderStage = 0; refreshMatchup(); });
 pillGroup('dummyGroup', v => {
   train.dummy = v as typeof train.dummy;
   if (enemy && train.dummy !== 'block') enemy.blocking = false;
@@ -6650,6 +7202,20 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get ladderStage() { return ladderStage; },
   setLadderStage(n: number) { ladderStage = n; },
   get survivalWave() { return survivalWave; },
+  setSurvivalWave(n: number) { survivalWave = n; },
+  get storyChapter() { return storyChapter; },
+  setStoryChapter(n: 1 | 2) { storyChapter = n; ladderStage = 0; refreshMatchup(); },
+  get storyModifier() { return storyModifier; },
+  get gravityScale() { return gravityScale; },
+  storyStageInfo, refreshChapterUI, storyUnlocked2,
+  get missions() { return { daily: dailyMissions(), weekly: weeklyMission(), store: missionStore }; },
+  missionEvent, renderMissions,
+  get boons() { return boons; },
+  get boonOpen() { return boonOpen; },
+  showBoonChoice, continueSurvivalWave,
+  announce, toast, showComboPrompt, damageNumber, caption, announcer, applySettings,
+  get deferredToasts() { return deferredToasts.length; },
+  flushDeferredToasts,
   unlockAchievement, renderAchievements,
   enterSelect, skipVS, dealDamage, renderStats, awardXP,
   holdVS() { clearTimeout(vsTimeout); },
@@ -6679,4 +7245,14 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get photoMode() { return photoMode; },
   setSkin(v: number) { skinVariant = v; if (previewFighter) void previewFighter.load(v); },
   get skinVariant() { return skinVariant; },
+  /* Round 12 performance audit hook: renderer.info after a rendered frame */
+  perf() {
+    renderFrame();
+    const i = renderer.info;
+    let meshes = 0, visibleMeshes = 0;
+    scene.traverse(o => { if ((o as THREE.Mesh).isMesh) { meshes++; if (o.visible) visibleMeshes++; } });
+    return { calls: i.render.calls, triangles: i.render.triangles, points: i.render.points, lines: i.render.lines,
+      geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, meshes, visibleMeshes,
+      merge: { ...perfMergeStats } };
+  },
 };
