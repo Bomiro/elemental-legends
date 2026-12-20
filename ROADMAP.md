@@ -118,9 +118,22 @@ acting, no server infrastructure yet.
   water — 9 total), per-element outfit colorways by mastery (2/5),
   character polish (skin/hair/eye, accessories, idle breathing, scarf
   wave), photo mode upgrade (free orbit/zoom, element filters, PNG capture).
-- **R12+:** 2v2 (after controls verdict — still gated), seasonal daily
-  modifiers, leaderboard (needs backend decision), accessibility pass 2,
-  online fixes from Amine's two-phone test, more story chapters.
+- **R12 (v2.2.0) — chapters/missions/boons/a11y/text/audio/perf: DONE
+  2026-12-20.** Story chapter 2 (rematch masters, new dialogue, low-gravity/
+  burning/storm/surge modifiers, chapter select, persisted progress, ending
+  variant), daily missions + weekly challenge + streak, survival boss wave
+  every 5 + 3-boon choice + records, animation blending polish (crossfades,
+  run-to-stop, turn lean, landing squash, hit variety, block shake),
+  accessibility pass 2 (element shapes+names, announcer captions,
+  hold/toggle block, shake/flash sliders, touch targets), decisive minimal
+  fight text default (مصغّرة/كاملة/مخفية, toasts deferred, portrait framing),
+  audio pass 2 (warmth/limiter/ducking, HF tamed, variation, voice caps,
+  distance attenuation), performance audit (static-decor merging, texture
+  cuts, before/after numbers; v1.9 quality floors kept).
+- **R13+ queue:** online fixes from Amine's two-phone test (input delay,
+  snapshot rate, reconnect), seasonal daily modifiers, more story chapters,
+  arena-specific hero props/sky polish. **2v2 stays gated on Amine's
+  controls verdict. Leaderboard still needs a backend decision.**
 
 ## Non-negotiables every round
 Lock-on default, FF thumb buttons + drag layout, gamepad mapping, v1.6 perf
