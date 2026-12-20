@@ -1,5 +1,29 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.4.0 — Round 14 (2026-12-20): customization, tournament, custom AI, living weather, share card
+- **Fighter customization lite:** per-element hair tint (9 swatches), cloth
+  accent colour (9 swatches), accessory variant (original / hidden / gold /
+  glowing) and aura intensity slider — selectable in select, previewed live
+  on the showcase, persisted per element, applied in every mode. Online
+  sends the choices in the lobby/hello/start/repick payloads; old clients
+  ignore the extra fields (protocol compatible), received values validated.
+- **Local tournament bracket:** 4 or 8 entrants, single elimination with a
+  visual bracket screen (quarterfinals/semifinals/final). AI kind: Amine +
+  AI masters, AI-vs-AI matches simulate instantly; hotseat kind: named
+  humans on one device with local-2P controls. Champion card + XP bonus
+  (140/220), persisted mid-tournament for resume after reload.
+- **Custom AI sliders (duel + training):** aggression, defense, skill use,
+  reaction speed (30–180%) with presets هادئ/متوازن/شرس + custom, persisted.
+  Balanced = exactly the previous behaviour (all ×1).
+- **Dynamic weather evolution:** arena weather intensifies round by round,
+  peaks into storms with lightning flashes (flash slider + reduce-flash
+  respected, thunder rumble), then clears; rain/snow leave cheap pooled
+  puddle/snow accumulation discs that grow and fade. Particle counts scale
+  with weather level and quality tier; v1.9 quality floors untouched.
+- **Replay/end share card:** PNG result card (fighters, score, best combo,
+  damage, accuracy, arena, date) generated on canvas — Web Share with the
+  file when available, download otherwise; preview shown on the end screen.
+
 ## v2.3.0 — Round 13 (2026-12-20): seasonal modifiers, sky/landmark polish, story ch.3, combo trials, online polish
 - **Seasonal daily modifiers:** date-seeded by month pool (storm wind pushes,
   ember rain telegraphed eruptions, moon tide energy regen, sand wind
