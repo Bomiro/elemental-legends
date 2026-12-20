@@ -165,3 +165,15 @@ modifier draft before boss rush/survival, arena interaction (collapsing
 pillars, slowing splash pool, fair lava-crack telegraphs). Still gated:
 2v2 (controls verdict), leaderboard (backend decision), real two-phone
 online test, Amine's verdicts on lag/quality/text/sound.
+
+## Round 16 — shipped v2.6.0 (2026-12-20)
+Fullscreen landscape on match start (Amine's order; all modes, settings toggle default on, graceful fallback hint, exit on menu). Local ranked ladder (divisions, promotion series, monthly season reset +
+rewards; local only, no fake online leaderboard), move loadout variants
+A/B per element (mastery unlocks, AI hard+ use, online payload fallback),
+arena editor lite (toggles, 3 presets, EL16- share code, versus/training),
+spectator demo/attract mode from hero (cinematic camera, minimal text,
+tap to exit, no progression), input latency/feel pass (cast-tail cancel,
+buffer/coyote tuning, instant touch press visual+haptic, latency in FPS
+counter). Still gated: 2v2 (controls verdict), real online leaderboard
+(backend decision), real two-phone online test, Amine's verdicts on
+lag/quality/text/sound.
