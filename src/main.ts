@@ -72,6 +72,47 @@ function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stri
   if (!settings.layout || typeof settings.layout !== 'object') settings.layout = {};
 }
 
+
+/* ================= Fighter customization lite (Round 14) =================
+   Per-element hair tint, cloth accent, accessory variant, aura intensity.
+   Persisted per element, previewed live on the showcase, applied in every
+   mode; online sends the choices in the lobby/ready payload (old clients
+   simply ignore the extra field — protocol compatible). */
+interface Cosmetic { hair: number; accent: number; acc: number; aura: number }
+const HAIR_COLS: { name: string; hex: number; css: string }[] = [
+  { name: 'الأصلي', hex: -1, css: 'linear-gradient(135deg,#37474f,#111)' },
+  { name: 'أسود', hex: 0x14181d, css: '#14181d' }, { name: 'بني', hex: 0x5d3a1a, css: '#5d3a1a' },
+  { name: 'أشقر', hex: 0xd9a441, css: '#d9a441' }, { name: 'أحمر', hex: 0xb23a1e, css: '#b23a1e' },
+  { name: 'أزرق', hex: 0x1e6fd9, css: '#1e6fd9' }, { name: 'بنفسجي', hex: 0x7b3fd4, css: '#7b3fd4' },
+  { name: 'فضي', hex: 0xc9d4e0, css: '#c9d4e0' }, { name: 'أخضر', hex: 0x2e9e5b, css: '#2e9e5b' },
+];
+const ACCENT_COLS: { name: string; hex: number; css: string }[] = [
+  { name: 'الأصلي', hex: -1, css: 'linear-gradient(135deg,#78909c,#263238)' },
+  { name: 'ذهبي', hex: 0xffc107, css: '#ffc107' }, { name: 'قرمزي', hex: 0xc62828, css: '#c62828' },
+  { name: 'زمردي', hex: 0x00a86b, css: '#00a86b' }, { name: 'ياقوتي', hex: 0x1565d8, css: '#1565d8' },
+  { name: 'بنفسجي', hex: 0x8e24aa, css: '#8e24aa' }, { name: 'وردي', hex: 0xec407a, css: '#ec407a' },
+  { name: 'أبيض', hex: 0xf5f5f5, css: '#f5f5f5' }, { name: 'أسود', hex: 0x1a1a22, css: '#1a1a22' },
+];
+const defaultCosmetic = (): Cosmetic => ({ hair: 0, accent: 0, acc: 0, aura: 1 });
+function validCosmetic(raw: unknown): Cosmetic {
+  const c = defaultCosmetic();
+  if (raw && typeof raw === 'object') {
+    const r = raw as Record<string, unknown>;
+    const idx = (v: unknown, max: number) => (typeof v === 'number' && isFinite(v) ? clamp(Math.round(v), 0, max) : 0);
+    c.hair = idx(r.hair, HAIR_COLS.length - 1);
+    c.accent = idx(r.accent, ACCENT_COLS.length - 1);
+    c.acc = idx(r.acc, 3);
+    c.aura = typeof r.aura === 'number' && isFinite(r.aura) ? clamp(r.aura, 0.3, 1.8) : 1;
+  }
+  return c;
+}
+const cosmetics: Record<ElementId, Cosmetic> = (() => {
+  let raw: Record<string, unknown> = {};
+  try { raw = JSON.parse(localStorage.getItem('el-cosmetics-v1') || '{}'); } catch { /* ignore */ }
+  return { water: validCosmetic(raw.water), earth: validCosmetic(raw.earth), fire: validCosmetic(raw.fire), air: validCosmetic(raw.air) };
+})();
+function saveCosmetics() { try { localStorage.setItem('el-cosmetics-v1', JSON.stringify(cosmetics)); } catch { /* private mode */ } }
+
 /* ================= Audio (procedural) ================= */
 class GameAudio {
   ctx: AudioContext | null = null; master: GainNode | null = null; musicGain: GainNode | null = null; muted = false; ambientOn = false;
@@ -1420,7 +1461,8 @@ const OUTFIT_COLS: Record<ElementId, [number, number]> = {
   water: [0x4fc3f7, 0x0d2b5c], earth: [0xa1887f, 0x2e1a12],
   fire: [0xff8a50, 0x4a0d0d], air: [0xfff59d, 0x7a4d00],
 };
-function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number) {
+interface CosmeticMats { hair: { m: THREE.MeshStandardMaterial; base: THREE.Color }[]; cloth: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] }
+function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number, custom: Cosmetic = defaultCosmetic(), collect?: CosmeticMats) {
   root.traverse(o => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -1442,12 +1484,16 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
           if (skinVariant === 6) { c.color.set(0x1a1a3e).lerp(new THREE.Color(0xffd54f), 0.3); c.emissive = new THREE.Color(0xffb300); c.emissiveIntensity = 0.62; }
           if (skinVariant === 8) { c.color.set(OUTFIT_COLS[def.id][0]).lerp(new THREE.Color(0xffffff), 0.38); c.emissive = new THREE.Color(OUTFIT_COLS[def.id][0]); c.emissiveIntensity = 0.34; }
           if (skinVariant === 9) { c.color.set(OUTFIT_COLS[def.id][1]).lerp(new THREE.Color(0xffd54f), 0.2); c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.36; }
+          if (collect) collect.cloth.push({ m: c, base: c.color.clone() });
+          if (custom.accent > 0) { c.color.lerp(new THREE.Color(ACCENT_COLS[custom.accent].hex), 0.48); c.emissive = new THREE.Color(ACCENT_COLS[custom.accent].hex); c.emissiveIntensity = Math.max(c.emissiveIntensity, 0.3); }
           break;
         }
       }
       const lname = name;
       if (/skin|body|face|head/.test(lname)) { c.roughness = 0.42; c.envMapIntensity = 0.86; c.metalness = 0; c.emissive = new THREE.Color(0x2a1408); c.emissiveIntensity = 0.16; } // warm subsurface-ish glow
-      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.2; c.envMapIntensity = 1.25; c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.05; } // hair sheen + faint element tint
+      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.2; c.envMapIntensity = 1.25; c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.05;
+        if (collect && !/eyebrow|eyelash/.test(lname)) collect.hair.push({ m: c, base: c.color.clone() });
+        if (custom.hair > 0 && !/eyebrow|eyelash/.test(lname)) { c.color.set(HAIR_COLS[custom.hair].hex); c.emissive = new THREE.Color(HAIR_COLS[custom.hair].hex); c.emissiveIntensity = 0.12; } } // hair sheen + tint
       else if (/eye/.test(lname)) { c.roughness = 0.04; c.envMapIntensity = 1.9; c.emissive = new THREE.Color(0x1a2438); c.emissiveIntensity = 0.85; } // wet eye shine
       else if (/metal|gold|buckle|beaded/.test(lname)) { c.roughness = 0.3; c.metalness = Math.max(c.metalness ?? 0, 0.55); c.envMapIntensity = 1.15; }
       else { c.roughness = Math.min(c.roughness ?? 0.85, 0.82); c.envMapIntensity = Math.max(c.envMapIntensity ?? 0.5, 0.55); }
@@ -2111,6 +2157,10 @@ class Fighter {
   contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = []; modelBaseY = 0; modelScale = 1; idlePhase = Math.random() * 9;
   handBone: THREE.Object3D | null = null; headBone: THREE.Object3D | null = null;
   skinVariant = 0; auraColor: number;
+  custom: Cosmetic = defaultCosmetic();
+  cosmeticMats: CosmeticMats = { hair: [], cloth: [] };
+  accessoryMeshes: THREE.Mesh[] = [];
+  accessoryMats: { m: THREE.MeshStandardMaterial; base: THREE.Color; baseEmissive: THREE.Color; baseEI: number }[] = [];
   constructor(def: ElementDef, isPlayer: boolean) {
     this.def = def; this.isPlayer = isPlayer;
     this.maxHp = this.hp = def.hp; this.auraColor = def.color;
@@ -2142,12 +2192,14 @@ class Fighter {
     this.group.add(this.iceShell);
     scene.add(this.group);
   }
-  async load(skinVariant: number) {
+  async load(skinVariant: number, custom: Cosmetic = defaultCosmetic()) {
     this.skinVariant = skinVariant;
+    this.custom = validCosmetic(custom);
     const loaded = await loadModel(this.def.id);
     if (this.model) this.group.remove(this.model);
     const clone = SkeletonUtils.clone(loaded.scene) as THREE.Group;
-    recolorModel(clone, this.def, skinVariant);
+    this.cosmeticMats = { hair: [], cloth: [] };
+    recolorModel(clone, this.def, skinVariant, this.custom, this.cosmeticMats);
     // normalize height
     const box = new THREE.Box3().setFromObject(clone);
     const h = box.max.y - box.min.y;
@@ -2179,7 +2231,9 @@ class Fighter {
         new THREE.MeshBasicMaterial({ color: 0xb3e5fc, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
       halo.position.copy(s.position); this.eyeGlow.add(halo);
     });
+    this.accessoryMeshes = []; this.accessoryMats = [];
     this.attachAccessories(clone);
+    this.applyCosmetics(this.custom);
     this.current = ''; this.play('stance', true);
   }
   attachAccessories(root: THREE.Group) {
@@ -2199,6 +2253,9 @@ class Fighter {
       mesh.position.set(pos[0] * inv, pos[1] * inv, pos[2] * inv);
       mesh.rotation.set(rot[0], rot[1], rot[2]);
       mesh.castShadow = true;
+      this.accessoryMeshes.push(mesh);
+      const mm = mesh.material as THREE.MeshStandardMaterial;
+      if (mm && mm.color) this.accessoryMats.push({ m: mm, base: mm.color.clone(), baseEmissive: (mm.emissive ?? new THREE.Color(0)).clone(), baseEI: mm.emissiveIntensity ?? 0 });
       bone.add(mesh);
     };
     const head = findBone(['head']);
@@ -2248,6 +2305,28 @@ class Fighter {
       scarf.geometry.translate(0, -0.31, 0);
       addTo(neck, scarf, [(i ? 0.09 : -0.09), 0.1, -0.14], [0.5, 0, i ? 0.16 : -0.16]);
       this.scarves.push(scarf);
+    }
+  }
+  applyCosmetics(custom: Cosmetic) {
+    this.custom = validCosmetic(custom);
+    for (const h of this.cosmeticMats.hair) {
+      if (this.custom.hair > 0) { h.m.color.set(HAIR_COLS[this.custom.hair].hex); h.m.emissive = new THREE.Color(HAIR_COLS[this.custom.hair].hex); h.m.emissiveIntensity = 0.12; }
+      else { h.m.color.copy(h.base); h.m.emissive = new THREE.Color(this.def.color); h.m.emissiveIntensity = 0.05; }
+    }
+    for (const c of this.cosmeticMats.cloth) {
+      c.m.color.copy(c.base);
+      if (this.custom.accent > 0) {
+        c.m.color.lerp(new THREE.Color(ACCENT_COLS[this.custom.accent].hex), 0.48);
+        c.m.emissive = new THREE.Color(ACCENT_COLS[this.custom.accent].hex);
+        c.m.emissiveIntensity = Math.max(c.m.emissiveIntensity, 0.3);
+      }
+    }
+    const showAcc = this.custom.acc !== 1;
+    for (const mesh of this.accessoryMeshes) mesh.visible = showAcc;
+    for (const a of this.accessoryMats) {
+      if (this.custom.acc === 2) { a.m.color.set(0xd4af37); a.m.emissive = new THREE.Color(0x8a6d1f); a.m.emissiveIntensity = 0.45; a.m.metalness = 0.85; }
+      else if (this.custom.acc === 3) { a.m.color.set(this.def.color); a.m.emissive = new THREE.Color(this.def.color); a.m.emissiveIntensity = 1.15; }
+      else { a.m.color.copy(a.base); a.m.emissive = a.baseEmissive.clone(); a.m.emissiveIntensity = a.baseEI; }
     }
   }
   play(name: string, loop = false, speed = 1, fadeOverride?: number) {
@@ -2320,7 +2399,7 @@ class Fighter {
       posAttr.needsUpdate = true;
     });
     const bossP2 = this.isBoss && bossPhase2;
-    const pulse = 1 + Math.sin(t * 4 + (this.isPlayer ? 0 : 2)) * 0.08 + (this.avatarState > 0 || bossP2 ? 0.55 : 0);
+    const pulse = (1 + Math.sin(t * 4 + (this.isPlayer ? 0 : 2)) * 0.08 + (this.avatarState > 0 || bossP2 ? 0.55 : 0)) * (0.82 + this.custom.aura * 0.24);
     this.aura.scale.set(pulse, pulse, 1);
     if (bossP2) (this.aura.material as THREE.MeshBasicMaterial).color.setHSL((t * 0.34) % 1, 0.95, 0.62);
     else if (this.skinVariant === 7 && this.isPlayer) (this.aura.material as THREE.MeshBasicMaterial).color.setHSL((t * 0.16) % 1, 0.92, 0.64);
@@ -2368,7 +2447,7 @@ class Fighter {
       spawnParticles(this.chestPos(), Math.random() < 0.5 ? 0xff7043 : 0xffca28, 3, 1.1, 0.5, 2.6, 1.2, 1);
       if (Math.random() < 0.22) spawnPuffs(this.chestPos(), 0x555555, 1, true);
     }
-    (this.aura.material as THREE.MeshBasicMaterial).opacity = this.avatarState > 0 || bossP2 ? 0.75 : 0.34;
+    (this.aura.material as THREE.MeshBasicMaterial).opacity = clamp((this.avatarState > 0 || bossP2 ? 0.75 : 0.34) * this.custom.aura, 0.06, 0.92);
     this.shield.visible = (this.blocking || this.armorTime > 0) && !this.dead;
     (this.shield.material as THREE.MeshBasicMaterial).opacity = this.armorTime > 0 ? 0.17 : 0.15;
     if (this.shield.visible) { this.shield.rotation.y += dt * 2.4; const s = 0.92 + Math.sin(t * 7) * 0.035; this.shield.scale.set(s, s * 1.1, s); }
@@ -2768,7 +2847,7 @@ let lastEnemyEl: ElementId | null = null;
 let rematchSame = false;
 let startInFlight = false;
 let storyDialogueOpen = false;
-let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' = 'duel';
+let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' | 'tourney' = 'duel';
 /* Round 9 state: boss phase 2 + training dummy settings */
 let bossPhase2 = false;
 let bossCycleEl: ElementId = 'fire';
@@ -3225,6 +3304,74 @@ function renderMissions() {
     </div>`;
   list.innerHTML = daily.map(m => row(m, missionStore.progress[m.id] || 0, !!missionStore.claimed[m.id])).join('')
     + row(w, missionStore.weekProgress, missionStore.weekClaimed);
+}
+/* ================= Replay/end share card (Round 14) =================
+   PNG card from the match stats: fighters, result, best combo, arena.
+   Web Share with the file when available, plain download otherwise. */
+function drawShareCard(): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 630;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 1200, 630);
+  grad.addColorStop(0, '#0b1026'); grad.addColorStop(0.55, '#17224d'); grad.addColorStop(1, '#0b1026');
+  g.fillStyle = grad; g.fillRect(0, 0, 1200, 630);
+  const side = (x: number, el: ElementId) => {
+    const rg = g.createRadialGradient(x, 300, 40, x, 300, 330);
+    rg.addColorStop(0, ELEMENTS[el].colorCss + 'cc'); rg.addColorStop(1, ELEMENTS[el].colorCss + '00');
+    g.fillStyle = rg; g.fillRect(x - 340, 0, 680, 630);
+  };
+  side(300, playerEl); side(900, enemyEl);
+  g.strokeStyle = 'rgba(255,213,79,.8)'; g.lineWidth = 4; g.strokeRect(18, 18, 1164, 594);
+  g.textAlign = 'center';
+  g.fillStyle = '#ffd54f'; g.font = '900 54px Cairo, sans-serif';
+  g.fillText('أسطورة العناصر', 600, 92);
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 24px Cairo, sans-serif';
+  g.fillText('ELEMENTAL LEGENDS', 600, 128);
+  const fighter = (x: number, el: ElementId, wins: number, name: string) => {
+    g.beginPath(); g.arc(x, 285, 92, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(8,11,26,.72)'; g.fill();
+    g.lineWidth = 6; g.strokeStyle = ELEMENTS[el].colorCss; g.stroke();
+    g.fillStyle = ELEMENTS[el].colorCss; g.font = '900 74px Cairo, sans-serif';
+    g.fillText(EL_SHAPE[el], x, 312);
+    g.fillStyle = '#fff'; g.font = '900 40px Cairo, sans-serif';
+    g.fillText(name, x, 442);
+    g.fillStyle = ELEMENTS[el].colorCss; g.font = '800 30px Cairo, sans-serif';
+    g.fillText(ELEMENTS[el].title, x, 486);
+    g.fillStyle = '#ffd54f'; g.font = '900 64px Cairo, sans-serif';
+    g.fillText(String(wins), x, 562);
+  };
+  fighter(300, playerEl, winsP, ($('nameP').textContent || '').split('•')[0].replace(/[●▲◆■]/g, '').trim() || ELEMENTS[playerEl].ar);
+  fighter(900, enemyEl, winsE, ($('nameE').textContent || '').split('•')[0].replace(/[●▲◆■]/g, '').trim() || ELEMENTS[enemyEl].ar);
+  g.fillStyle = '#fff'; g.font = '900 76px Cairo, sans-serif';
+  g.fillText('VS', 600, 330);
+  g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '800 31px Cairo, sans-serif';
+  const acc = matchStats.shots ? Math.round((matchStats.hits / matchStats.shots) * 100) : 0;
+  g.fillText(`أفضل كومبو ×${matchStats.maxCombo} • ضرر ${Math.round(matchStats.dealt)} • دقة ${acc}٪`, 600, 452);
+  g.fillStyle = 'rgba(255,255,255,.72)'; g.font = '700 27px Cairo, sans-serif';
+  g.fillText(`${MAP_INFO[currentMap].ar} • ${new Date().toLocaleDateString('ar-MA')}`, 600, 500);
+  g.fillStyle = '#ffd54f'; g.font = '800 26px Cairo, sans-serif';
+  g.fillText('elemental-legends.vercel.app', 600, 586);
+  return c;
+}
+async function shareResultCard() {
+  audio.ensure(); audio.play('uiConfirm');
+  const canvas = drawShareCard();
+  const img = $('shareCardImg') as HTMLImageElement;
+  img.src = canvas.toDataURL('image/png');
+  img.classList.remove('hidden');
+  const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png'));
+  if (!blob) { toast('تعذر إنشاء البطاقة', 2600); return; }
+  const file = new File([blob], 'elemental-legends-result.png', { type: 'image/png' });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare && nav.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'أسطورة العناصر', text: 'نتيجة مباراتي في أسطورة العناصر!' }); return; }
+    catch { /* user cancelled — fall through to download */ }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'elemental-legends-result.png';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('نُزّلت بطاقة النتيجة — شاركها مع صحابك', 3200);
 }
 function renderStats() {
   const lvl = profileLevel();
@@ -4306,6 +4453,7 @@ function startRound() {
   bossPhase2 = false; bossPhase3 = false; bossBarrageTimer = 0; bossCycleTimer = 0;
   if (enemy.isBoss && mode === 'story') enemy.dmgMult = storyChapter === 3 ? 1.45 : 1.3;
   timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
+  weatherRoundBoost();
   phase = 'intro'; phaseTimer = 1.7;
   announce(mode === 'trials' ? (trial.active ? `تجربة: ${trial.active.name}` : 'تجارب الكومبو!') : mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
   audio.play('roundStart');
@@ -4387,6 +4535,7 @@ function continueSurvivalWave() {
 }
 function afterRound() {
   setTimeout(flushDeferredToasts, 400);
+  if (afterTourneyRound()) return;
   if (mode === 'online') {
     if (winsP >= 2 || winsE >= 2) {
       phase = 'matchEnd';
@@ -4802,7 +4951,7 @@ async function startMatchInner() {
   player.group.visible = true; enemy.group.visible = true;
   player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : ELEMENTS[playerEl].color;
   bossPhase2 = false; bossPhase3 = false;
-  await Promise.all([player.load(skinVariant), enemy.load(0)]);
+  await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic())]);
   warmUpEffects();
   enemy.isBoss = (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0);
   enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
@@ -4888,7 +5037,320 @@ function backToSelect() {
   refreshSelectMeta();
 }
 
+
+
+/* ================= Dynamic weather evolution (Round 14) =================
+   Arena weather breathes over the match: it intensifies round by round,
+   peaks into a storm (lightning flashes honour the flash slider +
+   reduce-flash), then clears. Rain/snow leave cheap pooled accumulation
+   discs (puddles / snow patches) that grow while it pours and fade as
+   it clears. Particle counts scale with level AND quality tier. */
+const weather = { level: 0.45, target: 0.45, timer: 14, boltTimer: 6, accum: 0, announced: '' };
+const STORM_MAPS: MapId[] = ['water', 'falls', 'night', 'spirit', 'balance'];
+const ACCUM_MAPS: Partial<Record<MapId, number>> = { water: 0x9fd4ff, falls: 0x9fd4ff, night: 0xe8f2ff, spirit: 0xb8fff2 };
+const accumDiscs: THREE.Mesh[] = [];
+function ensureAccumDiscs() {
+  if (accumDiscs.length) return;
+  const geo = new THREE.CircleGeometry(1, 22);
+  for (let i = 0; i < 22; i++) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0, depthWrite: false }));
+    const a = rand(0, Math.PI * 2), r = rand(1.5, ARENA_R - 1.5);
+    m.position.set(Math.cos(a) * r, 0.055 + i * 0.0006, Math.sin(a) * r);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.setScalar(rand(0.9, 2.4));
+    m.renderOrder = 2;
+    m.visible = false;
+    scene.add(m);
+    accumDiscs.push(m);
+  }
+}
+function weatherRoundBoost() {
+  // each round the sky gets moodier; the decider round peaks
+  weather.target = round >= 3 ? rand(0.88, 1) : round === 2 ? rand(0.62, 0.85) : rand(0.38, 0.58);
+  weather.timer = rand(16, 26);
+}
+function updateWeather(dt: number) {
+  if (phase !== 'fight' && phase !== 'intro' && phase !== 'roundEnd') return;
+  weather.timer -= dt;
+  if (weather.timer <= 0) {
+    weather.timer = rand(16, 28);
+    // evolve: mostly intensify, sometimes clear for contrast
+    weather.target = Math.random() < 0.3 ? rand(0.12, 0.34) : clamp(weather.level + rand(0.18, 0.42), 0.3, 1);
+  }
+  weather.level += clamp(weather.target - weather.level, -dt * 0.045, dt * 0.045);
+  const lvl = weather.level;
+  if (lvl > 0.82 && weather.announced !== 'storm') {
+    weather.announced = 'storm';
+    if (STORM_MAPS.includes(currentMap)) announce('العاصفة تشتد!', 750, '#b3e5fc');
+  } else if (lvl < 0.3 && weather.announced !== 'clear') {
+    weather.announced = 'clear';
+    announce('السماء تصفو…', 750, '#fff9c4');
+  } else if (lvl >= 0.3 && lvl <= 0.82) weather.announced = '';
+  // lightning in storm peaks — flash slider + reduce-flash respected via flashScreen
+  if (STORM_MAPS.includes(currentMap) && lvl > 0.74 && quality > 0) {
+    weather.boltTimer -= dt * (0.5 + lvl);
+    if (weather.boltTimer <= 0) {
+      weather.boltTimer = rand(3.5, 8);
+      flashScreen(0.16 + lvl * 0.2);
+      audio.play('thunder', { vol: 0.32 + lvl * 0.3 });
+      const bx = rand(-13, 13), bz = rand(-13, 13);
+      spawnParticles(new THREE.Vector3(bx, 7.5, bz), 0xe1f5fe, 16, 0.5, 0.4, -9, -16, 2.6);
+    }
+  }
+  // puddle / snow accumulation
+  const accumCol = ACCUM_MAPS[currentMap];
+  if (accumCol !== undefined) {
+    ensureAccumDiscs();
+    weather.accum = clamp(weather.accum + (lvl > 0.55 ? dt * 0.03 * lvl : -dt * 0.02), 0, 1);
+    accumDiscs.forEach((d, i) => {
+      const local = clamp(weather.accum * 1.5 - (i / accumDiscs.length) * 0.55, 0, 1);
+      d.visible = local > 0.02;
+      (d.material as THREE.MeshBasicMaterial).color.set(accumCol);
+      (d.material as THREE.MeshBasicMaterial).opacity = local * (currentMap === 'night' ? 0.34 : 0.26);
+    });
+  } else if (accumDiscs.length) {
+    weather.accum = Math.max(0, weather.accum - dt * 0.05);
+    for (const d of accumDiscs) d.visible = weather.accum > 0.03;
+  }
+}
+/* ================= Local tournament bracket (Round 14) =================
+   4/8 entrants, single elimination. AI kind: Amine + AI masters (AI-vs-AI
+   matches simulate instantly). Hotseat kind: named humans on one device,
+   played with the local-2P controls. Persisted mid-tournament for resume. */
+interface TourneyEntrant { name: string; el: ElementId; human: boolean }
+interface TourneyMatch { a: number; b: number; winner: number }
+interface TourneyState { size: number; kind: 'ai' | 'hotseat'; entrants: TourneyEntrant[]; rounds: TourneyMatch[][]; champion: number; xpAwarded: boolean }
+let tourney: TourneyState | null = (() => {
+  try { const raw = JSON.parse(localStorage.getItem('el-tourney-v1') || 'null'); return raw && Array.isArray(raw.entrants) && Array.isArray(raw.rounds) ? raw as TourneyState : null; }
+  catch { return null; }
+})();
+let tourneyMatch: { round: number; match: number; a: number; b: number } | null = null;
+let tourneySizeChoice = 4;
+let tourneyKindChoice: 'ai' | 'hotseat' = 'ai';
+function saveTourney() {
+  try {
+    if (tourney) localStorage.setItem('el-tourney-v1', JSON.stringify(tourney));
+    else localStorage.removeItem('el-tourney-v1');
+  } catch { /* private mode */ }
+}
+const tourneyRoundName = (size: number, r: number) =>
+  size === 8 ? (r === 0 ? 'ربع النهائي' : r === 1 ? 'نصف النهائي' : 'النهائي')
+    : (r === 0 ? 'نصف النهائي' : 'النهائي');
+function createTourney(size: number, kind: 'ai' | 'hotseat', names: string[]) {
+  const els: ElementId[] = ['water', 'earth', 'fire', 'air'];
+  const startAt = els.indexOf(playerEl);
+  const entrants: TourneyEntrant[] = [];
+  for (let i = 0; i < size; i++) {
+    const el = els[(startAt + i) % 4];
+    if (kind === 'ai') {
+      entrants.push(i === 0
+        ? { name: 'أنت', el: playerEl, human: true }
+        : { name: ELEMENTS[el].title, el, human: false });
+    } else {
+      entrants.push({ name: (names[i] || '').trim().slice(0, 18) || `لاعب ${i + 1}`, el, human: true });
+    }
+  }
+  const rounds: TourneyMatch[][] = [];
+  let count = size;
+  while (count > 1) {
+    const ms: TourneyMatch[] = [];
+    for (let i = 0; i < count; i += 2) ms.push({ a: rounds.length === 0 ? i : -1, b: rounds.length === 0 ? i + 1 : -1, winner: -1 });
+    rounds.push(ms);
+    count /= 2;
+  }
+  tourney = { size, kind, entrants, rounds, champion: -1, xpAwarded: false };
+  tourneyMatch = null;
+  saveTourney();
+  simulateTourneyAI();
+  renderTourney();
+}
+function tourneyAdvance() {
+  if (!tourney) return;
+  for (let r = 0; r < tourney.rounds.length - 1; r++) {
+    const cur = tourney.rounds[r], next = tourney.rounds[r + 1];
+    for (let m = 0; m < next.length; m++) {
+      if (cur[m * 2].winner >= 0) next[m].a = cur[m * 2].winner;
+      if (cur[m * 2 + 1].winner >= 0) next[m].b = cur[m * 2 + 1].winner;
+    }
+  }
+  const final = tourney.rounds[tourney.rounds.length - 1][0];
+  if (final.winner >= 0) tourney.champion = final.winner;
+  saveTourney();
+}
+/** AI-vs-AI matches resolve instantly (power + luck); human matches wait. */
+function simulateTourneyAI() {
+  if (!tourney || tourney.kind !== 'ai') { tourneyAdvance(); return; }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    tourneyAdvance();
+    for (const round of tourney.rounds) for (const m of round) {
+      if (m.winner >= 0 || m.a < 0 || m.b < 0) continue;
+      const ea = tourney.entrants[m.a], eb = tourney.entrants[m.b];
+      if (ea.human || eb.human) continue;
+      const pa = ELEMENTS[ea.el].power * (ELEMENTS[ea.el].beats === eb.el ? 1.25 : 1) * rand(0.82, 1.18);
+      const pb = ELEMENTS[eb.el].power * (ELEMENTS[eb.el].beats === ea.el ? 1.25 : 1) * rand(0.82, 1.18);
+      m.winner = pa >= pb ? m.a : m.b;
+      changed = true;
+    }
+  }
+  tourneyAdvance();
+}
+function nextTourneyMatch(): { round: number; match: number; a: number; b: number } | null {
+  if (!tourney || tourney.champion >= 0) return null;
+  simulateTourneyAI();
+  for (let r = 0; r < tourney.rounds.length; r++)
+    for (let m = 0; m < tourney.rounds[r].length; m++) {
+      const mt = tourney.rounds[r][m];
+      if (mt.winner < 0 && mt.a >= 0 && mt.b >= 0) return { round: r, match: m, a: mt.a, b: mt.b };
+    }
+  return null;
+}
+function renderTourney() {
+  const panel = document.getElementById('tourneyPanel'); if (!panel) return;
+  panel.classList.toggle('hidden', mode !== 'tourney');
+  const namesRow = document.getElementById('tourneyNamesRow');
+  if (namesRow) namesRow.classList.toggle('hidden', tourneyKindChoice !== 'hotseat');
+  const namesBox = document.getElementById('tourneyNames');
+  if (namesBox && tourneyKindChoice === 'hotseat' && namesBox.children.length !== tourneySizeChoice) {
+    const old = [...namesBox.querySelectorAll('input')].map(i => (i as HTMLInputElement).value);
+    namesBox.innerHTML = '';
+    for (let i = 0; i < tourneySizeChoice; i++) {
+      const inp = document.createElement('input');
+      inp.placeholder = `اسم اللاعب ${i + 1}`;
+      inp.maxLength = 18;
+      inp.value = old[i] || '';
+      namesBox.appendChild(inp);
+    }
+  }
+  const view = document.getElementById('bracketView');
+  const status = document.getElementById('tourneyStatus');
+  if (!view || !status) return;
+  if (!tourney) {
+    view.innerHTML = '';
+    status.textContent = 'اختر العدد والنوع ثم «بطولة جديدة» — تُحفظ البطولة وتقدر تكملها لاحقاً.';
+    return;
+  }
+  const nxt = nextTourneyMatch();
+  view.innerHTML = tourney.rounds.map((round, r) => `
+    <div class="bRound"><h4>${tourneyRoundName(tourney!.size, r)}</h4>
+    ${round.map((m, mi) => {
+      const line = (idx: number) => {
+        if (idx < 0) return '<span class="out">في الانتظار…</span>';
+        const e = tourney!.entrants[idx];
+        const cls = m.winner === idx ? 'win' : m.winner >= 0 ? 'out' : '';
+        return `<span class="${cls}">${EL_SHAPE[e.el]} ${e.name} • ${ELEMENTS[e.el].ar}${m.winner === idx ? ' ✓' : ''}</span>`;
+      };
+      const isNext = !!nxt && nxt.round === r && nxt.match === mi;
+      return `<div class="bMatch ${isNext ? 'next' : ''}">${line(m.a)}<br/>ضد ${line(m.b)}</div>`;
+    }).join('')}
+    </div>`).join('')
+    + (tourney.champion >= 0
+      ? `<div class="bRound"><h4>البطل</h4><div class="bMatch next"><span class="win">${EL_SHAPE[tourney.entrants[tourney.champion].el]} ${tourney.entrants[tourney.champion].name}</span><br/>${ELEMENTS[tourney.entrants[tourney.champion].el].title}</div></div>`
+      : '');
+  status.textContent = tourney.champion >= 0
+    ? `البطل: ${tourney.entrants[tourney.champion].name}! ابدأ بطولة جديدة للتحدي التالي.`
+    : nxt
+      ? `المباراة التالية: ${tourney.entrants[nxt.a].name} ضد ${tourney.entrants[nxt.b].name} (${tourneyRoundName(tourney.size, nxt.round)})`
+      : 'البطولة محفوظة — أكملها متى شئت.';
+  const nextBtn = document.getElementById('tourneyNext') as HTMLButtonElement | null;
+  if (nextBtn) nextBtn.disabled = !nxt;
+}
+async function startTourneyMatch() {
+  if (!tourney) {
+    const names = [...document.querySelectorAll('#tourneyNames input')].map(i => (i as HTMLInputElement).value);
+    createTourney(tourneySizeChoice, tourneyKindChoice, names);
+  }
+  const nxt = nextTourneyMatch();
+  if (!nxt || !tourney) { renderTourney(); toast(tourney && tourney.champion >= 0 ? `البطل ${tourney.entrants[tourney.champion].name} — ابدأ بطولة جديدة` : 'لا مباراة جاهزة الآن', 2800); return; }
+  tourneyMatch = nxt;
+  const ea = tourney.entrants[nxt.a], eb = tourney.entrants[nxt.b];
+  // human (AI kind) always plays as the left/player fighter
+  const mine = tourney.kind === 'ai' && eb.human && !ea.human ? eb : ea;
+  const foe = mine === ea ? eb : ea;
+  playerEl = mine.el;
+  opponentChoice = foe.el;
+  mode = tourney.kind === 'hotseat' ? 'versus' : 'duel';
+  document.querySelectorAll('#cards .card').forEach(c => c.classList.toggle('sel', (c as HTMLElement).dataset.el === playerEl));
+  renderCosmetics();
+  audio.ensure(); audio.play('uiConfirm');
+  toast(`بطولة • ${tourneyRoundName(tourney.size, nxt.round)}: ${ea.name} ضد ${eb.name}`, 3200);
+  await startMatch();
+  // entrant names on the HUD (startMatch wrote generic titles)
+  $('nameP').innerHTML = shapeTag(playerEl) + `${mine.name} • ${ELEMENTS[playerEl].title}`;
+  $('nameE').innerHTML = shapeTag(enemyEl) + `${foe.name} • ${ELEMENTS[enemyEl].title}`;
+}
+/** Intercept match end while a tournament match is live. Returns true if handled. */
+function afterTourneyRound(): boolean {
+  if (!tourneyMatch || !tourney) return false;
+  if (winsP < 2 && winsE < 2) { round++; startRound(); return true; }
+  const { round: r, match: m, a, b } = tourneyMatch;
+  const ea = tourney.entrants[a], eb = tourney.entrants[b];
+  const mineIsA = !(tourney.kind === 'ai' && eb.human && !ea.human);
+  const winnerIdx = winsP >= 2 ? (mineIsA ? a : b) : (mineIsA ? b : a);
+  tourney.rounds[r][m].winner = winnerIdx;
+  tourneyMatch = null;
+  simulateTourneyAI();
+  phase = 'matchEnd';
+  const winner = tourney.entrants[winnerIdx];
+  const humanWon = tourney.kind === 'ai' ? winner.human : true;
+  if (player) player.play(winsP >= 2 ? 'cheer' : 'stance', winsP >= 2);
+  if (enemy && winsE >= 2) enemy.play('cheer', true);
+  audio.sting(humanWon);
+  let xpMsg = '';
+  if (tourney.kind === 'ai') {
+    xpMsg = recordMatchEnd(winner.human);
+    if (winner.human) { progress.wins++; progress.save(); }
+  } else {
+    xpMsg = [awardXP(35), awardMastery(playerEl, 15)].filter(Boolean).join(' • ');
+  }
+  const isChampion = tourney.champion >= 0;
+  if (isChampion && !tourney.xpAwarded) {
+    tourney.xpAwarded = true; saveTourney();
+    const bonus = tourney.size === 8 ? 220 : 140;
+    const champMsg = awardXP(tourney.kind === 'ai' && !winner.human ? 30 : bonus);
+    xpMsg = [xpMsg, champMsg, `جائزة البطولة +${bonus} XP`].filter(Boolean).join(' • ');
+    spawnRing((winsP >= 2 ? player : enemy)?.pos() ?? new THREE.Vector3(), 0xffd54f, 9, 1.1, 0.3);
+  }
+  if (xpMsg) setTimeout(() => toast(xpMsg, 4000), 800);
+  $('endTitle').textContent = isChampion ? `بطل البطولة: ${winner.name}!` : `تأهل ${winner.name}!`;
+  $('endTitle').style.color = '#ffd54f';
+  const nxt = nextTourneyMatch();
+  $('endSub').textContent = isChampion
+    ? `${winner.name} (${ELEMENTS[winner.el].title}) يرفع كأس العناصر • بطولة ${tourney.size} مشاركين`
+    : `${ea.name} ${winsP} — ${winsE} ${eb.name} • ${tourneyRoundName(tourney.size, r)}${nxt ? ` • التالية: ${tourney.entrants[nxt.a].name} ضد ${tourney.entrants[nxt.b].name}` : ''}`;
+  fillEndStats();
+  ($('rematchBtn') as HTMLButtonElement).textContent = isChampion ? 'بطولة جديدة' : 'المباراة التالية في البطولة';
+  $('endOverlay').classList.remove('hidden');
+  refreshSelectMeta();
+  return true;
+}
+
 /* ================= AI ================= */
+
+/* ================= Custom AI sliders (Round 14) =================
+   Versus (duel) + training dummy AI: aggression / defense / skill use /
+   reaction speed multipliers with presets. Balanced = exactly the old
+   behaviour (all ×1), so nothing regresses unless Amine moves a slider. */
+interface CustomAI { agg: number; def: number; skill: number; react: number }
+const AI_PRESETS: Record<string, CustomAI> = {
+  calm: { agg: 0.55, def: 1.25, skill: 0.6, react: 0.65 },
+  balanced: { agg: 1, def: 1, skill: 1, react: 1 },
+  fierce: { agg: 1.55, def: 0.8, skill: 1.45, react: 1.5 },
+};
+const customAI: CustomAI = (() => {
+  let raw: Record<string, unknown> = {};
+  try { raw = JSON.parse(localStorage.getItem('el-custom-ai-v1') || '{}'); } catch { /* ignore */ }
+  const n = (v: unknown) => (typeof v === 'number' && isFinite(v) ? clamp(v, 0.3, 1.8) : 1);
+  return { agg: n(raw.agg), def: n(raw.def), skill: n(raw.skill), react: n(raw.react) };
+})();
+function saveCustomAI() { try { localStorage.setItem('el-custom-ai-v1', JSON.stringify(customAI)); } catch { /* private mode */ } }
+function aiPresetName(): string {
+  for (const [k, v] of Object.entries(AI_PRESETS))
+    if (Math.abs(v.agg - customAI.agg) < 0.01 && Math.abs(v.def - customAI.def) < 0.01
+      && Math.abs(v.skill - customAI.skill) < 0.01 && Math.abs(v.react - customAI.react) < 0.01) return k;
+  return 'custom';
+}
 /* Per-master personalities (Round 8): same difficulty, different fighter feel */
 const PERSONALITY: Record<ElementId, { name: string; desc: string; pref: number; agg: number; block: number; dash: number; jump: number; skill: number; strafe: number }> = {
   water: { name: 'المدافعة الصبورة', desc: 'تحافظ على المسافة وتردّ في اللحظة المناسبة', pref: 9.5, agg: 0.78, block: 1.45, dash: 0.8, jump: 0.7, skill: 1.05, strafe: 0.45 },
@@ -4927,7 +5389,7 @@ function updateAI(dt: number) {
   const pers = PERSONALITY[e.def.id];
   const smart = difficulty === 'hard' || difficulty === 'master';
   if (ai.think <= 0) {
-    ai.think = d.react * rand(0.7, 1.3) * (e.isBoss && bossPhase3 ? 0.64 : e.isBoss && bossPhase2 ? 0.78 : 1);
+    ai.think = d.react * rand(0.7, 1.3) * (e.isBoss && bossPhase3 ? 0.64 : e.isBoss && bossPhase2 ? 0.78 : 1) / customAI.react;
     ai.strafeSign = Math.random() < 0.5 ? -1 : 1;
     // habits decay so adaptation follows recent play, not ancient history
     habits.light *= 0.82; habits.projectile *= 0.82; habits.block *= 0.82; habits.dash *= 0.82;
@@ -4949,12 +5411,12 @@ function updateAI(dt: number) {
     }
     // anti-block: if player turtles, approach + heavy/grab pressure
     if (p.blocking && dist > 3 && Math.random() < 0.5 * d.aggression * pers.agg) ai.wantBlock = 0;
-    if (incoming && Math.random() < (d.block + 0.25) * pers.block + blockBonus) ai.wantBlock = rand(0.35, 0.7);
-    else if (Math.random() < d.block * 0.4 * pers.block + blockBonus * 0.7) ai.wantBlock = rand(0.3, 0.6);
+    if (incoming && Math.random() < ((d.block + 0.25) * pers.block + blockBonus) * customAI.def) ai.wantBlock = rand(0.35, 0.7);
+    else if (Math.random() < (d.block * 0.4 * pers.block + blockBonus * 0.7) * customAI.def) ai.wantBlock = rand(0.3, 0.6);
     // decisions
     const r = Math.random();
-    const agg = d.aggression * pers.agg;
-    const skill = d.skill * pers.skill;
+    const agg = d.aggression * pers.agg * customAI.agg;
+    const skill = d.skill * pers.skill * customAI.skill;
     /* Reaction plays: exploit elemental status like a human would */
     const reactionPlay = smart && (
       (e.def.id === 'fire' && p.wetTime > 0 && e.cooldowns.sub <= 0 && e.energy >= 45 && dist < 15) // lightning conducts
@@ -4985,7 +5447,7 @@ function updateAI(dt: number) {
   if (e.blocking && !wasBlocking) { e.blockStart = performance.now() / 1000; e.play('block', true); }
   if (!e.blocking && wasBlocking && !e.busy) e.play('stance', true);
   // movement: preferred range + strafe weight from personality
-  const pref = pers.pref;
+  const pref = pers.pref * clamp(1.18 - customAI.agg * 0.18, 0.72, 1.25); // aggressive AI closes in, calm keeps distance
   const move = new THREE.Vector3();
   if (!e.blocking) {
     if (dist > pref + 1.2) move.add(toP);
@@ -5341,6 +5803,12 @@ $('restartBtn').addEventListener('click', () => { if (mode === 'online') { toast
 $('quitBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
 $('rematchBtn').addEventListener('click', () => {
   if (mode === 'online') { onlineRequestRematch(); return; }
+  if (tourney && ($('rematchBtn') as HTMLButtonElement).textContent?.includes('بطولة')) {
+    $('endOverlay').classList.add('hidden');
+    if (tourney.champion >= 0) { mode = 'tourney'; syncModeGroup(); backToSelect(); renderTourney(); }
+    else void startTourneyMatch();
+    return;
+  }
   $('endOverlay').classList.add('hidden');
   rematchSame = mode !== 'story';
   void startMatch();
@@ -5359,7 +5827,7 @@ $('replayExit').addEventListener('click', exitReplay);
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
-$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; } void startMatch(); });
+$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'tourney') { void startTourneyMatch(); return; } if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; } void startMatch(); });
 $('heroPlay').addEventListener('click', enterSelect);
 $('vsOverlay').addEventListener('pointerdown', () => { audio.ensure(); skipVS(); });
 
@@ -5704,6 +6172,8 @@ function startReplay(frames: ReplayFrame[], label: string, returnTo: 'end' | 'tr
   replay.active = true; replay.lastPa = ''; replay.lastEa = '';
   document.body.classList.add('replaying');
   $('endOverlay').classList.add('hidden');
+  $('shareCardImg').classList.add('hidden');
+  ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
   $('pauseOverlay').classList.add('hidden');
   $('replayBar').classList.remove('hidden');
   $('replaySlow').classList.remove('on');
@@ -5756,11 +6226,60 @@ function updateReplay(rawDt: number, t: number) {
 }
 
 /* ================= Select screen ================= */
+
+/* Round 14 select panels: customization + custom AI */
+function renderCosmetics() {
+  const c = cosmetics[playerEl];
+  const nameEl = document.getElementById('customElName');
+  if (nameEl) nameEl.textContent = ELEMENTS[playerEl].title;
+  const mk = (boxId: string, cols: typeof HAIR_COLS, cur: number, apply: (i: number) => void) => {
+    const box = document.getElementById(boxId); if (!box) return;
+    box.innerHTML = '';
+    cols.forEach((col, i) => {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (i === cur ? ' on' : '');
+      b.style.background = col.css;
+      b.title = col.name;
+      b.setAttribute('aria-label', col.name);
+      b.addEventListener('click', () => { audio.ensure(); audio.play('uiClick'); apply(i); });
+      box.appendChild(b);
+    });
+  };
+  mk('hairSwatches', HAIR_COLS, c.hair, i => { cosmetics[playerEl].hair = i; saveCosmetics(); renderCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]); onlineLobbyUpdate(); });
+  mk('accentSwatches', ACCENT_COLS, c.accent, i => { cosmetics[playerEl].accent = i; saveCosmetics(); renderCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]); onlineLobbyUpdate(); });
+  document.querySelectorAll('#accGroup button').forEach(b =>
+    b.classList.toggle('on', Number((b as HTMLElement).dataset.v) === c.acc));
+  const range = document.getElementById('auraRange') as HTMLInputElement | null;
+  if (range) range.value = String(Math.round(c.aura * 100));
+  const val = document.getElementById('auraVal');
+  if (val) val.textContent = `${Math.round(c.aura * 100)}٪`;
+}
+function renderCustomAI() {
+  const panel = document.getElementById('aiPanel');
+  if (panel) panel.classList.toggle('hidden', !(mode === 'duel' || mode === 'training' || mode === 'tourney'));
+  const rows: [string, keyof CustomAI][] = [['aiAgg', 'agg'], ['aiDef', 'def'], ['aiSkill', 'skill'], ['aiReact', 'react']];
+  for (const [id, key] of rows) {
+    const r = document.getElementById(id) as HTMLInputElement | null;
+    if (r) r.value = String(Math.round(customAI[key] * 100));
+    const v = document.getElementById(id + 'Val');
+    if (v) v.textContent = `${Math.round(customAI[key] * 100)}٪`;
+  }
+  const preset = aiPresetName();
+  document.querySelectorAll('#aiPresetGroup button').forEach(b =>
+    b.classList.toggle('on', (b as HTMLElement).dataset.v === preset));
+}
+function syncModeGroup() {
+  document.querySelectorAll('#modeGroup button').forEach(b =>
+    b.classList.toggle('on', (b as HTMLElement).dataset.v === mode));
+}
 function refreshMatchup() {
   refreshChapterUI();
   renderTrials();
+  renderCosmetics();
+  renderCustomAI();
+  renderTourney();
   const me = ELEMENTS[playerEl];
-  const auto = mode === 'story' || mode === 'daily' || mode === 'trials';
+  const auto = mode === 'story' || mode === 'daily' || mode === 'trials' || mode === 'tourney';
   $('opponentGroup').classList.toggle('off', auto || mode === 'online');
   $('diffGroup').classList.toggle('off', auto || mode === 'versus' || mode === 'online');
   $('arenaGroup').classList.toggle('off', auto || (mode === 'online' && online.conn !== null && !online.isHost));
@@ -5772,6 +6291,7 @@ function refreshMatchup() {
     : mode === 'online' ? (online.oppEl ? `صديقك • ${ELEMENTS[online.oppEl].title}` : 'صديقك عبر الإنترنت')
     : mode === 'story' ? (storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
     : mode === 'trials' ? 'دمية واقفة • نفّذ التسلسل قبل انتهاء الوقت'
+    : mode === 'tourney' ? (tourney && tourney.champion >= 0 ? `البطل: ${tourney.entrants[tourney.champion].name}` : tourney ? `بطولة ${tourney.size} مشاركين — أكمل من الجدول` : 'بطولة إقصائية 4 أو 8 مشاركين')
     : mode === 'daily' ? `خصم اليوم وساحته • ${SEASONAL[seasonalToday()].name}`
     : opponentChoice === 'random' ? 'خصم عشوائي'
     : ELEMENTS[opponentChoice].title + (opponentChoice === playerEl ? ' (مرآة!)' : '');
@@ -5904,7 +6424,7 @@ async function showPreview(el: ElementId) {
   if (!previewFighter || previewFighter.def.id !== el) {
     if (previewFighter) scene.remove(previewFighter.group);
     previewFighter = new Fighter(ELEMENTS[el], true);
-    await previewFighter.load(skinVariant);
+    await previewFighter.load(skinVariant, cosmetics[playerEl]);
     if (token !== previewToken) return;
   }
   previewFighter.group.visible = true;
@@ -5950,7 +6470,7 @@ async function loadHeroFoe(el: ElementId, gap: number) {
   if (!heroFighter || heroFighter.def.id !== foeEl) {
     if (heroFighter) scene.remove(heroFighter.group);
     heroFighter = new Fighter(ELEMENTS[foeEl], false);
-    await heroFighter.load(0);
+    await heroFighter.load(0, cosmetics[foeEl]);
     if (!heroMode || token !== heroToken) { heroFighter.group.visible = false; return; }
   }
   heroFighter.reset(gap, 0, -Math.PI / 2);
@@ -6051,13 +6571,13 @@ function animate() {
     // weather: rain (water), ash (fire), petals (air), spirit motes (spirit), fireflies (night)
     if (quality > 0) {
       const wx = new THREE.Vector3(rand(-16, 16), rand(6, 11), rand(-16, 16));
-      if (currentMap === 'water') spawnParticles(wx, 0xa8d8ff, 7, 0.35, 0.85, -7.5, -13, 3.2);
-      else if (currentMap === 'fire') spawnParticles(wx.clone().setY(rand(0.5, 3)), 0x9e9e9e, 3, 0.9, 2.6, 1.1, 0.55, 2.4);
+      if (currentMap === 'water') spawnParticles(wx, 0xa8d8ff, Math.round(3 + weather.level * 11), 0.35, 0.85, -7.5 - weather.level * 3, -13, 3.2);
+      else if (currentMap === 'fire') spawnParticles(wx.clone().setY(rand(0.5, 3)), 0x9e9e9e, Math.round(1 + weather.level * 6), 0.9, 2.6, 1.1, 0.55, 2.4);
       else if (currentMap === 'air') spawnParticles(wx.clone().setY(rand(1.5, 6)), Math.random() < 0.5 ? 0xf8bbd0 : 0xa5d6a7, 3, 2.2, 2.8, 0.4, -0.55, 2);
       else if (currentMap === 'spirit') spawnParticles(wx.clone().setY(rand(0.4, 4)), Math.random() < 0.6 ? 0x64ffda : 0xb388ff, 3, 0.7, 3, 0.9, 0.5, 2);
-      else if (currentMap === 'night') spawnParticles(wx.clone().setY(rand(0.4, 3.4)), 0xfff59d, 2, 0.8, 2.4, 0.5, -0.1, 1.6);
-      else if (currentMap === 'library') spawnParticles(wx.clone().setY(rand(0.3, 4.5)), 0xe8c184, 6, 3.4, 1.9, 0.7, -0.5, 1.7);
-      else if (currentMap === 'falls') spawnParticles(wx, 0xb3e5fc, 5, 0.4, 0.9, -6.4, -11, 2.6);
+      else if (currentMap === 'night') spawnParticles(wx.clone().setY(rand(0.4, 3.4)), weather.level > 0.74 ? 0xa8d8ff : 0xfff59d, weather.level > 0.74 ? Math.round(weather.level * 9) : 2, 0.8, 2.4, weather.level > 0.74 ? -7 : 0.5, weather.level > 0.74 ? -12 : -0.1, 1.6);
+      else if (currentMap === 'library') spawnParticles(wx.clone().setY(rand(0.3, 4.5)), 0xe8c184, Math.round(2 + weather.level * 9), 3.4 + weather.level * 2.4, 1.9, 0.7, -0.5, 1.7);
+      else if (currentMap === 'falls') spawnParticles(wx, 0xb3e5fc, Math.round(2 + weather.level * 9), 0.4, 0.9, -6.4 - weather.level * 3, -11, 2.6);
     }
   }
 
@@ -6147,6 +6667,7 @@ function animate() {
       processP2Buffer();
       updateStoryModifier(dt);
       updateSeasonal(dt);
+      updateWeather(dt);
       updateTrials(dt);
       updateAI(dt);
       updateTraining(dt);
@@ -6297,6 +6818,7 @@ const online = {
   oppRematch: false,
   pingMs: -1,
   pingHist: [] as number[],
+  oppCosmetic: defaultCosmetic() as Cosmetic,
   emoteCd: 0,
   emoteRecvCd: 0,
   pingT: 0,
@@ -6451,7 +6973,7 @@ function refreshOnlineUI() {
 }
 function onlineLobbyUpdate() {
   if (mode !== 'online' || !online.conn?.open || online.started) return;
-  onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady });
+  onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
   refreshOnlineUI();
 }
 function onlineToggleReady() {
@@ -6467,7 +6989,7 @@ function maybeStartOnline() {
     ? ALL_MAPS[Math.floor(Math.random() * ALL_MAPS.length)]
     : selectedMap;
   selectedMap = arena;
-  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena });
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic });
   beginOnlineMatch();
 }
 function beginOnlineMatch() {
@@ -6512,7 +7034,7 @@ async function onlineCreateRoom(reuseCode?: string) {
     conn.on('open', () => {
       online.hostWaiting = false;
       setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك والساحة واضغط «أنا جاهز». كنتسنى صديقك يجهز حتى هو.');
-      onlineSend({ t: 'hello', el: playerEl, arena: selectedMap, ready: online.myReady });
+      onlineSend({ t: 'hello', el: playerEl, arena: selectedMap, ready: online.myReady, cos: cosmetics[playerEl] });
       refreshOnlineUI(); refreshMatchup();
     });
   });
@@ -6569,7 +7091,7 @@ async function onlineJoinRoom(codeRaw: string, attempt = 0) {
     conn.on('open', () => {
       clearOnlineTimers();
       setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك واضغط «أنا جاهز». الساحة يختارها المضيف.');
-      onlineSend({ t: 'hello', el: playerEl, ready: online.myReady });
+      onlineSend({ t: 'hello', el: playerEl, ready: online.myReady, cos: cosmetics[playerEl] });
       refreshOnlineUI(); refreshMatchup();
     });
     if (online.joinTimeout) clearTimeout(online.joinTimeout);
@@ -6720,7 +7242,7 @@ function maybeRematchOnline() {
   if (!online.isHost || !online.myRematch || !online.oppRematch || !online.oppEl) return;
   const arena: MapId = selectedMap === 'random' ? currentMap : selectedMap;
   selectedMap = arena;
-  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena });
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic });
   $('endOverlay').classList.add('hidden');
   beginOnlineMatch();
 }
@@ -6745,12 +7267,13 @@ function onOnlineMsg(msg: Record<string, unknown>) {
   if (msg.t === 'hello' || msg.t === 'lobby') {
     if (typeof msg.el === 'string') online.oppEl = msg.el as ElementId;
     online.oppReady = !!msg.ready;
+    if (msg.cos) online.oppCosmetic = validCosmetic(msg.cos);
     if (!online.isHost && typeof msg.arena === 'string' && msg.arena !== 'random') {
       selectedMap = msg.arena as MapId;
       setMap(selectedMap);
       document.querySelectorAll('#arenaGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === selectedMap));
     }
-    if (msg.t === 'hello') onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady });
+    if (msg.t === 'hello') onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
     if (online.oppEl) {
       setOnlineStage('connected', online.oppReady
         ? `صديقك جاهز بـ${ELEMENTS[online.oppEl].title}! ${online.myReady ? 'كنبداو…' : 'اضغط «أنا جاهز» باش تبدا المباراة.'}`
@@ -6761,6 +7284,7 @@ function onOnlineMsg(msg: Record<string, unknown>) {
     return;
   }
   if (msg.t === 'start' && !online.isHost) {
+    if (msg.hostCos) online.oppCosmetic = validCosmetic(msg.hostCos);
     online.oppEl = msg.hostEl as ElementId;
     playerEl = msg.guestEl as ElementId;
     selectedMap = msg.arena as MapId;
@@ -6784,6 +7308,7 @@ function onOnlineMsg(msg: Record<string, unknown>) {
     return;
   }
   if (msg.t === 'repick') {
+    if (msg.cos) online.oppCosmetic = validCosmetic(msg.cos);
     if (typeof msg.el === 'string' && ELEMENTS[msg.el as ElementId]) {
       online.oppEl = msg.el as ElementId;
       toast(`صديقك بدّل عنصره إلى ${ELEMENTS[online.oppEl].title} للإعادة`, 3200);
@@ -7020,7 +7545,7 @@ $('repickElBtn').addEventListener('click', () => {
   const els: ElementId[] = ['water', 'earth', 'fire', 'air'];
   playerEl = els[(els.indexOf(playerEl) + 1) % 4];
   buildCards(); refreshMatchup();
-  onlineSend({ t: 'repick', el: playerEl });
+  onlineSend({ t: 'repick', el: playerEl, cos: cosmetics[playerEl] });
   toast(`عنصرك للإعادة: ${ELEMENTS[playerEl].title}`, 2800);
   audio.play('uiSelect');
 });
@@ -7447,6 +7972,42 @@ let installPrompt: { prompt: () => Promise<void> } | null = null;
 function wireShareAch() {
   $('shareBtn').addEventListener('click', () => void shareGame());
   $('shareBtn2').addEventListener('click', () => void shareGame());
+$('shareCardBtn').addEventListener('click', () => { void shareResultCard(); });
+pillGroup('accGroup', v => {
+  cosmetics[playerEl].acc = clamp(Number(v) || 0, 0, 3);
+  saveCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]); onlineLobbyUpdate();
+});
+($('auraRange') as HTMLInputElement).addEventListener('input', e => {
+  cosmetics[playerEl].aura = clamp(Number((e.target as HTMLInputElement).value) / 100, 0.3, 1.8);
+  saveCosmetics(); renderCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]);
+});
+pillGroup('aiPresetGroup', v => {
+  if (v === 'custom') { renderCustomAI(); return; }
+  Object.assign(customAI, AI_PRESETS[v]);
+  saveCustomAI(); renderCustomAI();
+  toast(v === 'calm' ? 'ذكاء هادئ: دفاع أكثر وهجوم أخف' : v === 'fierce' ? 'ذكاء شرس: ضغط ومهارات ورد أسرع' : 'ذكاء متوازن', 2600);
+});
+for (const [id, key] of [['aiAgg', 'agg'], ['aiDef', 'def'], ['aiSkill', 'skill'], ['aiReact', 'react']] as [string, keyof CustomAI][]) {
+  ($(id) as HTMLInputElement).addEventListener('input', e => {
+    customAI[key] = clamp(Number((e.target as HTMLInputElement).value) / 100, 0.3, 1.8);
+    saveCustomAI(); renderCustomAI();
+  });
+}
+pillGroup('tourneySizeGroup', v => { tourneySizeChoice = Number(v) === 8 ? 8 : 4; renderTourney(); });
+pillGroup('tourneyKindGroup', v => { tourneyKindChoice = v === 'hotseat' ? 'hotseat' : 'ai'; renderTourney(); });
+$('tourneyCreate').addEventListener('click', () => {
+  audio.ensure(); audio.play('uiConfirm');
+  const names = [...document.querySelectorAll('#tourneyNames input')].map(i => (i as HTMLInputElement).value);
+  createTourney(tourneySizeChoice, tourneyKindChoice, names);
+  refreshMatchup();
+  toast(tourneyKindChoice === 'ai' ? 'بطولة جديدة ضد سادة العناصر — بالتوفيق!' : 'بطولة جديدة — كل مباراة بلاعبين على نفس الجهاز', 3200);
+});
+$('tourneyNext').addEventListener('click', () => { audio.ensure(); void startTourneyMatch(); });
+$('tourneyReset').addEventListener('click', () => {
+  tourney = null; tourneyMatch = null; saveTourney(); renderTourney(); refreshMatchup();
+  toast('مُسحت البطولة المحفوظة', 2400);
+});
+
   const openAch = () => { renderAchievements(); $('achOverlay').classList.remove('hidden'); };
   $('achBtn').addEventListener('click', openAch);
   $('achBtn2').addEventListener('click', openAch);
@@ -7507,7 +8068,7 @@ pillGroup('arenaGroup', v => {
 pillGroup('skinGroup', v => {
   skinVariant = parseInt(v, 10);
   setupStore.save();
-  if (previewFighter) void previewFighter.load(skinVariant);
+  if (previewFighter) void previewFighter.load(skinVariant, cosmetics[playerEl]);
 });
 /* Restore last versus setup (validated; locked skins/difficulty fall back safely) */
 {
@@ -7520,7 +8081,7 @@ pillGroup('skinGroup', v => {
     if (userDifficulty === 'master' && progress.wins < 3) userDifficulty = 'normal';
     difficulty = userDifficulty;
   }
-  if (['duel', 'versus', 'story', 'survival', 'training', 'daily', 'trials'].includes(saved.mode)) mode = saved.mode as typeof mode;
+  if (['duel', 'versus', 'story', 'survival', 'training', 'daily', 'trials', 'tourney'].includes(saved.mode)) mode = saved.mode as typeof mode;
   if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'random'].includes(saved.selectedMap)) {
     selectedMap = saved.selectedMap as MapId | 'random';
     if (selectedMap !== 'random') setMap(selectedMap);
@@ -7633,8 +8194,20 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get replay() { return { active: replay.active, buf: replay.buf.length, bestCount: replay.bestCount, bestFrames: replay.bestFrames.length, frames: replay.frames.length, t: replay.t }; },
   get endings() { return profile.endings; },
   get photoMode() { return photoMode; },
-  setSkin(v: number) { skinVariant = v; if (previewFighter) void previewFighter.load(v); },
+  setSkin(v: number) { skinVariant = v; if (previewFighter) void previewFighter.load(v, cosmetics[playerEl]); },
   get skinVariant() { return skinVariant; },
+  /* Round 14 hooks */
+  get cosmetics() { return JSON.parse(JSON.stringify(cosmetics)); },
+  setCosmetic(el: ElementId, patch: Partial<Cosmetic>) { cosmetics[el] = validCosmetic({ ...cosmetics[el], ...patch }); saveCosmetics(); renderCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]); return cosmetics[el]; },
+  get customAI() { return { ...customAI, preset: aiPresetName() }; },
+  setCustomAI(patch: Partial<CustomAI>) { Object.assign(customAI, patch); saveCustomAI(); renderCustomAI(); return { ...customAI }; },
+  get tourney() { return tourney ? JSON.parse(JSON.stringify(tourney)) : null; },
+  createTourney(size: number, kind: 'ai' | 'hotseat', names: string[] = []) { mode = 'tourney'; syncModeGroup(); createTourney(size, kind, names); refreshMatchup(); return tourney; },
+  nextTourney: () => nextTourneyMatch(),
+  get weather() { return { ...weather, map: currentMap, accumVisible: accumDiscs.filter(d => d.visible).length }; },
+  setWeather(level: number) { weather.level = weather.target = clamp(level, 0, 1); weather.timer = 999; weather.boltTimer = 0.05; return weather.level; },
+  shareCard: () => drawShareCard().toDataURL('image/png').length,
+  state: () => ({ phase, mode, winsP, winsE, round, map: currentMap, playerEl, enemyEl }),
   /* Round 12 performance audit hook: renderer.info after a rendered frame */
   perf() {
     renderFrame();
