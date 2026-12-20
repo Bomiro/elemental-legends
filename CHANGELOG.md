@@ -1,5 +1,55 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.9.0 — Round 9 (2026-12-20): local 2P, training depth, defensive tech, boss phase 2, mastery, announcer
+- **Local 2P versus (same device):** new «لاعبان» mode — P2 element select
+  (mirror/random allowed), split control hints on select/VS/HUD, fair side
+  camera perpendicular to the fighters' axis with midpoint framing (neither
+  side advantaged, no flips), best-of-3, P1/P2 names + winner screen.
+  P1: WASD + J/K/I/L/Shift/Space/U or gamepad 1. P2: arrows + 1 light,
+  2 heavy, 3 special, 4 Avatar State, 0 block, Enter jump, Right Shift
+  dash — or a second gamepad (auto-assigned P2, toast on connect).
+  Touch single-player unchanged. Versus damage is symmetric (no AI scaling).
+- **Training depth:** dummy settings panel (stand / always-block / AI /
+  counter-attack / jump), infinite energy+stamina toggle, damage-numbers
+  toggle, reset-positions button (HUD bar + panel), live frame-ish info
+  strip: last hit damage, combo damage total, last move name. Combo
+  counter now shows combo damage in every mode. Training never KOs the
+  player; counter dummy deals reduced damage.
+- **Defensive tech:** wake-up quick rise (jump/light) and roll (dash) with
+  i-frames after knockdowns; air-tech recovery (jump/dash while juggled,
+  15 stamina); throw-break window with safe-strip prompt (light/block);
+  guard crush — blocking under pressure until stamina breaks stuns you
+  open (block dummy exempt). AI uses all of it; tutorial/move-list entries.
+- **Boss phase 2:** «سيد العناصر الأربعة» at 50% HP transforms — dialogue
+  line, rainbow-cycling aura + orbiters + glowing eyes, faster reactions,
+  +damage, light attacks cycle elements, and a telegraphed elemental
+  barrage (3 warning circles, element rotates water→earth→fire→air).
+  Resets each round.
+- **Per-element mastery + titles:** mastery XP per element from playing/
+  winning (match, story stage, versus), 10 levels with titles
+  (طالب → مسخّر → خبير → سيد → أسطورة + element) on select cards with
+  progress bars, VS role line, and stats screen; mastery level 3 unlocks
+  the prismatic «إتقان» aura.
+- **Announcer stingers + hit reactions:** procedural formant-voice synth
+  (no recorded voice) for round / fight / KO / combo milestones (5/10/15/20)
+  / boss phase, plus hurt grunts on heavy hits. Fighters now flinch-lean
+  away from the blow direction (side/height read).
+- **Graphics quality rebalance (Amine: «quality ty7a bzf»):** the v1.6 lag
+  fix had over-corrected — auto started balanced, DPR cap 1.3, dynamic
+  resolution could crater to 58% (~0.75× CSS pixels, very soft). Now auto
+  aims HIGH and steps down gently (−8%, 2-window hysteresis, floors
+  85/80/70%) only on sustained low FPS, and steps back up. DPR caps
+  1.15/1.75/2.25 (أداء/متوازنة/عالية, visibly distinct, Arabic description
+  each in settings), shadows 2048 high / 1024 balanced with tighter
+  frustum + PCF-soft, MSAA render target so the bloom path keeps
+  antialiasing, bloom at ¾ res, max anisotropy on ground + character
+  textures, stronger env/rim contrast. FPS counter now shows effective
+  DPR so Amine can report exact numbers.
+- Service worker v10. Lock-on, FF buttons + drag layout, gamepad, v1.6 perf,
+  v1.7 hero/SFX/text-off-opponent, v1.8 VS/reactions/personalities/XP
+  untouched. Honest limits: 2P is same-screen only (online = R10
+  experimental WebRTC); announcer is synth imitation, not a real voice.
+
 ## v1.8.0 — Round 8 (2026-12-20): AAA-push — cinematic, reactions, personalities, profile
 Amine's order: keep developing without waiting until it reaches big-game
 level; still missing a lot. New `ROADMAP.md` holds the honest gap audit vs
