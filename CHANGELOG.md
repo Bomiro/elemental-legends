@@ -1,5 +1,44 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.6.0 — Round 16 (2026-12-20): fullscreen landscape on match start, local ranked ladder, loadout variants, arena editor, demo mode, input feel
+- **Fullscreen landscape on match start (Amine's order):** the start/ready
+  tap requests fullscreen then locks landscape orientation for every mode
+  (duel/versus/story/daily/survival/boss rush/tournament/trials/training/
+  2P/online; online auto-start retries on the next tap if the gesture
+  chain is lost). Failure never blocks the match; one slim «دوّر التيليفون
+  للأفقي» hint per session if rejected in portrait. Returning to the menu
+  exits fullscreen + unlocks; rematch/stage transitions keep landscape.
+  Settings toggle «ملء الشاشة الأفقي عند بدء المباراة» (default on,
+  persisted). Resize/orientation/fullscreen changes re-fit renderer, HUD
+  and buttons to the landscape size.
+- **Local ranked ladder «سلم التصنيف»:** divisions برونزي→فضي→ذهبي→بلاتيني→
+  ماسي→سيد→أسطوري vs the AI (local only — no fake online leaderboard).
+  Points scale with difficulty, master personality strength and custom-AI
+  sliders; crossing into a division requires a promotion series (win 2
+  before losing 2); monthly season soft-resets to 40% with an XP reward.
+  Rank shown on hero/select profile bar, rank panel with division ladder,
+  VS screen and stats; persisted in profile.
+- **Move loadout variants A/B:** per element choose special variant and
+  sub-bending variant. A = classic; B = faster/cheaper (special 24 energy,
+  sub 38) but weaker (0.78x/0.8x damage, longer special cooldown) —
+  balanced tradeoffs, unlocked by mastery (special lvl 3, sub lvl 5),
+  select UI + move-list names, AI uses B on hard/master, online payload
+  carries loadout with A fallback for old clients (protocol compatible).
+- **Arena editor lite:** base arena + toggles for pillars/pool/crates,
+  weather (auto/calm/storm) and time-of-day (auto/day/sunset/night),
+  3 saved presets, shareable EL16- preset code (copy/import), applies in
+  versus + training.
+- **Spectator demo mode:** AI vs AI attract mode from the hero (button +
+  30s idle auto-start), cinematic orbiting camera, minimal text (HUD
+  hidden, one exit pill), tap/Esc to exit, endless rotating matchups,
+  never touches progression/rank.
+- **Input latency/feel pass:** buffered actions cancel the cast tail
+  earlier (0.12s), buffer window 0.38s, coyote time 0.16s, touch buttons
+  show instant pressed visual + haptic on pointerdown, input-to-action
+  latency measured and shown in the FPS counter. Minimal fight text,
+  audio balance and quality floors untouched.
+
+
 ## v2.5.0 — Round 15 (2026-12-20): fifth element «الروح», boss rush, gauntlet modifiers, arena interaction
 - **Playable spirit element «الروح» (unlockable):** finish story chapter 1
   or reach profile level 5; locked select card shows the unlock hint and
