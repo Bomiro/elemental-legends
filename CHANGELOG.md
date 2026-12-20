@@ -1,5 +1,27 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.2.0 — Round 2 (2026-12-20): gameplay depth, modes, music, night arena
+- **New special skill per element** (I / خاص button / RB, 30 energy): water ice spikes
+  (damage + slow), earth rock armor (55% damage reduction, 4s), fire meteor (telegraphed
+  falling meteor, big AoE), air vortex lift (launch + pull + tornado).
+- **Combo chains & melee**: light attacks chain — 3rd is a finisher projectile; at close
+  range light becomes punch/kick and the 3rd hit grabs & throws the enemy.
+- **Story ladder**: fight the 3 other masters then the Avatar boss «سيد العناصر الأربعة»
+  (1.5x HP, all-elements ultimate barrage) in the night temple, escalating difficulty.
+- **Survival mode**: endless waves, enemy scales each wave, player heals 35% between waves.
+- **Night arena** «معبد الليل»: moon, stars, glowing crystals, brighter torches (6th arena,
+  included in random).
+- **Smarter AI**: uses special skills, dashes out of telegraphed eruptions, anti-turtle
+  pressure when the player camps block.
+- **Procedural music**: pentatonic flute-ish melody + drums + shaker + bass drone, intensity
+  rises when health is low or Avatar State is active; round-start drum sting; music/SFX
+  volume sliders actually wired.
+- **Onboarding**: first-fight tutorial overlay, per-element move list (pause menu) with
+  keyboard/touch/gamepad labels (PS/Xbox naming).
+- **Match stats** on end screen: damage dealt, max combo, accuracy, fight time.
+- **Unlock**: royal outfit variant at 8 wins. Showcase character enlarged on select screen;
+  shield/armor bubble toned down; tornado rings subtler.
+
 ## v1.1.0 — Round 1 (2026-12-20): design, lock-on controls, gamepad, rendering
 - **Graphic design**: self-hosted Cairo Arabic font; cinematic select screen (glass element
   cards with emblem rings, animated stat bars, ornament title, options panel, shining start
