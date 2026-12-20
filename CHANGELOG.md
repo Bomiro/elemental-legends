@@ -1,5 +1,31 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.4.0 — Round 4 (2026-12-20): cloth, story presentation, achievements, PWA/share
+- **Cloth/fabric**: procedural woven textures with per-element trim motifs (water drop,
+  earth diamond, fire flame, air swirl) + bump detail on outfits; skin/hair material polish;
+  select screen shows next-unlock progress bar (wins toward next aura/outfit).
+- **Story presentation**: Arabic intro dialogue cards before every master (original writing,
+  next/skip), boss intro with slow cinematic camera orbit around «سيد العناصر الأربعة»,
+  ending screen keeps stats + unlocks.
+- **Achievements** (localStorage, toast + panel from select/settings, drawn SVG icons):
+  first win, 10-combo, 10 perfect parries, Avatar-State KO, 3-day daily streak
+  (streak tracking added), fight in all 7 arenas, finish story, survive to wave 5.
+  Panel shows lifetime counters (parries, arenas visited, daily streak).
+- **Arena polish**: balance banners get woven emblem texture + cloth wave animation;
+  guardian statue eyes glow in the arena element's color (pulsing); water pools get
+  animated sun-glow reflection discs; per-arena procedural soundscapes (waterfall noise,
+  lava rumble, sky wind, spirit chimes, night hush) with «أجواء الساحة» volume slider.
+- **Accessibility/settings**: reduce-flashes toggle, larger HUD text option, FPS counter
+  toggle; element markers remain shape+color (colorblind-safe icons verified in HUD/cards).
+- **Shareability/PWA**: «شارك اللعبة» button (Web Share API + copy-link fallback) on select
+  and end screens; OG/Twitter meta with screenshot image; installable PWA manifest +
+  drawn 192/512 icons + install prompt button; service worker v5 precaches the app shell
+  (offline play verified headless) and shows «يوجد تحديث جديد» banner on new versions.
+- **Robustness**: automated smoke passed — full story (4 dialogues + boss), daily win
+  (streak 3 achievement), survival wave advance, achievements panel, portrait select/fight,
+  offline reload via SW, zero console errors. Lock-on/buttons/gamepad/bloom/music untouched
+  (Amine's phone retest of v1.1–v1.3 still pending).
+
 ## v1.3.0 — Round 3 (2026-12-20): half the download, spirit arena, daily challenge, weather
 - **First-load size cut ~56%**: fighter GLBs Meshopt-compressed (gltf-transform, medium)
   15.7MB -> 6.9MB total (water 3.48->1.51, earth 3.36->1.59, fire 4.41->2.03,
