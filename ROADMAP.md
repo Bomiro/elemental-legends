@@ -130,10 +130,17 @@ acting, no server infrastructure yet.
   audio pass 2 (warmth/limiter/ducking, HF tamed, variation, voice caps,
   distance attenuation), performance audit (static-decor merging, texture
   cuts, before/after numbers; v1.9 quality floors kept).
-- **R13+ queue:** online fixes from Amine's two-phone test (input delay,
-  snapshot rate, reconnect), seasonal daily modifiers, more story chapters,
-  arena-specific hero props/sky polish. **2v2 stays gated on Amine's
-  controls verdict. Leaderboard still needs a backend decision.**
+- **R13 (v2.3.0) — seasonal/sky/ch.3/trials/online polish: DONE
+  2026-12-20.** Seasonal daily modifiers (6, date-seeded, gameplay rule +
+  visuals + bonus XP), sky shader layers + instanced silhouette depth +
+  hero landmark gate per arena, story chapter 3 finale with true-boss
+  phase 3 combined-element barrage, combo trials mode (24 trials, slim
+  sequence bar, one-time rewards), online quality history + rematch
+  re-pick + drawn-icon emote wheel (protocol-compatible).
+- **R14+ queue:** online fixes from Amine's two-phone test (input delay,
+  snapshot rate, reconnect), more trials/seasonal events, arena hero-prop
+  variety per map. **2v2 stays gated on Amine's controls verdict.
+  Leaderboard still needs a backend decision.**
 
 ## Non-negotiables every round
 Lock-on default, FF thumb buttons + drag layout, gamepad mapping, v1.6 perf
