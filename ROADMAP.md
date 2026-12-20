@@ -111,9 +111,16 @@ acting, no server infrastructure yet.
   Delay-based sync, no rollback, host advantage, no ranked/anti-cheat.
   Awaiting Amine's real two-phone test — that verdict decides fixes
   (input delay tuning, snapshot rate, reconnect mid-match).
-- **R11+:** 2v2 (after controls verdict), arcade endings per element,
-  replay ghost, more arenas/outfits, seasonal daily modifiers, leaderboard
-  (needs backend decision), accessibility pass 2.
+- **R11 (v2.1.0) — endings + replay + arenas: DONE 2026-12-20.** Arcade
+  endings per element (3 cards, titles, endings x/4 in stats), replay ghost
+  (state-lite ring buffer, end-screen KO replay + training best-combo clip,
+  slow-mo toggle), 2 new arenas (مكتبة الرمال earth/air, شلالات القمر
+  water — 9 total), per-element outfit colorways by mastery (2/5),
+  character polish (skin/hair/eye, accessories, idle breathing, scarf
+  wave), photo mode upgrade (free orbit/zoom, element filters, PNG capture).
+- **R12+:** 2v2 (after controls verdict — still gated), seasonal daily
+  modifiers, leaderboard (needs backend decision), accessibility pass 2,
+  online fixes from Amine's two-phone test, more story chapters.
 
 ## Non-negotiables every round
 Lock-on default, FF thumb buttons + drag layout, gamepad mapping, v1.6 perf
