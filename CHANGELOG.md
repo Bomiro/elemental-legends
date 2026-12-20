@@ -1,5 +1,51 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.8.0 — Round 8 (2026-12-20): AAA-push — cinematic, reactions, personalities, profile
+Amine's order: keep developing without waiting until it reaches big-game
+level; still missing a lot. New `ROADMAP.md` holds the honest gap audit vs
+big fighting games + prioritized round queue (R9 local 2P/mastery, R10
+online 1v1 prototype, R11+ 2v2/arcade/replay). Browser/Poco perf budget
+still rules: pooled, quality-scaled, no AAA-parity claims.
+- **Cinematic presentation:** VS screen before every match (split element
+  panels, emblems, fighter names, enemy personality, arena + mode, VS badge,
+  live face-off behind, slow camera sweep, skippable by tap/click/key/gamepad,
+  HUD/touch hidden during it); round-intro camera sweep; KO slow-mo with
+  camera push-in on the winner + victory-pose moment with ring/particles;
+  select-screen title clipping at 720p height fixed (safe centering + compact
+  short-height layout); showcase turntable (rotating element ring + orbiting
+  element orbs around the preview fighter).
+- **Combat depth — elemental reactions:** water/ice soaks (wet 4s, dripping
+  tell); wet + lightning conducts (+45% dmg, longer stun, wet consumed);
+  frozen + heavy = shatter (+60%); fire burns (DoT 3s, flame tell, can KO);
+  fire on soaked = steam quench (55% dmg, extinguishes); air fans flames
+  (+burn time); earth on wet = mud slow. Caps/diminishing returns throughout;
+  move-list/tutorial entries added. Juggle air continuation with diminishing
+  lift + combo damage scaling after 6 hits; wall/edge bounce once per combo
+  (fast knockback rebounds for a juggle); counter-hit (+30%, gold flash) for
+  catching a cast; perfect parry now rewards energy + stamina + brief
+  slow-mo. Verified headless by state logs: wet-lightning 30.3 dmg/stun 1.05,
+  shatter 17.6, steam 6.0, burn applied, reactions counted.
+- **AI personalities + adaptation:** water = patient defender/zoner, earth =
+  immovable mountain, fire = relentless aggressor, air = trickster (range,
+  aggression, block, dash, jump, skill, strafe per master; shown on VS
+  screen). Hard/master adapts to recent player habits: light spam → blocks
+  more, projectile spam → dashes through, turtling → heavy/grab pressure,
+  dash-in spam → holds block. AI plays reactions (lightning on wet, shatter
+  frozen, fan burning) on hard/master.
+- **Visual grade:** per-arena ACES exposure + fog near/far identity, rim/back
+  light colored per arena, additive light shafts + drifting dust motes in
+  temple arenas, instanced ground detail (280 pebbles, 170 grass/snow tufts
+  recolored per arena, quality-scaled counts, 1 draw call each), skin/hair/
+  eye/metal material sheen polish, FOV kick on dash + ultimate (reduced
+  under reduce-flash).
+- **Progression:** player profile level/XP (matches, wins, combo, daily,
+  story stages award XP; level curve + titles), XP bar on hero + select,
+  level-5 unlock «الهالة النجمية» starlight aura/outfit (in addition to
+  win unlocks), persisted stats screen (matches/wins/losses/win-rate/best
+  combo/reactions/favorite element/perfect parries) from select.
+- Service worker v9. Lock-on, FF buttons + drag layout, gamepad, v1.6 perf
+  fixes, v1.7 hero/SFX/text-off-opponent untouched.
+
 ## v1.7.0 — Round 7 (2026-12-20): hero header, realistic per-action SFX, fight text out of the way
 - **Complete website header (Amine's order):** cinematic entry hero over the
   LIVE arena — your fighter and the opposing master face off in stance with a
