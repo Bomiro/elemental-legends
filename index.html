@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="أسطورة العناصر | Elemental Legends"/>
 <meta property="og:locale" content="ar_MA"/>
 <meta property="og:title" content="أسطورة العناصر | Elemental Legends"/>
-<meta property="og:description" content="عالم تحكمه أربعة عناصر: الماء والأرض والنار والهواء. اختر عنصرك وقاتل سادة التسخير في 7 ساحات أسطورية — حديد وجليد وبرق وفراغ، مجاناً في المتصفح."/>
+<meta property="og:description" content="عالم تحكمه أربعة عناصر: الماء والأرض والنار والهواء. اختر عنصرك وقاتل سادة التسخير في 9 ساحات أسطورية — حديد وجليد وبرق وفراغ، مجاناً في المتصفح."/>
 <meta property="og:url" content="https://elemental-legends.vercel.app/"/>
 <meta property="og:image" content="https://elemental-legends.vercel.app/og.jpg"/>
 <meta property="og:image:width" content="1200"/>
@@ -385,6 +385,41 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
 .onNote{margin-top:7px;font-size:12px;opacity:.85;font-weight:700}
 #pingHud{position:absolute;top:calc(98px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:12px;font-weight:900;background:rgba(0,0,0,.5);border:1px solid rgba(100,255,218,.55);color:#b2dfdb;border-radius:99px;padding:3px 13px;white-space:nowrap}
 @media (max-height:820px){#onlinePanel{padding:9px 12px 8px}.onTitle{font-size:17px}#onlineStatus{font-size:13px}}
+
+/* ---------- Round 11: endings / replay / photo / outfits ---------- */
+#endingOverlay{z-index:58;background:radial-gradient(ellipse at 50% 30%,var(--ec2,rgba(255,180,80,.35)),rgba(4,6,16,.88) 68%);backdrop-filter:blur(3px)}
+#endingCard{width:min(720px,95vw);max-height:92dvh;overflow-y:auto;background:linear-gradient(165deg,rgba(24,30,58,.94),rgba(8,11,26,.97));border:2.5px solid var(--ec,#ffd54f);border-radius:26px;padding:24px 26px 20px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 54px var(--ec,#ffd54f);animation:storyIn .5s cubic-bezier(.16,1.4,.36,1)}
+#endingEmblem{width:104px;height:104px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.32),rgba(4,6,16,.85));border:3px solid var(--ec,#ffd54f);box-shadow:0 0 38px var(--ec,#ffd54f)}
+#endingEmblem svg{width:64px;height:64px}
+#endingKicker{margin-top:10px;font-size:14px;font-weight:900;color:#ffd54f;letter-spacing:.04em}
+#endingTitle{margin:2px 0 4px;font-size:clamp(30px,6vw,48px);font-weight:900;line-height:1.3;color:var(--ec,#ffd54f);text-shadow:0 3px 18px #000}
+#endingText{font-size:clamp(16px,2.7vw,20px);line-height:2.05;margin:8px auto;max-width:600px}
+#endingStats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0}
+#endingStats .st{background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.18);border-radius:14px;padding:9px 6px}
+#endingStats .st b{display:block;font-size:21px;color:#ffd54f;line-height:1.3}
+#endingStats .st span{font-size:11.5px;opacity:.9}
+#endingDots{display:flex;gap:8px;justify-content:center;margin:10px 0 14px}
+#endingDots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.25)}
+#endingDots i.on{background:#ffd54f;box-shadow:0 0 10px #ffd54f}
+#endingBtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@media (max-width:560px){#endingStats{grid-template-columns:1fr 1fr}#endingCard{padding:18px 16px 16px}}
+#replayBar,#photoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:64;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(8,11,26,.82);border:1.5px solid rgba(255,213,79,.65);border-radius:99px;padding:7px 10px;backdrop-filter:blur(7px);max-width:96vw;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+#replayBar button,#photoBar button{border:0;cursor:pointer;font-family:inherit;font-weight:900;font-size:14px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:8px 16px}
+#replayBar button.on,#photoBar button.on{background:linear-gradient(135deg,#ff9800,#e65100);border-color:#ffd54f}
+#replayLabel,#photoLabel{font-weight:900;color:#ffe9c4;font-size:14px;padding:0 6px}
+#photoBar{bottom:calc(14px + env(safe-area-inset-bottom))}
+body.photo #photoBar{display:flex!important}
+body.photo #trainBar,body.photo #announce,body.photo #combo,body.photo #comboPrompt{opacity:0!important;pointer-events:none!important}
+#photoHint{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:64;background:rgba(8,11,26,.7);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:5px 18px;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap;max-width:96vw}
+body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity:0!important;pointer-events:none!important}
+@media (max-width:640px){
+  #trainBar{bottom:auto;top:calc(108px + env(safe-area-inset-top));left:8px;right:8px;justify-content:center;padding:4px 6px;border-radius:20px}
+  #trainBar button{font-size:11.5px;padding:6px 10px}
+  #trainInfo{font-size:11px;width:100%;text-align:center}
+  #replayBar,#photoBar{border-radius:24px;bottom:calc(10px + env(safe-area-inset-bottom))}
+  #replayBar button,#photoBar button{font-size:12.5px;padding:7px 12px}
+  #replayLabel,#photoLabel{font-size:12.5px;width:100%;text-align:center}
+}
 </style>
 </head>
 <body>
@@ -437,7 +472,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <div class="orn"><i></i><b></b><i></i></div>
   <div style="flex:1"></div>
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
-  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <div id="heroChips"><span>9 ساحات أسطورية</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
@@ -475,10 +510,12 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
       <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
       <button data-v="night"><i class="mapDot" style="background:linear-gradient(135deg,#1a237e,#7e57c2)"></i>الليل</button>
       <button data-v="spirit"><i class="mapDot" style="background:linear-gradient(135deg,#64ffda,#7e57c2)"></i>الأرواح</button>
+      <button data-v="library"><i class="mapDot" style="background:linear-gradient(135deg,#ffca7a,#8a5a2b)"></i>مكتبة الرمال</button>
+      <button data-v="falls"><i class="mapDot" style="background:linear-gradient(135deg,#b3e5fc,#283593)"></i>شلالات القمر</button>
       <button data-v="random">عشوائي</button>
     </div>
-    <span class="optlabel">الهالة</span>
-    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button></div>
+    <span class="optlabel">الهالة والزي</span>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button><button data-v="8" id="skin8">زي الفجر</button><button data-v="9" id="skin9">زي الأسطورة</button></div>
   </div>
   <div id="matchup"></div>
   <div id="onlinePanel" class="hidden">
@@ -540,7 +577,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <div id="comboPrompt"></div>
   <div id="announce"></div>
   <div id="dmgLayer"></div>
-  <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button></div>
+  <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button><button id="trainReplayBtn">إعادة أفضل كومبو</button></div>
   <div id="pingHud" class="hidden">بينغ --</div>
   <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; خفيف+خفيف+خاص = تسخير فرعي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
@@ -572,6 +609,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <p id="endSub"></p>
   <div id="endStats"></div>
   <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
+  <button class="ghostBtn" id="replayBtn">إعادة لحظة الحسم</button>
   <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
   <button class="ghostBtn" id="shareBtn2">شارك اللعبة مع صحابك</button>
 </div>
@@ -678,6 +716,23 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <div style="text-align:center;margin-top:16px"><button class="bigBtn" id="statsClose">إغلاق</button></div>
   </div>
 </div>
+
+
+<div id="endingOverlay" class="overlay hidden">
+  <div id="endingCard">
+    <div id="endingEmblem"></div>
+    <div id="endingKicker">نهاية القصة</div>
+    <h2 id="endingTitle"></h2>
+    <p id="endingText"></p>
+    <div id="endingStats"></div>
+    <div id="endingDots"></div>
+    <div id="endingBtns"><button class="bigBtn" id="endingNext">التالي</button><button class="ghostBtn" id="endingSkip">تخطي النهاية</button></div>
+  </div>
+</div>
+
+<div id="replayBar" class="hidden"><span id="replayLabel">إعادة</span><button id="replaySlow">حركة بطيئة</button><button id="replayRestart">من البداية</button><button id="replayExit">خروج</button></div>
+<div id="photoHint" class="hidden">اسحب لتدوير الكاميرا • قرّب بإصبعين أو عجلة الفأرة</div>
+<div id="photoBar" class="hidden"><span id="photoLabel">التصوير</span><button data-f="none" class="on">طبيعي</button><button data-f="water">ماء</button><button data-f="earth">أرض</button><button data-f="fire">نار</button><button data-f="air">هواء</button><button data-f="night">ليل</button><button id="photoCapture">التقط PNG</button><button id="photoExit">خروج</button></div>
 
 <script type="module" src="/src/main.ts"></script>
 </body>
