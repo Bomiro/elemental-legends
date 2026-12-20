@@ -1,5 +1,41 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.0.0 — Round 10 (2026-12-20): online 1v1 room-code (experimental)
+- **«أونلاين» mode:** create a room → 6-char code + invite link
+  (`?room=CODE`, copy/share buttons); join by code or pasted link (invite
+  link pre-fills and opens the lobby). Host picks the arena, each player
+  picks their own element (mirror allowed), ready states on both sides,
+  VS screen, best-of-3, rematch only by mutual consent, leave/disconnect
+  handling with Arabic messages, ping pill in the fight HUD.
+- **TURN from day one (shooter lesson):** direct phone-to-phone WebRTC
+  failed on Moroccan mobile CGNAT, so ICE includes OpenRelay TURN on
+  80/443 over UDP, TCP and TLS (looks like web traffic) + PeerJS TURN +
+  4 STUN. Staged Arabic connection status (signalling → room found →
+  connecting direct/relay → connected), small diagnostics line
+  (ICE state + candidate types), auto-retry with a fresh connection,
+  12s signalling / 15-20s ICE deadlines, room code stays alive and is
+  recreated with the same code if the host tab returns from background,
+  wake-lock + "keep this page open" warning.
+- **Sync model:** host-authoritative — guest sends inputs (move vector,
+  block, actions incl. defensive tech) at 20 Hz, host simulates both
+  fighters (remote input drives the enemy exactly like local P2) and
+  streams 20 Hz snapshots (positions/facing/HP/energy/stamina/anim/
+  status flags/combo/projectiles/phase/round/timer/wins). Guest
+  interpolates both fighters, prediction-lites its own, renders
+  visual-only projectiles, HP-drop hit feedback, KO/end screens from
+  authoritative phase. Touch, keyboard and gamepad all work online;
+  quality/perf settings stay local per device. Pause disabled online.
+- **Honest limits:** experimental until Amine's real two-phone test;
+  delay-based sync (no rollback), host advantage exists, no ranked or
+  anti-cheat claims. Headless two-page test (BroadcastChannel transport
+  shim, VM blocks PeerJS cloud/UDP): room created, guest joined,
+  both ready, fight started both sides, snapshots/inputs flowing,
+  ping measured, guest position mirrored on host, 0 console errors.
+- Service worker v11. Lock-on, FF buttons + drag layout, gamepad,
+  quality/perf, hero/SFX/text-off-opponent, VS/reactions/2P/training/
+  boss/mastery untouched.
+
+
 ## v1.9.0 — Round 9 (2026-12-20): local 2P, training depth, defensive tech, boss phase 2, mastery, announcer
 - **Local 2P versus (same device):** new «لاعبان» mode — P2 element select
   (mirror/random allowed), split control hints on select/VS/HUD, fair side
