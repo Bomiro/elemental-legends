@@ -1013,7 +1013,7 @@ const floorTex = canvasTexture((g, s) => {
   g.beginPath(); g.arc(cx, cx, 40, 0, Math.PI * 2); g.fillStyle = 'rgba(201,168,106,.5)'; g.fill();
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rand(30, 90)},${rand(26, 70)},${rand(18, 50)},${rand(0.04, 0.16)})`; g.fillRect(rand(0, s), rand(0, s), rand(1, 4), rand(1, 4)); }
 });
-const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 56), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92 }));
+const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 56), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78, envMapIntensity: 0.55 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; arena.add(floor);
 const rim = new THREE.Mesh(new THREE.TorusGeometry(ARENA_R + 1.6, 0.32, 10, 64), trimMat);
 rim.rotation.x = Math.PI / 2; rim.position.y = 0.12; arena.add(rim);
@@ -1599,7 +1599,7 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
       for (const [key, col] of def.recolor) {
         if (name.includes(key)) {
           const tex = skinVariant >= 8 ? clothTexAlt[def.id] : clothTex[def.id];
-          c.map = tex; c.bumpMap = tex; c.bumpScale = 0.6;
+          c.map = tex; c.bumpMap = tex; c.bumpScale = 0.9; c.roughnessMap = tex; c.roughness = 0.66; c.envMapIntensity = 0.72; // R17 woven cloth: normal-ish bump + roughness variation + soft sheen
           c.color.set(col).lerp(new THREE.Color(0xffffff), 0.12);
           c.emissive = new THREE.Color(col); c.emissiveIntensity = 0.14;
           if (skinVariant === 1) { c.emissive = new THREE.Color(0x664d00); c.emissiveIntensity = 0.55; }
@@ -1615,8 +1615,8 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
         }
       }
       const lname = name;
-      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.42; c.envMapIntensity = 0.86; c.metalness = 0; c.emissive = new THREE.Color(0x2a1408); c.emissiveIntensity = 0.16; } // warm subsurface-ish glow
-      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.2; c.envMapIntensity = 1.25; c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.05;
+      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.37; c.envMapIntensity = 1.02; c.metalness = 0; c.emissive = new THREE.Color(0x331a0c); c.emissiveIntensity = 0.19; } // R17 warmer fake subsurface + skin sheen
+      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.15; c.envMapIntensity = 1.55; c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.05;
         if (collect && !/eyebrow|eyelash/.test(lname)) collect.hair.push({ m: c, base: c.color.clone() });
         if (custom.hair > 0 && !/eyebrow|eyelash/.test(lname)) { c.color.set(HAIR_COLS[custom.hair].hex); c.emissive = new THREE.Color(HAIR_COLS[custom.hair].hex); c.emissiveIntensity = 0.12; } } // hair sheen + tint
       else if (/eye/.test(lname)) { c.roughness = 0.04; c.envMapIntensity = 1.9; c.emissive = new THREE.Color(0x1a2438); c.emissiveIntensity = 0.85; } // wet eye shine
@@ -2089,6 +2089,11 @@ function setMap(map: MapId) {
   scene.fog!.color.set(info.fog);
   (scene.fog as THREE.Fog).near = info.fogNear; (scene.fog as THREE.Fog).far = info.fogFar;
   renderer.toneMappingExposure = info.exp; // per-arena ACES grade
+  { // R17 cheap arena gloss: wet/ice/spirit floors reflect light, dry stone stays matte
+    const fm = floor.material as THREE.MeshStandardMaterial;
+    const glossy = map === 'water' || map === 'falls' ? 0.32 : map === 'spirit' || map === 'night' ? 0.45 : map === 'balance' ? 0.58 : 0.8;
+    fm.roughness = glossy; fm.envMapIntensity = glossy < 0.5 ? 1.15 : 0.55;
+  }
   rimDir.color.set(info.rim);
   if (detailPebbles) (detailPebbles.material as THREE.MeshStandardMaterial).color.set(info.pebble);
   if (detailTufts) {
@@ -2520,9 +2525,9 @@ class Fighter {
     this.mixer?.update(dt);
     const airH = clamp(this.group.position.y, 0, 3.2);
     this.contactShadow.position.y = 0.045 - this.group.position.y + groundHeightAt(this.group.position.x, this.group.position.z);
-    const cs = 1 + airH * 0.34;
+    const cs = 0.92 + airH * 0.38; // R17 tighter grounded core, spreads with height
     this.contactShadow.scale.set(cs, cs, 1);
-    (this.contactShadow.material as THREE.MeshBasicMaterial).opacity = clamp(0.52 - airH * 0.13, 0.12, 0.52);
+    (this.contactShadow.material as THREE.MeshBasicMaterial).opacity = clamp(0.6 - airH * 0.16, 0.1, 0.6);
     const speedNow = Math.hypot(this.vel.x, this.vel.z);
     this.scarves.forEach((sc, i) => {
       sc.rotation.x = 0.5 + Math.sin(t * 5.2 + i * 1.9 + (this.isPlayer ? 0 : 2.4)) * 0.3 + clamp(speedNow * 0.055, 0, 0.7);
@@ -2995,7 +3000,7 @@ let lastEnemyEl: ElementId | null = null;
 let rematchSame = false;
 let startInFlight = false;
 let storyDialogueOpen = false;
-let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' | 'tourney' | 'bossrush' = 'duel';
+let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' | 'tourney' | 'bossrush' | 'coop' | 'weekly' = 'duel';
 /* Round 9 state: boss phase 2 + training dummy settings */
 let bossPhase2 = false;
 let bossCycleEl: ElementId = 'fire';
@@ -3084,6 +3089,25 @@ let selectedMap: MapId | 'random' = 'balance';
 let skinVariant = 0;
 let player: Fighter | null = null;
 let enemy: Fighter | null = null;
+/* Round 17 local co-op boss: P2 ally fighter beside P1 vs the boss.
+   ally is isPlayer=false (P2 input path) but player-side for damage/combo. */
+let ally: Fighter | null = null;
+let allyEl: ElementId = 'earth';
+const coop = { downWho: null as Fighter | null, bleed: 0, channel: 0, revives: 0, aggro: null as Fighter | null, aggroTimer: 0 };
+const isPlayerSide = (f: Fighter) => f.isPlayer || f === ally;
+function bossTarget(): Fighter {
+  const cands = [player, ally].filter((f): f is Fighter => !!f && !f.dead);
+  if (!cands.length) return player!;
+  if (coop.aggro && cands.includes(coop.aggro) && coop.aggroTimer > 0) return coop.aggro;
+  if (!enemy) return cands[0];
+  cands.sort((a, b) => a.pos().distanceTo(enemy!.pos()) - b.pos().distanceTo(enemy!.pos()));
+  coop.aggro = cands[0]; coop.aggroTimer = 4.5; // boss commits to a target, then re-picks
+  return cands[0];
+}
+function foeOf(f: Fighter): Fighter {
+  if (mode === 'coop' && ally) return f === enemy ? bossTarget() : enemy!;
+  return f === player ? enemy! : player!;
+}
 let previewFighter: Fighter | null = null;
 /* Round 7 hero header: entry screen over the live arena (no HUD/buttons in bg) */
 let heroMode = true;
@@ -3325,7 +3349,7 @@ const profile = Object.assign(
     mastery: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     endings: {} as Partial<Record<ElementId, string>>,
     story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0,
-    rank: { points: 0, season: '', promoTarget: 0, promoWins: 0, promoLosses: 0, best: 0, seasonBest: 0 } },
+    rank: { points: 0, season: '', promoTarget: 0, promoWins: 0, promoLosses: 0, best: 0, seasonBest: 0 }, weeklyDone: '', coopWins: 0 },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
 if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 };
@@ -3347,6 +3371,8 @@ if (!profile.rank || typeof profile.rank !== 'object') profile.rank = { points: 
 for (const k of ['points', 'promoTarget', 'promoWins', 'promoLosses', 'best', 'seasonBest'] as const)
   if (typeof profile.rank[k] !== 'number' || !isFinite(profile.rank[k])) profile.rank[k] = 0;
 if (typeof profile.rank.season !== 'string') profile.rank.season = '';
+if (typeof profile.weeklyDone !== 'string') profile.weeklyDone = '';
+if (typeof profile.coopWins !== 'number') profile.coopWins = 0;
 /* Per-element mastery (Round 9): XP from playing/winning with an element */
 const masteryLevelOf = (xp: number) => clamp(Math.floor(Math.sqrt(Math.max(0, xp) / 60)) + 1, 1, 10);
 const masteryXpFor = (lvl: number) => 60 * (lvl - 1) * (lvl - 1);
@@ -3418,7 +3444,15 @@ function recordMatchEnd(won: boolean): string {
   if (won && mode !== 'versus') { missionEvent('winAny'); missionEvent('winEl', 1, playerEl); if (mode === 'daily') missionEvent('dailyWin'); }
   missionEvent('combo', matchStats.maxCombo, playerEl, true);
   const rankMsg = awardRank(won);
-  return [xpMsg, mMsg, rankMsg].filter(Boolean).join(' • ');
+  saveReplayHighlight(won);
+  let weeklyMsg = '';
+  if (mode === 'weekly' && won && profile.weeklyDone !== weeklyId()) {
+    profile.weeklyDone = weeklyId(); saveProfile();
+    weeklyMsg = [awardXP(150), awardMastery(playerEl, 60)].filter(Boolean).join(' • ');
+    weeklyMsg = `أنجزت حدث الأسبوع! +150 XP${weeklyMsg ? ' • ' + weeklyMsg : ''}`;
+    renderWeeklyPanel();
+  }
+  return [xpMsg, mMsg, rankMsg, weeklyMsg].filter(Boolean).join(' • ');
 }
 
 /* ================= Round 16: local ranked ladder «سلم التصنيف» =================
@@ -4039,12 +4073,12 @@ function processInputBuffer() {
   const { action } = queued;
   inputFeel.lastMs = Math.max(0, (now - queued.at) * 1000);
   inputFeel.samples++; inputFeel.avgMs += (inputFeel.lastMs - inputFeel.avgMs) / Math.min(inputFeel.samples, 40);
-  if (action === 'light') castLight(player, enemy);
+  if (action === 'light') { castLight(player, enemy); guideEvent('light'); }
   else if (action === 'heavy') castHeavy(player, enemy);
   else if (action === 'ult') castUltimate(player, enemy);
   else if (action === 'jump') doJump(player);
   else if (action === 'dash') doDash(player, currentMoveDir());
-  else if (action === 'special') castSpecial(player, enemy);
+  else if (action === 'special') { castSpecial(player, enemy); guideEvent('special'); }
 }
 /* Lock-on marker above enemy */
 const lockMarker = new THREE.Group();
@@ -4306,6 +4340,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target) * (attacker.isPlayer && mode === 'survival' ? boons.dmg : 1)
     * (attacker.isPlayer && runMod.id === 'glass' ? 1.4 : 1) * (target.isPlayer && runMod.id === 'iron' ? 0.8 : 1);
   if (attacker.avatarState > 0) dmg *= 1.35;
+  if (mode === 'weekly' && attacker.isPlayer && attacker.def.id === weeklyEvent().boost) dmg *= 1.2; // weekly boosted element
   if (now < attacker.variantUntil) dmg *= attacker.variantDmg; // Round 16 loadout variant tradeoff window
   const blocked = target.blocking && target.stamina > 0;
   if (blocked) {
@@ -4338,7 +4373,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     target.hitDipT = 0.34;
     target.hitDipAmt = opts.launch ? -0.035 : opts.heavy ? 0.075 : 0.035;
   }
-  if (!attacker.isPlayer && mode !== 'versus' && mode !== 'online')
+  if (!isPlayerSide(attacker) && mode !== 'versus' && mode !== 'online')
     dmg *= DIFF[difficulty].dmg * attacker.dmgMult * (mode === 'training' ? 0.6 : 1);
   if (target.armorTime > 0 && !blocked) dmg *= 0.45;
   /* Counter-hit: catching the opponent mid-cast = bonus damage + distinct flash */
@@ -4434,7 +4469,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     trainInfo.lastHit = dmg; trainInfo.comboTotal = attacker.comboDamage; refreshTrainBar();
   }
   if (attacker.isPlayer) { matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount); if (attacker.comboCount >= 10) unlockAchievement('combo10'); if (attacker.comboCount >= 5) missionEvent('combo', attacker.comboCount, playerEl, true); }
-  if ((attacker.isPlayer || mode === 'versus') && attacker.comboCount >= 2) {
+  if ((isPlayerSide(attacker) || mode === 'versus') && attacker.comboCount >= 2) {
     $('comboN').textContent = String(attacker.comboCount);
     if (attacker.comboCount >= 6) trialEvent('combo6'); else if (attacker.comboCount >= 3) trialEvent('combo3');
     $('comboDmg').textContent = `ضرر الكومبو: ${Math.round(attacker.comboDamage)}`;
@@ -4447,7 +4482,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   }
   /* Boss phase 2 at half health */
   if (target.isBoss && !bossPhase2 && target.hp > 0 && target.hp <= target.maxHp * 0.5) enterBossPhase2(target);
-  if (target.isBoss && bossPhase2 && !bossPhase3 && mode === 'story' && storyChapter === 3 && ladderStage >= 3
+  if (target.isBoss && bossPhase2 && !bossPhase3 && ((mode === 'story' && storyChapter === 3 && ladderStage >= 3) || mode === 'coop')
     && target.hp > 0 && target.hp <= target.maxHp * 0.25) enterBossPhase3(target);
   if (target.isPlayer && !blocked) {
     const dv = $('dmgVignette');
@@ -4934,12 +4969,22 @@ function updateHUD() {
   hudSet('stE', () => { $('stE').style.width = stE + '%'; }, String(stE));
   const tSec = Math.max(0, Math.ceil(timer));
   hudSet('timer', () => { $('timer').textContent = String(tSec); $('timer').style.color = tSec < 11 ? '#ff5252' : '#fff'; }, String(tSec));
-  const label = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? storyStageLabel() : mode === 'versus' ? `لاعبان • الجولة ${round}` : mode === 'online' ? `أونلاين • الجولة ${round}` : `الجولة ${round}`;
+  const label = mode === 'coop' ? 'تعاون ضد زعيم' : mode === 'weekly' ? `حدث الأسبوع • الجولة ${round}` : mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? storyStageLabel() : mode === 'versus' ? `لاعبان • الجولة ${round}` : mode === 'online' ? `أونلاين • الجولة ${round}` : `الجولة ${round}`;
   hudSet('roundLabel', () => { $('roundLabel').textContent = label; }, label);
   hudSet('pips', () => {
     document.querySelectorAll('#pipsP .pip').forEach((p, i) => p.classList.toggle('won', i < winsP));
     document.querySelectorAll('#pipsE .pip').forEach((p, i) => p.classList.toggle('won', i < winsE));
   }, `${winsP}-${winsE}`);
+  if (mode === 'coop' && ally) {
+    const allyF = ally;
+    const aHp = Math.round(clamp(allyF.hp / allyF.maxHp * 100, 0, 100));
+    const downTxt = coop.downWho ? ` • إنعاش ${Math.ceil(coop.bleed)}ث${coop.channel > 0 ? ` (${Math.round(coop.channel / 2.5 * 100)}٪)` : ''}` : '';
+    hudSet('allyHud', () => {
+      $('allyHp').style.width = aHp + '%';
+      $('allyHud').classList.toggle('down', !!coop.downWho);
+      $('allyName').textContent = `اللاعب 2 • ${ELEMENTS[allyEl].title}${allyF.dead && !coop.downWho ? ' • ساقط' : ''}${downTxt}`;
+    }, `${aHp}|${downTxt}|${allyF.dead}`);
+  }
   const cdKey = `${player.cooldowns.heavy > 0 || enP < 18}|${player.cooldowns.light > 0}|${player.cooldowns.dash > 0}|${player.cooldowns.special > 0 || enP < 30}|${player.cooldowns.sub > 0}`;
   hudSet('cds', () => {
     $('btnHeavy').classList.toggle('cd', player!.cooldowns.heavy > 0 || player!.energy < 18);
@@ -4950,6 +4995,32 @@ function updateHUD() {
 }
 function onKO(loser: Fighter, winner: Fighter) {
   if (phase !== 'fight') return;
+  if (mode === 'coop' && ally && loser !== enemy) {
+    // teammate down: reviveable for 20s while the mate still stands
+    loser.dead = true; loser.play('death', false, 0.92); loser.blocking = false;
+    const mate = loser === player ? ally : player;
+    audio.play('koBoom', { pan: panOf(loser) }); shake = Math.max(shake, 0.5);
+    spawnRing(loser.pos(), 0xff8a80, 6, 0.8, 0.25);
+    if (mate && !mate.dead) {
+      coop.downWho = loser; coop.bleed = 20; coop.channel = 0;
+      announce(loser === player ? 'سقطت! صاحبك يقدر ينعشك — اقترب منه' : 'سقط صاحبك! اقترب منه لإنعاشه', 1900, '#ffab91', true);
+      updateHUD(); return;
+    }
+    winsE = 2; phase = 'roundEnd'; phaseTimer = 2.6;
+    announce('سقط الفريق… الزعيم انتصر', 1900, '#ff8a80', true);
+    updateHUD(); return;
+  }
+  if (mode === 'coop' && loser === enemy) {
+    loser.dead = true; loser.play('death', false, 0.92);
+    slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
+    flashScreen(0.4); audio.play('koBoom', { pan: panOf(loser) });
+    announcer('المذيع: الضربة القاضية!', 'annKO');
+    spawnRing(loser.pos(), 0xffd54f, 10, 1, 0.25);
+    spawnParticles(loser.chestPos(), 0xffd54f, 90, 7, 1.2, 6, -4);
+    winsP = 2; phase = 'roundEnd'; phaseTimer = 2.8;
+    announce('سقط سيد العناصر! انتصر الفريق!', 2100, '#ffd54f', true);
+    updateHUD(); return;
+  }
   loser.dead = true; loser.play('death', false, 0.92);
   if (winner.isPlayer && winner.avatarState > 0) unlockAchievement('avatarKO');
   slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
@@ -4993,6 +5064,12 @@ function onKO(loser: Fighter, winner: Fighter) {
 }
 function endRoundByTime() {
   if (!player || !enemy || phase !== 'fight') return;
+  if (mode === 'coop' && ally) {
+    const teamFrac = (Math.max(0, player.hp) / player.maxHp + Math.max(0, ally.hp) / ally.maxHp) / 2;
+    const bossFrac = enemy.hp / enemy.maxHp;
+    if (teamFrac >= bossFrac) onKO(enemy, player); else { winsE = 2; phase = 'roundEnd'; phaseTimer = 2.4; announce('انتهى الوقت — الزعيم صمد', 1700, '#ff8a80', true); }
+    return;
+  }
   const pFrac = player.hp / player.maxHp, eFrac = enemy.hp / enemy.maxHp;
   if (Math.abs(pFrac - eFrac) < 0.001) { announce('تعادل!', 1600, '#fff', true); phase = 'roundEnd'; phaseTimer = 2.2; return; }
   onKO(pFrac < eFrac ? player : enemy, pFrac < eFrac ? enemy : player);
@@ -5019,8 +5096,9 @@ function showVS(): Promise<void> {
     // player on the right, enemy on the left — matching the RTL name panels;
     // narrower gap in portrait so both fighters stay in frame
     const gap = innerWidth < innerHeight ? 2.1 : 3.6;
-    player.reset(gap, 0, -Math.PI / 2);
+    player.reset(gap, mode === 'coop' ? -1.6 : 0, -Math.PI / 2);
     enemy.reset(-gap, 0, Math.PI / 2);
+    if (mode === 'coop' && ally) ally.reset(gap, 1.6, -Math.PI / 2);
     const pers = PERSONALITY[enemyEl];
     const side = (sideId: string, emblemId: string, nameId: string, roleId: string, el: ElementId, name: string, role: string) => {
       const s = $(sideId);
@@ -5032,12 +5110,12 @@ function showVS(): Promise<void> {
       $(roleId).textContent = role;
     };
     side('vsSideP', 'vsEmblemP', 'vsNameP', 'vsRoleP', playerEl,
-      mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`,
+      mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : mode === 'coop' ? `الفريق • ${ELEMENTS[playerEl].title} + ${ELEMENTS[allyEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`,
       mode === 'versus' ? 'WASD + J/K/I/L أو يد التحكم 1' : mode === 'online' ? (online.isHost ? 'المضيف • غرفة ' + online.code : 'الضيف • غرفة ' + online.code) : `${ELEMENTS[playerEl].role} • ${masteryTitle(playerEl)}`);
     side('vsSideE', 'vsEmblemE', 'vsNameE', 'vsRoleE', enemyEl,
       mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
         : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
-        : enemy.isBoss ? 'سيد العناصر الأربعة' : ELEMENTS[enemyEl].title,
+        : enemy.isBoss ? 'سيد العناصر الأربعة' : mode === 'weekly' ? `${ELEMENTS[enemyEl].title} • حدث الأسبوع` : ELEMENTS[enemyEl].title,
       mode === 'versus' ? 'الأسهم + 1/2/3/0 أو يد التحكم 2'
         : mode === 'online' ? 'مباراة عبر الإنترنت — الأفضل من 3 جولات'
         : enemy.isBoss ? 'يتحكم في العناصر الأربعة كلها' : `${pers.name} — ${pers.desc}`);
@@ -5046,6 +5124,8 @@ function showVS(): Promise<void> {
       : mode === 'bossrush' ? `سباق الزعماء • المرحلة ${rushStage}/${RUSH_STAGES.length}${runMod.name ? ' • ' + runMod.name : ''}`
       : mode === 'survival' ? `البقاء • الموجة ${survivalWave}`
       : mode === 'daily' ? `تحدي اليوم • ${dailyModifier}${seasonalActive ? ' • ' + SEASONAL[seasonalActive].name : ''}`
+      : mode === 'coop' ? 'تعاون: لاعبان ضد زعيم بثلاثة أطوار — أنعشا بعضكما'
+      : mode === 'weekly' ? `حدث الأسبوع • معدّل ${runMod.name}`
       : mode === 'versus' ? 'لاعبان على نفس الجهاز — الأفضل من 3 جولات'
       : mode === 'online' ? `أونلاين 1 ضد 1 • غرفة ${online.code}${online.pingMs >= 0 ? ' • بينغ ' + online.pingMs + 'ms' : ''}`
       : `مبارزة • ${DIFF[difficulty].label}`;
@@ -5064,15 +5144,19 @@ function startRound() {
   applyArenaCustom();
   projectiles.forEach(p => releaseProjectileMesh(p.mesh)); projectiles.length = 0;
   eruptions.forEach(e => scene.remove(e.ring)); eruptions.length = 0;
-  player.reset(-6.5, 0, Math.PI / 2);
+  player.reset(-6.5, mode === 'coop' ? -2.3 : 0, Math.PI / 2);
   enemy.reset(6.5, 0, -Math.PI / 2);
+  if (mode === 'coop' && ally) {
+    ally.reset(-6.5, 2.3, Math.PI / 2);
+    coop.downWho = null; coop.bleed = 0; coop.channel = 0; coop.aggro = null; coop.aggroTimer = 0;
+  }
   if (mode === 'training') enemy.energy = 0;
   bossPhase2 = false; bossPhase3 = false; bossBarrageTimer = 0; bossCycleTimer = 0;
   if (enemy.isBoss && mode === 'story') enemy.dmgMult = storyChapter === 3 ? 1.45 : 1.3;
-  timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
+  timer = mode === 'coop' ? 180 : 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   weatherRoundBoost();
   phase = 'intro'; phaseTimer = 1.7;
-  announce(mode === 'trials' ? (trial.active ? `تجربة: ${trial.active.name}` : 'تجارب الكومبو!') : mode === 'training' ? 'تدرّب بحرية!' : mode === 'bossrush' ? `سباق الزعماء • ${rushStage}/${RUSH_STAGES.length}` : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
+  announce(mode === 'coop' ? 'تعاون! اهزما سيد العناصر معاً' : mode === 'weekly' ? 'حدث الأسبوع!' : mode === 'trials' ? (trial.active ? `تجربة: ${trial.active.name}` : 'تجارب الكومبو!') : mode === 'training' ? 'تدرّب بحرية!' : mode === 'bossrush' ? `سباق الزعماء • ${rushStage}/${RUSH_STAGES.length}` : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
   audio.play('roundStart');
   refreshTrainBar();
   if (mode !== 'training') announcer(`المذيع: الجولة ${round}!`, 'annRound');
@@ -5193,6 +5277,7 @@ function afterRound() {
       if (winner) { winner.play('cheer', true); spawnRing(winner.pos(), 0xffd54f, 7, 0.9, 0.3); spawnParticles(winner.chestPos(), winner.def.color, 70, 5.5, 1.3, 7, -3); }
       audio.sting(true);
       const mMsg = awardMastery(playerEl, 15);
+      saveReplayHighlight(p1Won);
       if (mMsg) setTimeout(() => toast(mMsg, 3600), 800);
       $('endTitle').textContent = p1Won ? 'فاز اللاعب 1!' : 'فاز اللاعب 2!';
       $('endTitle').style.color = '#ffd54f';
@@ -5201,6 +5286,29 @@ function afterRound() {
       ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
       $('endOverlay').classList.remove('hidden');
     } else { round++; startRound(); }
+    return;
+  }
+  if (mode === 'coop') {
+    phase = 'matchEnd';
+    const won = winsP >= 2;
+    saveReplayHighlight(won);
+    if (won) {
+      profile.coopWins++; saveProfile();
+      if (player && !player.dead) player.play('cheer', true);
+      if (ally && !ally.dead) ally.play('cheer', true);
+      spawnRing(player!.pos(), 0xffd54f, 8, 1, 0.3);
+      spawnParticles(player!.chestPos(), 0xffd54f, 80, 6, 1.3, 7, -3);
+    } else if (enemy) enemy.play('cheer', true);
+    audio.sting(won);
+    const msgs = [awardXP(won ? 130 : 45), awardMastery(playerEl, won ? 55 : 22), awardMastery(allyEl, won ? 55 : 22)].filter(Boolean).join(' • ');
+    if (msgs) setTimeout(() => toast(msgs, 4200), 700);
+    $('endTitle').textContent = won ? 'انتصر الفريق على سيد العناصر!' : 'الزعيم انتصر… عاودا معاً';
+    $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
+    $('endSub').textContent = `${ELEMENTS[playerEl].title} + ${ELEMENTS[allyEl].title} ضد سيد العناصر الأربعة • إنعاشات: ${coop.revives} • انتصارات تعاون: ${profile.coopWins}`;
+    fillEndStats();
+    ($('rematchBtn') as HTMLButtonElement).textContent = 'تعاون آخر';
+    $('endOverlay').classList.remove('hidden');
+    refreshSelectMeta();
     return;
   }
   if (mode === 'bossrush') {
@@ -5580,7 +5688,22 @@ async function startMatchInner() {
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
   let storyMap: MapId | null = null;
   storyModifier = 'none'; gravityScale = 1; hazardTimer = 2.2; seasonalActive = null;
-  if (mode === 'bossrush') {
+  if (mode === 'coop') {
+    allyEl = opponentChoice !== 'random' ? opponentChoice : (CORE_ELS.find(e => e !== playerEl) ?? 'earth');
+    enemyEl = CORE_ELS.find(e => ELEMENTS[e].beats === playerEl) ?? 'fire'; // boss counters P1
+    difficulty = userDifficulty === 'easy' ? 'normal' : userDifficulty;
+    setMap('night');
+    coop.downWho = null; coop.bleed = 0; coop.channel = 0; coop.revives = 0; coop.aggro = null; coop.aggroTimer = 0;
+  } else if (mode === 'weekly') {
+    const w = weeklyEvent();
+    if (playerEl === w.banned) {
+      playerEl = w.boost;
+      setTimeout(() => toast(`عنصر ${ELEMENTS[w.banned].ar} ممنوع هذا الأسبوع — بدّلتك إلى المعزّز ${ELEMENTS[w.boost].title}`, 4200), 600);
+    }
+    enemyEl = w.foe; difficulty = 'hard'; setMap(w.map);
+    runMod.id = w.mod; runMod.name = w.modName;
+    setTimeout(() => toast(`حدث الأسبوع: ممنوع ${ELEMENTS[w.banned].ar} • معزّز ${ELEMENTS[w.boost].ar} +20% • معدّل ${w.modName}`, 4200), 900);
+  } else if (mode === 'bossrush') {
     const st = RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1];
     enemyEl = st.el; difficulty = st.diff; setMap(st.map);
   } else if (mode === 'story') {
@@ -5601,7 +5724,7 @@ async function startMatchInner() {
     enemyEl = others[0]; setMap(playerEl); difficulty = 'easy';
   } else if (mode === 'online' && online.oppEl) {
     enemyEl = online.oppEl; // each player picked their own element in the lobby
-  } else if (mode === 'bossrush' || mode === 'story') {
+  } else if (mode === 'bossrush' || mode === 'story' || mode === 'coop' || mode === 'weekly') {
     // enemyEl already set from the stage definition above
   } else if (rematchSame && lastEnemyEl) {
     enemyEl = lastEnemyEl; // «مباراة أخرى» = same matchup, not a surprise new opponent
@@ -5615,10 +5738,10 @@ async function startMatchInner() {
   try {
     const frac = new Map<ElementId, number>();
     const showFrac = () => {
-      const vals = [...new Set([playerEl, enemyEl])].map(e => frac.get(e) ?? 0);
+      const vals = [...new Set([playerEl, enemyEl, ...(mode === 'coop' ? [allyEl] : [])])].map(e => frac.get(e) ?? 0);
       $('loadBar').style.width = `${Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100)}%`;
     };
-    await Promise.all([...new Set([playerEl, enemyEl])].map(e =>
+    await Promise.all([...new Set([playerEl, enemyEl, ...(mode === 'coop' ? [allyEl] : [])])].map(e =>
       loadModel(e, f => { frac.set(e, f); showFrac(); }).then(() => { frac.set(e, 1); showFrac(); })));
   } catch {
     $('loadText').textContent = 'تعذّر تحميل المقاتلين — تحقق من الاتصال وحاول مجدداً';
@@ -5639,6 +5762,15 @@ async function startMatchInner() {
     enemy = new Fighter(ELEMENTS[enemyEl], false);
   }
   player.group.visible = true; enemy.group.visible = true;
+  if (mode === 'coop') {
+    if (!ally || ally.def.id !== allyEl) {
+      if (ally) scene.remove(ally.group);
+      ally = new Fighter(ELEMENTS[allyEl], false);
+    }
+    ally.group.visible = true;
+    ally.loadSpec = loadouts[allyEl].spec; ally.loadSub = loadouts[allyEl].sub;
+    ally.auraColor = ELEMENTS[allyEl].color;
+  } else if (ally) ally.group.visible = false;
   player.loadSpec = loadouts[playerEl].spec; player.loadSub = loadouts[playerEl].sub;
   if (mode === 'online' && online.oppLoadout) { enemy.loadSpec = online.oppLoadout.spec; enemy.loadSub = online.oppLoadout.sub; }
   else if (mode === 'versus') { enemy.loadSpec = loadouts[enemyEl].spec; enemy.loadSub = loadouts[enemyEl].sub; }
@@ -5649,15 +5781,16 @@ async function startMatchInner() {
   if (demoMode) { player.loadSpec = Math.random() < 0.5 ? 'B' : 'A'; enemy.loadSub = Math.random() < 0.5 ? 'B' : 'A'; }
   player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : ELEMENTS[playerEl].color;
   bossPhase2 = false; bossPhase3 = false;
-  await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic())]);
+  await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic()),
+    ...(mode === 'coop' && ally ? [ally.load(0, cosmetics[allyEl])] : [])]);
   warmUpEffects();
-  enemy.isBoss = (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0) || (mode === 'bossrush' && RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].boss);
-  enemy.dmgMult = mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
+  enemy.isBoss = mode === 'coop' || (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0) || (mode === 'bossrush' && RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].boss);
+  enemy.dmgMult = mode === 'coop' ? 1.12 : mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
   if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
   if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier} • ${seasonalActive ? SEASONAL[seasonalActive].name + ': ' + SEASONAL[seasonalActive].desc : ''}`, 4200), 900);
   if (mode === 'story' && storyChapter >= 2) setTimeout(() => toast(`${storyChapter === 3 ? 'الفصل الثالث' : 'الفصل الثاني'} • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
   if (mode === 'survival' && survivalWave % 5 === 0) setTimeout(() => toast(`موجة زعيم! اهزم ${ELEMENTS[enemyEl].title} بمرحلتيه`, 3200), 900);
-  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'coop' ? 2.7 : mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
   replay.bestCount = 0; replay.bestFrames = [];
@@ -5666,13 +5799,15 @@ async function startMatchInner() {
   $('portE').innerHTML = ELEMENTS[enemyEl].icon;
   ($('hudP') as HTMLElement).style.setProperty('--pc', ELEMENTS[playerEl].colorCss);
   ($('hudE') as HTMLElement).style.setProperty('--pc', ELEMENTS[enemyEl].colorCss);
-  $('nameP').innerHTML = shapeTag(playerEl) + (mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`);
+  $('nameP').innerHTML = shapeTag(playerEl) + (mode === 'versus' || mode === 'coop' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`);
   $('nameE').innerHTML = shapeTag(enemyEl) + (mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
     : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
     : mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}`
+    : mode === 'coop' ? 'سيد العناصر الأربعة • زعيم التعاون'
     : enemy.isBoss ? 'سيد العناصر الأربعة'
     : mode === 'story' ? `${ELEMENTS[enemyEl].title} • ${storyStageLabel()}`
     : mode === 'bossrush' ? `${RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].label} • مرحلة ${rushStage}/${RUSH_STAGES.length}`
+    : mode === 'weekly' ? `${ELEMENTS[enemyEl].title} • حدث الأسبوع`
     : mode === 'survival' ? `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`
     : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`);
   $('advP').textContent = playerEl !== 'spirit' && enemyEl !== 'spirit' && ELEMENTS[playerEl].beats === enemyEl ? `${EL_SHAPE[playerEl]} أفضلية ${ELEMENTS[playerEl].ar} +25%` : '';
@@ -5685,7 +5820,7 @@ async function startMatchInner() {
   }
   $('skillHint').textContent = mode === 'online'
     ? 'أونلاين 1 ضد 1 — الكاميرا مقفلة على صديقك • خفيف+خفيف+خاص = تسخير فرعي'
-    : mode === 'versus'
+    : mode === 'versus' || mode === 'coop'
     ? 'اللاعب 1: WASD + J خفيف K قوي I خاص L صدّ Shift اندفاع Space قفز U أفاتار  •  اللاعب 2: الأسهم + 1 خفيف 2 قوي 3 خاص 0 صدّ Enter قفز Shift الأيمن اندفاع 4 أفاتار'
     : 'J خفيف  •  K قوي  •  I خاص  •  خفيف+خفيف+خاص = تسخير فرعي  •  L صدّ  •  Shift اندفاع  •  Space قفز  •  U أفاتار';
   $('trainBtn').classList.toggle('hidden', mode !== 'training');
@@ -5695,6 +5830,8 @@ async function startMatchInner() {
   document.body.classList.add('fighting');
   $('hud').classList.remove('hidden');
   $('touch').classList.remove('hidden');
+  $('allyHud').classList.toggle('hidden', mode !== 'coop');
+  if (mode === 'coop') $('allyName').textContent = `اللاعب 2 • ${ELEMENTS[allyEl].title}`;
   $('loading').classList.add('hidden');
   $('startBtn').removeAttribute('disabled');
   announce(MAP_INFO[currentMap].ar, 1400, '#ffe0b2', true);
@@ -5733,6 +5870,9 @@ function backToSelect() {
   $('pauseOverlay').classList.add('hidden'); $('endOverlay').classList.add('hidden');
   if (player) player.group.visible = false;
   if (enemy) enemy.group.visible = false;
+  if (ally) ally.group.visible = false;
+  $('allyHud')?.classList.add('hidden');
+  if (guide.active) endGuide(false);
   projectiles.forEach(p => releaseProjectileMesh(p.mesh)); projectiles.length = 0;
   $('select').classList.remove('hidden');
   void showPreview(playerEl);
@@ -6070,6 +6210,7 @@ const habits = { light: 0, projectile: 0, block: 0, dash: 0 };
 const ai = { think: 0, moveDir: new THREE.Vector2(0, 0), wantBlock: 0, strafeSign: 1 };
 function updateAI(dt: number) {
   if (!player || !enemy || mode === 'versus' || mode === 'online' || phase !== 'fight') return;
+  if (guide.active && guide.step < 3) return; // guided first fight: foe waits while you learn
   if (mode === 'trials') return; // dummy stands still for trials
   if (mode === 'training' && train.dummy !== 'ai') return;
   const d = DIFF[difficulty];
@@ -6101,9 +6242,9 @@ function updateAI(dt: number) {
     // habits decay so adaptation follows recent play, not ancient history
     habits.light *= 0.82; habits.projectile *= 0.82; habits.block *= 0.82; habits.dash *= 0.82;
     // react to incoming projectiles
-    const incoming = projectiles.some(pr => pr.owner === p && pr.mesh.position.distanceTo(e.pos()) < 7);
+    const incoming = projectiles.some(pr => isPlayerSide(pr.owner) && pr.mesh.position.distanceTo(e.pos()) < 7);
     // dodge telegraphed eruptions underfoot
-    const eruptionDanger = eruptions.some(er => er.owner === p && Math.hypot(er.pos.x - e.pos().x, er.pos.z - e.pos().z) < er.radius + 0.6);
+    const eruptionDanger = eruptions.some(er => isPlayerSide(er.owner) && Math.hypot(er.pos.x - e.pos().x, er.pos.z - e.pos().z) < er.radius + 0.6);
     if (eruptionDanger && Math.random() < d.skill && e.stamina > 22) {
       const away = e.pos().clone().sub(eruptions[0].pos).setY(0).normalize();
       doDash(e, away.lengthSq() > 0.01 ? away : new THREE.Vector3(-toP.x, 0, -toP.z));
@@ -6141,7 +6282,7 @@ function updateAI(dt: number) {
     else if (e.cooldowns.light <= 0 && dist > 2.2 && dist < 16 && r < 0.85 * agg + 0.25) castLight(e, p);
     else if (dist < 2.6 && r < 0.6 * pers.agg + pressureBonus) { // melee punch
       e.play('punch', false, 1.6); e.castLock = 0.35; audio.play('meleeSwing', { pan: panOf(e) });
-      setTimeout(() => { if (phase === 'fight' && player && enemy && player.pos().distanceTo(enemy.pos()) < 3) dealDamage(player, enemy, 8, toP, 4.5); }, 180);
+      setTimeout(() => { if (phase === 'fight' && enemy && !p.dead && p.pos().distanceTo(enemy.pos()) < 3) dealDamage(p, enemy, 8, toP, 4.5); }, 180);
     }
     if (Math.random() < 0.16 * agg * pers.dash + dashBonus * 0.5 && e.stamina > 30) doDash(e, Math.random() < 0.6 ? toP : new THREE.Vector3(-toP.z * ai.strafeSign, 0, toP.x * ai.strafeSign));
     if (incoming && dashBonus > 0 && Math.random() < dashBonus && e.stamina > 22)
@@ -6174,8 +6315,8 @@ function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) 
   f.vel.x += dir.x * speed * dt * 7;
   f.vel.z += dir.z * speed * dt * 7;
   const moving = dir.lengthSq() > 0.05;
-  const foeF = f === player ? enemy : player;
-  const lockFacing = ((f.isPlayer && settings.lockOn) || ((mode === 'versus' || (mode === 'online' && online.isHost)) && !f.isPlayer)) && foeF && !foeF.dead && phase === 'fight';
+  const foeF = foeOf(f);
+  const lockFacing = ((f.isPlayer && settings.lockOn) || ((mode === 'versus' || mode === 'coop' || (mode === 'online' && online.isHost)) && !f.isPlayer)) && foeF && !foeF.dead && phase === 'fight';
   if (lockFacing && foeF) {
     const toE = foeF.pos().clone().sub(f.pos());
     f.facing = Math.atan2(toE.x, toE.z);
@@ -6224,34 +6365,39 @@ function p2MoveDir(): THREE.Vector3 {
   if (dir.lengthSq() > 1) dir.normalize();
   return dir;
 }
+const p2Fighter = (): Fighter | null => mode === 'coop' ? ally : enemy;
 function setBlockP2(on: boolean) {
   p2BlockHeld = on;
-  if (!enemy || enemy.dead || (mode !== 'versus' && !(mode === 'online' && online.isHost))) return;
-  if (on && player && tryDefensiveTech(enemy, player, 'block')) return;
-  if (on && !enemy.blocking) { enemy.blockStart = performance.now() / 1000; enemy.play('block', true); }
-  enemy.blocking = on && enemy.stamina > 2;
-  if (!on && !enemy.busy) enemy.play('stance', true);
+  const f = p2Fighter();
+  if (!f || f.dead || (mode !== 'versus' && mode !== 'coop' && !(mode === 'online' && online.isHost))) return;
+  if (on && tryDefensiveTech(f, foeOf(f), 'block')) return;
+  if (on && !f.blocking) { f.blockStart = performance.now() / 1000; f.play('block', true); }
+  f.blocking = on && f.stamina > 2;
+  if (!on && !f.busy) f.play('stance', true);
 }
 function queueActionP2(action: ActionName) {
-  if (phase !== 'fight' || !player || !enemy || (mode !== 'versus' && !(mode === 'online' && online.isHost))) return;
-  if (tryDefensiveTech(enemy, player, action)) return;
+  const f = p2Fighter();
+  if (phase !== 'fight' || !player || !enemy || !f || (mode !== 'versus' && mode !== 'coop' && !(mode === 'online' && online.isHost))) return;
+  if (tryDefensiveTech(f, foeOf(f), action)) return;
   p2Buffer.push({ action, at: performance.now() / 1000 });
   if (p2Buffer.length > 4) p2Buffer.shift();
   processP2Buffer();
 }
 function processP2Buffer() {
-  if (phase !== 'fight' || !player || !enemy || (mode !== 'versus' && !(mode === 'online' && online.isHost))) { p2Buffer.length = 0; return; }
+  const f = p2Fighter();
+  if (phase !== 'fight' || !player || !enemy || !f || (mode !== 'versus' && mode !== 'coop' && !(mode === 'online' && online.isHost))) { p2Buffer.length = 0; return; }
   const now = performance.now() / 1000;
   while (p2Buffer.length && now - p2Buffer[0].at > 0.3) p2Buffer.shift();
   if (!p2Buffer.length) return;
-  if (enemy.dead || enemy.stun > 0 || enemy.frozenTime > 0 || enemy.castLock > 0.05) return;
+  if (f.dead || f.stun > 0 || f.frozenTime > 0 || f.castLock > 0.05) return;
   const { action } = p2Buffer.shift()!;
-  if (action === 'light') castLight(enemy, player);
-  else if (action === 'heavy') castHeavy(enemy, player);
-  else if (action === 'ult') castUltimate(enemy, player);
-  else if (action === 'jump') doJump(enemy);
-  else if (action === 'dash') doDash(enemy, p2MoveDir());
-  else if (action === 'special') castSpecial(enemy, player);
+  const foe = foeOf(f);
+  if (action === 'light') castLight(f, foe);
+  else if (action === 'heavy') castHeavy(f, foe);
+  else if (action === 'ult') castUltimate(f, foe);
+  else if (action === 'jump') doJump(f);
+  else if (action === 'dash') doDash(f, p2MoveDir());
+  else if (action === 'special') castSpecial(f, foe);
 }
 const joy = { active: false, x: 0, y: 0, id: -1 };
 let lastJoyPushAt = -9, joyPushed = false;
@@ -6268,7 +6414,7 @@ addEventListener('keydown', e => {
     if ((k === 'p' || k === 'escape') && (phase === 'fight')) togglePause(true);
     return;
   }
-  if (mode === 'versus') {
+  if (mode === 'versus' || mode === 'coop') {
     if (k === '1') queueActionP2('light');
     else if (k === '2') queueActionP2('heavy');
     else if (k === '3') queueActionP2('special');
@@ -6282,7 +6428,7 @@ addEventListener('keydown', e => {
   else if (k === 'u') queueAction('ult');
   else if (k === 'i') queueAction('special');
   else if (k === ' ') queueAction('jump');
-  else if (k === 'shift' && !(mode === 'versus' && e.location === 2)) queueAction('dash');
+  else if (k === 'shift' && !((mode === 'versus' || mode === 'coop') && e.location === 2)) queueAction('dash');
   else if (k === 'l') setBlock(true);
   else if (k === 'p' || k === 'escape') togglePause(true);
   else if (k === 'm') toggleMute();
@@ -6302,6 +6448,7 @@ function setBlock(on: boolean) {
   if (isOnlineGuest()) { onlineSend({ t: 'block', on }); $('btnBlock').classList.toggle('held', on); return; }
   if (on) habits.block = Math.min(8, habits.block + 0.7);
   if (!player || player.dead) return;
+  if (on) guideEvent('block');
   if (on && enemy && phase === 'fight' && tryDefensiveTech(player, enemy, 'block')) return;
   if (on && !player.blocking) { player.blockStart = performance.now() / 1000; player.play('block', true); }
   player.blocking = on && player.stamina > 2;
@@ -6311,10 +6458,10 @@ function setBlock(on: boolean) {
 function currentMoveDir(): THREE.Vector3 {
   const dir = new THREE.Vector3();
   let ix = 0, iz = 0;
-  if (keys.has('w') || (mode !== 'versus' && keys.has('arrowup'))) iz += 1;
-  if (keys.has('s') || (mode !== 'versus' && keys.has('arrowdown'))) iz -= 1;
-  if (keys.has('a') || (mode !== 'versus' && keys.has('arrowleft'))) ix -= 1;
-  if (keys.has('d') || (mode !== 'versus' && keys.has('arrowright'))) ix += 1;
+  if (keys.has('w') || (mode !== 'versus' && mode !== 'coop' && keys.has('arrowup'))) iz += 1;
+  if (keys.has('s') || (mode !== 'versus' && mode !== 'coop' && keys.has('arrowdown'))) iz -= 1;
+  if (keys.has('a') || (mode !== 'versus' && mode !== 'coop' && keys.has('arrowleft'))) ix -= 1;
+  if (keys.has('d') || (mode !== 'versus' && mode !== 'coop' && keys.has('arrowright'))) ix += 1;
   if (joy.active) { ix += joy.x; iz += -joy.y; }
   ix += padMove.x; iz += -padMove.y;
   const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
@@ -6599,7 +6746,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   f.invuln = Math.max(0, f.invuln - dt);
   f.castLock = Math.max(0, f.castLock - dt);
   f.avatarState = Math.max(0, f.avatarState - dt);
-  if (f.comboTimer > 0) { f.comboTimer -= dt; if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; if (f.isPlayer || mode === 'versus') $('combo').classList.remove('show'); } }
+  if (f.comboTimer > 0) { f.comboTimer -= dt; if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; if (isPlayerSide(f) || mode === 'versus') $('combo').classList.remove('show'); } }
   // regen
   const synergy = mapSynergy(currentMap, f.def.id) ? 1.7 : 1;
   if (phase === 'fight' && !f.dead) {
@@ -6717,7 +6864,7 @@ function updateProjectiles(dt: number) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i];
     pr.life -= dt;
-    const target = pr.owner === player ? enemy : player;
+    const target = foeOf(pr.owner);
     if (pr.kind === 'tornado' || pr.kind === 'vacuum') {
       pr.mesh.rotation.y += dt * 11;
       pr.mesh.children.forEach((c, k) => { c.rotation.z += dt * (4 + k); if (pr.kind === 'vacuum') c.rotation.x += dt * (3 + k * 1.7); });
@@ -6799,7 +6946,7 @@ function updateProjectiles(dt: number) {
     if (Math.random() < 0.6) spawnParticles(er.pos.clone().add(new THREE.Vector3(rand(-1.6, 1.6), 0.15, rand(-1.6, 1.6))), ELEMENTS[er.el || er.owner.def.id].color, 2, 1.2, 0.5, 2.4, -2, 1.4);
     if (f >= 1) {
       scene.remove(er.ring); er.ring.visible = false; if (eruptionRingPool.length < 8) eruptionRingPool.push(er.ring); eruptions.splice(i, 1);
-      const target = er.owner === player ? enemy : player;
+      const target = foeOf(er.owner);
       const erEl = er.el || er.owner.def.id;
       spawnSpikes(er.pos, erEl, er.radius);
       spawnImpact(er.pos.clone().setY(0.7), erEl, true);
@@ -6857,7 +7004,7 @@ function updateBooms(dt: number) {
 }
 function explodeAt(pos: THREE.Vector3, pr: Projectile) {
   if (!player || !enemy) return;
-  const target = pr.owner === player ? enemy : player;
+  const target = foeOf(pr.owner);
   const radius = pr.kind === 'wave' ? 3 : 3.4;
   spawnBoom(pos, pr.el, radius);
   spawnImpact(pos, pr.el, true);
@@ -6889,7 +7036,7 @@ interface ReplayFrame {
 const replay = {
   buf: [] as ReplayFrame[], acc: 0, clock: 0,
   active: false, frames: [] as ReplayFrame[], t: 0, slow: false,
-  label: '', returnTo: 'end' as 'end' | 'training',
+  label: '', returnTo: 'end' as 'end' | 'training' | 'library',
   bestCount: 0, bestFrames: [] as ReplayFrame[],
   lastPa: '', lastEa: '',
 };
@@ -6913,7 +7060,7 @@ function recordReplayFrame(dt: number) {
     replay.bestFrames = replay.buf.slice(-span);
   }
 }
-function startReplay(frames: ReplayFrame[], label: string, returnTo: 'end' | 'training') {
+function startReplay(frames: ReplayFrame[], label: string, returnTo: 'end' | 'training' | 'library') {
   if (!player || !enemy || frames.length < 4) { toast('ما كايناش إعادة مسجلة بعد — قاتل شوية أولاً', 2400); return; }
   replay.frames = frames.map(f => ({ ...f }));
   const t0 = replay.frames[0].t;
@@ -6936,6 +7083,7 @@ function exitReplay() {
   document.body.classList.remove('replaying');
   $('replayBar').classList.add('hidden');
   if (replay.returnTo === 'training') { resetPositions(); }
+  else if (replay.returnTo === 'library') { backToSelect(); setTimeout(() => document.getElementById('replayPanel')?.scrollIntoView({ block: 'center' }), 350); }
   else $('endOverlay').classList.remove('hidden');
 }
 function updateReplay(rawDt: number, t: number) {
@@ -6973,6 +7121,190 @@ function updateReplay(rawDt: number, t: number) {
   camera.position.lerp(new THREE.Vector3(mid.x + Math.sin(ang) * R, mid.y + 1.7 - prog * 0.5, mid.z + Math.cos(ang) * R), 0.09);
   camTarget.lerp(mid, 0.14);
   camera.lookAt(camTarget);
+}
+
+
+/* ================= Round 17: weekly event rotation =================
+   Date-seeded by ISO week: one element banned, one boosted (+20% player
+   damage), fixed arena + gauntlet modifier + hard master. Win once per
+   week for the completion reward; countdown to next Monday. */
+function weeklyId(d = new Date()): string {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - day + 3);
+  const firstThu = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  const fday = (firstThu.getUTCDay() + 6) % 7; firstThu.setUTCDate(firstThu.getUTCDate() - fday + 3);
+  const week = 1 + Math.round((t.getTime() - firstThu.getTime()) / 604800000);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+interface WeeklyEvent { id: string; banned: ElementId; boost: ElementId; foe: ElementId; map: MapId; mod: RunModId; modName: string }
+function weeklyEvent(): WeeklyEvent {
+  const id = weeklyId();
+  let h = 2166136261; for (const ch of id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = (n: number) => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return Math.abs(h) % n; };
+  const els = [...ALL_ELS];
+  const banned = els.splice(rnd(els.length), 1)[0];
+  const boost = els.splice(rnd(els.length), 1)[0];
+  const foe = els[rnd(els.length)];
+  const map = ALL_MAPS[rnd(ALL_MAPS.length)];
+  const mod = MOD_POOL[rnd(MOD_POOL.length)];
+  return { id, banned, boost, foe, map, mod: mod.id, modName: mod.name };
+}
+function weeklyCountdown(): string {
+  const now = new Date(); const end = new Date(now);
+  end.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7)); end.setHours(0, 0, 0, 0);
+  const ms = end.getTime() - now.getTime();
+  const d = Math.floor(ms / 86400000), hh = Math.floor(ms % 86400000 / 3600000);
+  return d > 0 ? `${d} يوم و${hh} ساعة` : `${hh} ساعة`;
+}
+function renderWeeklyPanel() {
+  const el = document.getElementById('weeklyPanel'); if (!el) return;
+  el.classList.toggle('hidden', mode !== 'weekly');
+  if (mode !== 'weekly') return;
+  const w = weeklyEvent(), done = profile.weeklyDone === w.id;
+  el.innerHTML = `<div class="r14Head">حدث الأسبوع ${w.id} ${done ? '— أنجزته! ✓' : ''}</div>`
+    + `<div class="rankNote">ممنوع: <b style="color:${ELEMENTS[w.banned].colorCss}">${ELEMENTS[w.banned].title}</b> • معزّز +20% ضرر: <b style="color:${ELEMENTS[w.boost].colorCss}">${ELEMENTS[w.boost].title}</b> • الخصم: ${ELEMENTS[w.foe].title} (صعب) • الساحة: ${MAP_INFO[w.map].ar} • المعدّل: ${w.modName}</div>`
+    + `<div class="rankNote">${done ? 'مكافأة هذا الأسبوع أُخذت — العب للمتعة أو انتظر الحدث التالي' : 'اربح مرة واحدة هذا الأسبوع: +150 XP وإتقان +60'} • ينتهي بعد ${weeklyCountdown()}</div>`;
+}
+function renderCoopPanel() {
+  const el = document.getElementById('coopPanel'); if (!el) return;
+  el.classList.toggle('hidden', mode !== 'coop');
+  if (mode !== 'coop') return;
+  el.innerHTML = `<div class="r14Head">تعاون ضد زعيم — لاعبان معاً ضد سيد العناصر الأربعة</div>`
+    + `<div class="rankNote">أنت تختار عنصرك من البطاقات، وعنصر صاحبك من «عنصر اللاعب 2» تحت. الزعيم بثلاثة أطوار وشريط صحة مشترك. إذا سقط أحدكما اقترب منه الآخر لإنعاشه (قناة إنعاش قصيرة) قبل انتهاء عدّاد 20 ثانية. التحكم: لمس/يد1 للاعب 1، أسهم+أرقام أو يد2 للاعب 2. انتصارات التعاون: ${profile.coopWins}</div>`;
+}
+
+/* ================= Round 17: replay library =================
+   Last 10 match highlights (state-lite, compact arrays) in localStorage:
+   result/arena/date/best-combo marker, play or delete from select. */
+interface ReplayEntry {
+  id: number; at: string; mode: string; won: boolean;
+  playerEl: ElementId; enemyEl: ElementId; map: MapId; combo: number;
+  frames: (number | string)[][];
+}
+function loadReplayLib(): ReplayEntry[] {
+  try { const r = JSON.parse(localStorage.getItem('el-replays-v1') || '[]'); return Array.isArray(r) ? r : []; }
+  catch { return []; }
+}
+function saveReplayHighlight(won: boolean) {
+  if (demoMode || replay.buf.length < 30) return;
+  const frames = replay.buf.slice(-210).map(f => [
+    Math.round(f.t * 100) / 100,
+    Math.round(f.px * 100) / 100, Math.round(f.py * 100) / 100, Math.round(f.pz * 100) / 100,
+    Math.round(f.pf * 100) / 100, Math.round(f.php), f.pa,
+    Math.round(f.ex * 100) / 100, Math.round(f.ey * 100) / 100, Math.round(f.ez * 100) / 100,
+    Math.round(f.ef * 100) / 100, Math.round(f.ehp), f.ea,
+  ]);
+  const entry: ReplayEntry = {
+    id: Date.now(), at: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    mode, won, playerEl, enemyEl, map: currentMap, combo: matchStats.maxCombo, frames,
+  };
+  const lib = [entry, ...loadReplayLib()].slice(0, 10);
+  try { localStorage.setItem('el-replays-v1', JSON.stringify(lib)); } catch { /* quota: keep newest 5 */
+    try { localStorage.setItem('el-replays-v1', JSON.stringify(lib.slice(0, 5))); } catch { /* ignore */ } }
+  renderReplayPanel();
+}
+const MODE_AR: Record<string, string> = { duel: 'مبارزة', versus: 'لاعبان', online: 'أونلاين', story: 'قصة', survival: 'بقاء', daily: 'تحدي اليوم', bossrush: 'سباق الزعماء', tourney: 'بطولة', coop: 'تعاون', weekly: 'حدث الأسبوع', training: 'تدريب', trials: 'تجارب' };
+function renderReplayPanel() {
+  const el = document.getElementById('replayPanel'); if (!el) return;
+  const lib = loadReplayLib();
+  const bestCombo = lib.reduce((m, e) => Math.max(m, e.combo), 0);
+  el.innerHTML = `<div class="r14Head">مكتبة الإعادات — آخر ${lib.length}/10 لحظات حسم</div>`
+    + (lib.length ? lib.map(e => `<div class="replayRow"><span>${e.won ? '✓ نصر' : '✗ هزيمة'} • ${ELEMENTS[e.playerEl]?.title ?? e.playerEl} ضد ${ELEMENTS[e.enemyEl]?.title ?? e.enemyEl}${e.combo >= 5 && e.combo === bestCombo ? ' • ★ أفضل كومبو' : ''}<br/><span class="rMeta">${MODE_AR[e.mode] ?? e.mode} • ${MAP_INFO[e.map]?.ar ?? e.map} • كومبو ${e.combo} • ${e.at}</span></span><span><button data-replay="${e.id}">شاهد</button> <button class="del" data-replay-del="${e.id}">احذف</button></span></div>`).join('')
+      : '<div class="rankNote">لا إعادات بعد — العب مباراة وستُحفظ لحظة الحسم هنا تلقائياً.</div>');
+  el.querySelectorAll('[data-replay]').forEach(b => b.addEventListener('click', () => {
+    const e = loadReplayLib().find(x => x.id === Number((b as HTMLElement).dataset.replay));
+    if (e) void playLibraryReplay(e);
+  }));
+  el.querySelectorAll('[data-replay-del]').forEach(b => b.addEventListener('click', () => {
+    const id = Number((b as HTMLElement).dataset.replayDel);
+    try { localStorage.setItem('el-replays-v1', JSON.stringify(loadReplayLib().filter(x => x.id !== id))); } catch { /* ignore */ }
+    renderReplayPanel(); audio.ensure(); audio.play('uiClick');
+  }));
+}
+async function playLibraryReplay(e: ReplayEntry) {
+  audio.ensure(); audio.play('uiConfirm');
+  playerEl = e.playerEl; opponentChoice = e.enemyEl; selectedMap = e.map;
+  mode = 'training'; syncModeGroup();
+  await startMatch();
+  const frames: ReplayFrame[] = e.frames.map(a => ({
+    t: Number(a[0]), px: Number(a[1]), py: Number(a[2]), pz: Number(a[3]), pf: Number(a[4]), php: Number(a[5]), pa: String(a[6]),
+    ex: Number(a[7]), ey: Number(a[8]), ez: Number(a[9]), ef: Number(a[10]), ehp: Number(a[11]), ea: String(a[12]),
+  }));
+  startReplay(frames, `${e.won ? 'نصر' : 'هزيمة'} • ${ELEMENTS[e.playerEl].title} ضد ${ELEMENTS[e.enemyEl].title}`, 'library');
+}
+
+/* ================= Round 17: guided first fight (onboarding) =================
+   First run only: 60-second guided duel — move, light, block, special —
+   slim top strip, skippable, replaces the wall-of-text tutorial overlay. */
+const guide = { active: false, step: 0, startPos: new THREE.Vector3(), moved: 0, timer: 0 };
+const GUIDE_STEPS = [
+  'تحرّك بالعصا اليسرى (أو WASD) — جرّب الاقتراب من الخصم',
+  'اضرب خفيفاً: زر الخفيف (أو J) — ثلاث ضربات = سلسلة',
+  'صدّ: زر الدرع (أو L) — الصدّ في اللحظة الأخيرة يشلّ الخصم',
+  'مهارة خاصة: زر النجمة (أو I) عندما تكفي طاقتك — ثم أنت جاهز!',
+];
+function startGuide() {
+  guide.active = true; guide.step = 0; guide.moved = 0; guide.timer = 75;
+  if (player) { guide.startPos.copy(player.pos()); player.energy = 60; }
+  $('guideBar').classList.remove('hidden');
+  guideShow();
+}
+function guideShow() {
+  $('guideText').textContent = `إرشاد ${guide.step + 1}/4: ${GUIDE_STEPS[guide.step]}`;
+}
+function endGuide(done: boolean) {
+  guide.active = false;
+  $('guideBar').classList.add('hidden');
+  settings.tutorialSeen = true; saveSettings();
+  if (done) { announce('أحسنت! تعلّمت الأساس — قاتل بحرية الآن', 1600, '#ffd54f', true); awardXP(30); }
+}
+function guideEvent(kind: 'move' | 'light' | 'block' | 'special') {
+  if (!guide.active) return;
+  const want = (['move', 'light', 'block', 'special'] as const)[guide.step];
+  if (kind !== want) return;
+  guide.step++;
+  audio.play('uiSelect', { vol: 0.8 });
+  if (guide.step >= GUIDE_STEPS.length) endGuide(true); else guideShow();
+}
+function updateGuide(dt: number) {
+  if (!guide.active || phase !== 'fight' || !player) return;
+  guide.timer -= dt;
+  if (guide.timer <= 0) { endGuide(false); return; }
+  if (player.hp < player.maxHp * 0.45) player.hp = player.maxHp * 0.45; // guided fight never KOs you
+  if (guide.step === 0) {
+    guide.moved = Math.max(guide.moved, player.pos().distanceTo(guide.startPos));
+    if (guide.moved > 2.2) guideEvent('move');
+  }
+  if (guide.step === 3 && player.energy < 30) player.energy = 30;
+}
+
+/* ================= Round 17: co-op revive channel ================= */
+function updateCoop(dt: number) {
+  if (mode !== 'coop' || phase !== 'fight' || !player || !ally || !enemy) return;
+  coop.aggroTimer = Math.max(0, coop.aggroTimer - dt);
+  const down = coop.downWho;
+  if (!down) return;
+  coop.bleed -= dt;
+  const mate = down === player ? ally : player;
+  const near = !mate.dead && mate.pos().distanceTo(down.pos()) < 3.4;
+  if (near && coop.bleed > 0) {
+    coop.channel += dt * 1.35; // ~1.9s channel: doable under boss pressure
+    if (Math.random() < 0.5) spawnParticles(down.chestPos(), 0x64ffda, 3, 1.6, 0.5, 2.6, -0.5, 1.6);
+    if (coop.channel >= 2.5) {
+      down.dead = false; down.hp = Math.round(down.maxHp * 0.4); down.invuln = 1.2; down.stun = 0; down.downTime = 0;
+      down.play('getup', false, 1.6);
+      spawnRing(down.pos(), 0x64ffda, 5, 0.8, 0.3);
+      announce(down === player ? 'أنعشك صاحبك! عد للقتال' : 'أنعشتَ صاحبك! عاد للقتال', 1300, '#64ffda', true);
+      audio.play('uiConfirm'); coop.revives++;
+      coop.downWho = null; coop.channel = 0; updateHUD();
+      return;
+    }
+  } else coop.channel = Math.max(0, coop.channel - dt * 0.7);
+  if (coop.bleed <= 0 && coop.downWho) {
+    announce(down === player ? 'سقطت نهائياً… صاحبك وحده الآن!' : 'سقط صاحبك نهائياً… أنت وحدك الآن!', 1500, '#ff8a80', true);
+    coop.downWho = null; coop.channel = 0; // stays dead; mate fights on alone
+  }
+  updateHUD();
 }
 
 /* ================= Select screen ================= */
@@ -7024,20 +7356,24 @@ function syncModeGroup() {
 }
 function refreshMatchup() {
   renderRankPanel(); renderLoadoutPanel(); renderArenaEditor();
+  renderWeeklyPanel(); renderCoopPanel(); renderReplayPanel();
   refreshChapterUI();
   renderTrials();
   renderCosmetics();
   renderCustomAI();
   renderTourney();
   const me = ELEMENTS[playerEl];
-  const auto = mode === 'story' || mode === 'daily' || mode === 'trials' || mode === 'tourney' || mode === 'bossrush';
+  const auto = mode === 'story' || mode === 'daily' || mode === 'trials' || mode === 'tourney' || mode === 'bossrush' || mode === 'weekly';
   $('opponentGroup').classList.toggle('off', auto || mode === 'online');
   $('diffGroup').classList.toggle('off', auto || mode === 'versus' || mode === 'online');
-  $('arenaGroup').classList.toggle('off', auto || (mode === 'online' && online.conn !== null && !online.isHost));
-  $('oppLabel').textContent = mode === 'versus' ? 'عنصر اللاعب 2' : mode === 'online' ? 'عنصر صديقك يختاره هو' : 'الخصم';
+  $('arenaGroup').classList.toggle('off', auto || mode === 'coop' || (mode === 'online' && online.conn !== null && !online.isHost));
+  $('oppLabel').textContent = mode === 'versus' ? 'عنصر اللاعب 2' : mode === 'coop' ? 'عنصر اللاعب 2 (حليفك)' : mode === 'online' ? 'عنصر صديقك يختاره هو' : 'الخصم';
   $('onlinePanel').classList.toggle('hidden', mode !== 'online');
   $('startBtn').classList.toggle('hidden', mode === 'online');
-  const foeTxt = mode === 'versus'
+  const foeTxt = mode === 'coop'
+    ? `+ ${opponentChoice === 'random' ? 'حليف عشوائي' : ELEMENTS[opponentChoice].title} ضد سيد العناصر الأربعة`
+    : mode === 'weekly' ? (() => { const w = weeklyEvent(); return `حدث الأسبوع ضد ${ELEMENTS[w.foe].title} • ممنوع ${ELEMENTS[w.banned].ar} • معزّز ${ELEMENTS[w.boost].ar}`; })()
+    : mode === 'versus'
     ? (opponentChoice === 'random' ? 'اللاعب 2 (عنصر عشوائي)' : `اللاعب 2 • ${ELEMENTS[opponentChoice].title}${opponentChoice === playerEl ? ' (مرآة!)' : ''}`)
     : mode === 'online' ? (online.oppEl ? `صديقك • ${ELEMENTS[online.oppEl].title}` : 'صديقك عبر الإنترنت')
     : mode === 'story' ? (storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
@@ -7055,7 +7391,7 @@ function refreshMatchup() {
     else if (opponentChoice === playerEl) adv = ' • بلا أفضلية — المهارة تحسم';
   }
   const arenaTxt = auto ? '' : ` • ${selectedMap === 'random' ? 'ساحة عشوائية' : MAP_INFO[selectedMap].ar}`;
-  const diffTxt = auto ? '' : mode === 'versus' ? ' • لاعبان محلياً' : mode === 'online' ? ' • أونلاين 1 ضد 1' : ` • ${DIFF[userDifficulty].label}`;
+  const diffTxt = auto ? '' : mode === 'coop' ? ' • تعاون محلي' : mode === 'versus' ? ' • لاعبان محلياً' : mode === 'online' ? ' • أونلاين 1 ضد 1' : ` • ${DIFF[userDifficulty].label}`;
   $('matchup').innerHTML =
     `<span style="color:${me.colorCss}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
 }
@@ -7381,6 +7717,7 @@ function animate() {
     const vsFov = camera.aspect < 0.9 ? 62 : 52;
     if (Math.abs(camera.fov - vsFov) > 0.05) { camera.fov += (vsFov - camera.fov) * 0.08; camera.updateProjectionMatrix(); }
     player.updateVisual(t, dt); enemy.updateVisual(t, dt);
+    if (mode === 'coop' && ally) ally.updateVisual(t, dt);
     for (const f of [player, enemy])
       if (Math.random() < 0.5) spawnParticles(f.handPos(), f.def.color, 2, 0.9, 0.8, 1.7, 0.4, 1.2);
   } else if (player && enemy) {
@@ -7396,7 +7733,7 @@ function animate() {
       ? (player.hp / player.maxHp < 0.3 || enemy.hp / enemy.maxHp < 0.3 || player.avatarState > 0 || enemy.avatarState > 0 ? 2 : 1)
       : 0;
     if (phase === 'fight') {
-      if (mode === 'duel' || mode === 'daily' || mode === 'versus' || mode === 'online') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
+      if (mode === 'duel' || mode === 'daily' || mode === 'versus' || mode === 'online' || mode === 'coop' || mode === 'weekly') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
       if (demoMode) { demoAI(player, enemy, dt, demoAIState[0]); demoAI(enemy, player, dt, demoAIState[1]); }
       // player movement
       if (!demoMode && !player.dead && player.stun <= 0 && player.frozenTime <= 0 && player.downTime <= 0.12) {
@@ -7410,17 +7747,21 @@ function animate() {
           player.facing = Math.atan2(toE.x, toE.z);
         }
       }
-      /* Local 2P: second human drives the enemy fighter */
-      if ((mode === 'versus' || (mode === 'online' && online.isHost)) && !enemy.dead && enemy.stun <= 0 && enemy.frozenTime <= 0 && enemy.downTime <= 0.12) {
+      /* Local 2P: second human drives the enemy (versus) or the ally (coop) */
+      const p2f = p2Fighter();
+      if ((mode === 'versus' || mode === 'coop' || (mode === 'online' && online.isHost)) && p2f && !p2f.dead && p2f.stun <= 0 && p2f.frozenTime <= 0 && p2f.downTime <= 0.12) {
         const dir2 = p2MoveDir();
         const mag2 = clamp(dir2.length(), 0, 1);
-        moveFighter(enemy, dir2, dt);
-        if (mag2 < 0.08 && !enemy.busy && enemy.grounded && !enemy.blocking) enemy.play('stance', true);
-        if (mag2 < 0.08 || enemy.blocking) {
-          const toP = player.pos().clone().sub(enemy.pos());
-          enemy.facing = Math.atan2(toP.x, toP.z);
+        moveFighter(p2f, dir2, dt);
+        if (mag2 < 0.08 && !p2f.busy && p2f.grounded && !p2f.blocking) p2f.play('stance', true);
+        if (mag2 < 0.08 || p2f.blocking) {
+          const foe2 = foeOf(p2f);
+          const toP = foe2.pos().clone().sub(p2f.pos());
+          p2f.facing = Math.atan2(toP.x, toP.z);
         }
       }
+      updateCoop(dt);
+      updateGuide(dt);
       processInputBuffer();
       processP2Buffer();
       updateStoryModifier(dt);
@@ -7434,10 +7775,12 @@ function animate() {
       if (Math.floor(matchTime * 12) !== Math.floor((matchTime - dt) * 12)) updateHUD();
     }
     updateFighter(player, enemy, dt);
-    updateFighter(enemy, player, dt);
+    updateFighter(enemy, mode === 'coop' && ally ? bossTarget() : player, dt);
+    if (mode === 'coop' && ally) updateFighter(ally, enemy, dt);
     updateProjectiles(dt);
     player.updateVisual(t, dt);
     enemy.updateVisual(t, dt);
+    if (mode === 'coop' && ally) ally.updateVisual(t, dt);
     recordReplayFrame(dt);
     }
     // camera follow — default: locked behind player, facing the enemy, both framed
@@ -7445,7 +7788,7 @@ function animate() {
     (globalThis as unknown as { __elSep?: number }).__elSep = sep;
     let focus: THREE.Vector3;
     let dist: number;
-    if (mode === 'versus') {
+    if (mode === 'versus' || mode === 'coop') {
       /* Fair 2P framing: side camera perpendicular to the fighters' axis,
          midpoint focus, distance from separation — neither side advantaged */
       const axis = Math.atan2(enemy.pos().x - player.pos().x, enemy.pos().z - player.pos().z);
@@ -7463,7 +7806,8 @@ function animate() {
         camOffsetPitch *= Math.pow(0.12, dt);
       }
       focus = player.pos().clone().lerp(enemy.pos(), 0.5).add(new THREE.Vector3(0, 1.45, 0));
-      dist = clamp(7.2 + sep * 0.52, 8.2, 15.5);
+      if (mode === 'coop' && ally) focus.lerp(ally.pos().clone().add(new THREE.Vector3(0, 1.45, 0)), 0.33);
+      dist = clamp(7.2 + sep * 0.52, 8.2, 15.5) * (mode === 'coop' ? 1.18 : 1);
     } else if (settings.lockOn && !enemy.dead) {
       const wantYaw = Math.atan2(player.pos().x - enemy.pos().x, player.pos().z - enemy.pos().z);
       let dyaw = wantYaw - camYaw;
@@ -7497,7 +7841,7 @@ function animate() {
     const effYaw = camYaw + (settings.lockOn ? camOffsetYaw : 0) + introSweep * 0.8;
     const effPitch = clamp(camPitch + (settings.lockOn ? camOffsetPitch : 0), 0.08, 1.05);
     // slight lateral offset so the player does not block the enemy
-    const lat = settings.lockOn && mode !== 'versus' ? 0.85 : 0;
+    const lat = settings.lockOn && mode !== 'versus' && mode !== 'coop' ? 0.85 : 0;
     let cx = camTarget.x + Math.sin(effYaw) * Math.cos(effPitch) * dist + Math.cos(effYaw) * lat;
     let cz = camTarget.z + Math.cos(effYaw) * Math.cos(effPitch) * dist - Math.sin(effYaw) * lat;
     const cy = camTarget.y + Math.sin(effPitch) * dist;
@@ -7512,7 +7856,7 @@ function animate() {
       camera.lookAt(mid.x, 1.35, mid.z);
     }
     // lock marker
-    lockMarker.visible = settings.lockOn && mode !== 'versus' && phase === 'fight' && !enemy.dead;
+    lockMarker.visible = settings.lockOn && mode !== 'versus' && phase === 'fight' && !enemy.dead; // coop: marker on boss helps both
     if (lockMarker.visible) {
       lockMarker.position.set(enemy.pos().x, enemy.pos().y + enemy.def.height + 0.55 + Math.sin(t * 4.2) * 0.09, enemy.pos().z);
       lockMarker.rotation.y += dt * 3.2;
@@ -8527,7 +8871,7 @@ function pollGamepad(dt: number) {
   }
   padPrev = cur;
   /* Second gamepad drives Player 2 in local versus */
-  if (mode === 'versus' && phase === 'fight') {
+  if ((mode === 'versus' || mode === 'coop') && phase === 'fight') {
     let pad2: Gamepad | null = null;
     try {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -8589,6 +8933,7 @@ function wireTutorial() {
     $('movesOverlay').classList.remove('hidden');
   });
   $('movesClose').addEventListener('click', () => $('movesOverlay').classList.add('hidden'));
+  $('guideSkip')?.addEventListener('click', () => { audio.ensure(); endGuide(false); toast('تخطّيت الإرشاد — قائمة الحركات في الإيقاف المؤقت', 2600); });
   $('tutorialClose').addEventListener('click', () => {
     settings.tutorialSeen = true; saveSettings();
     $('tutorialOverlay').classList.add('hidden');
@@ -8596,6 +8941,7 @@ function wireTutorial() {
 }
 function maybeShowTutorial() {
   if (settings.tutorialSeen || demoMode) return;
+  if (mode === 'duel' || mode === 'training' || mode === 'daily') { startGuide(); return; }
   $('tutorialList').innerHTML = movesHTML(playerEl);
   $('tutorialOverlay').classList.remove('hidden');
 }
@@ -8898,7 +9244,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 /* Debug / screenshot hooks */
 (window as unknown as Record<string, unknown>).__game = {
   startMatch, setMap, castLight, castHeavy, castUltimate, backToSelect,
-  get player() { return player; }, get enemy() { return enemy; },
+  get player() { return player; }, get enemy() { return enemy; }, get ally() { return ally; },
   get phase() { return phase; },
   setPlayerEl(el: ElementId) { playerEl = el; },
   setSelectedMap(m: MapId | 'random') { selectedMap = m; if (m !== 'random') setMap(m); },
@@ -9004,7 +9350,15 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get weather() { return { ...weather, map: currentMap, accumVisible: accumDiscs.filter(d => d.visible).length }; },
   setWeather(level: number) { weather.level = weather.target = clamp(level, 0, 1); weather.timer = 999; weather.boltTimer = 0.05; return weather.level; },
   shareCard: () => drawShareCard().toDataURL('image/png').length,
-  state: () => ({ phase, mode, winsP, winsE, round, map: currentMap, playerEl, enemyEl }),
+  /* Round 17 hooks */
+  get coop() { return { allyEl, allyHp: ally?.hp ?? -1, allyDead: ally?.dead ?? true, down: coop.downWho === player ? 'player' : coop.downWho === ally ? 'ally' : null, bleed: coop.bleed, channel: coop.channel, revives: coop.revives, bossHp: enemy?.hp ?? -1, bossMax: enemy?.maxHp ?? -1, phase2: bossPhase2, phase3: bossPhase3, wins: profile.coopWins }; },
+  get weekly() { const w = weeklyEvent(); return { ...w, done: profile.weeklyDone === w.id, countdown: weeklyCountdown() }; },
+  get replayLib() { return loadReplayLib().map(e => ({ id: e.id, mode: e.mode, won: e.won, combo: e.combo, frames: e.frames.length, playerEl: e.playerEl, enemyEl: e.enemyEl, map: e.map })); },
+  saveReplayHighlight, renderReplayPanel,
+  get guide() { return { active: guide.active, step: guide.step, moved: guide.moved }; },
+  startGuide, endGuide, guideEvent,
+  foeOf: (who: string) => { const f = who === 'ally' ? ally : who === 'enemy' ? enemy : player; if (!f) return null; const t = foeOf(f); return t === player ? 'player' : t === ally ? 'ally' : 'enemy'; },
+  state: () => ({ phase, mode, winsP, winsE, round, map: currentMap, playerEl, enemyEl, allyEl }),
   /* Round 12 performance audit hook: renderer.info after a rendered frame */
   perf() {
     renderFrame();
