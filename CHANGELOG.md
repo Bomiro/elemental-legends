@@ -1,5 +1,41 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.9.0 — Round 19 (2026-12-20): endless tower, fusion ultimates, photo poses, battery saver, match analytics
+- **Endless tower «برج العناصر»:** floors escalate foe element, arena,
+  difficulty (normal→hard→master) and a rotating floor modifier (energy
+  surge / tower wind / telegraphed fire circles); every 5th floor is a
+  boss with phase 2. Clearing a boss drafts a boon and sets a checkpoint;
+  carried HP heals +30% between floors. The climb (floor, carried HP,
+  boons, run modifier) persists in `el-tower-v1` and resumes from the
+  select panel or the start button; falling returns you to the checkpoint.
+  Floor records in select/stats.
+- **Fusion ultimates:** when energy is full AND sub-bending is off
+  cooldown, the ultimate button (pulsing gold, slim top-strip prompt)
+  unleashes a fusion finisher named for the element pair (انفجار البخار
+  الأعظم، طوفان الطين الملكي، إعصار اللهب الجهنمي، لهب الروح الأبدي…)
+  costing both — all energy plus the sub-bending cooldown. Five
+  telegraphed alternating-element eruption circles + a 9-shot alternating
+  volley. AI fuses rarely on hard/master. Online-compatible: guests still
+  send the plain `ult` action, the host resolves fusion — no new message
+  type, old clients safe.
+- **Photo mode poses:** victory / bending stance / meditation / duel
+  face-off presets stage both fighters (original spots restored on exit),
+  a fake depth-of-field vignette toggle burned into the capture, and
+  capture now opens the system share sheet with the PNG when available
+  (download fallback). Clean capture, no stickers/HUD.
+- **Battery/thermal saver:** one-tap settings preset — 30fps cap, bloom
+  off, particles at 45% — persisted, shown in the FPS counter; sustained
+  thermal-style frame drops on touch devices suggest it once per session
+  via toast, never force it. Quality floors untouched when off.
+- **Match history analytics:** last 50 results persisted (`el-history-v1`);
+  stats screen gains win-rate bars per element/arena/mode, a nemesis
+  element callout, a best-combo trend chart (canvas) and the last 8
+  results, all Arabic.
+- Fullscreen-landscape on match start, minimal fight text, audio balance,
+  quality floors and online protocol untouched. 2v2 still gated on
+  Amine's controls verdict; leaderboard still needs a backend decision.
+
+
 ## v2.8.0 — Round 18 (2026-12-20): story epilogue, red-wind canyon, save export/import, readability pass, fighter barks
 - **Story chapter 4 epilogue «ما بعد التوازن»:** unlocks after chapter 3;
   spirit guardian + two rematch masters + boss rematch with the new
