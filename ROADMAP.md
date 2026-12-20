@@ -148,3 +148,10 @@ fixes (balanced touch start, dynamic resolution, pooling, shader warm-up,
 quality + 30fps cap), v1.7 hero/SFX/text-off-opponent, drawn icons only,
 Arabic RTL Cairo UI, no copyrighted Avatar IP, Amine's phone test is the
 final verdict for feel/perf/controls.
+
+## Round 14 — shipped v2.4.0 (2026-12-20)
+Customization lite, local tournament (4/8, AI + hotseat, resumable),
+custom AI sliders + presets, dynamic weather evolution with storm
+lightning + accumulation decals, PNG share card. Still gated: 2v2
+(controls verdict), leaderboard (backend decision), real two-phone
+online test.
