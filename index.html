@@ -47,7 +47,7 @@ canvas{display:block}
 .stat .bar{flex:1;height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
 .stat .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),#fff8);border-radius:99px;animation:statGrow .9s ease-out}
 #options{display:flex;gap:7px 10px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px;max-width:960px;background:rgba(8,11,26,.58);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:9px 14px;backdrop-filter:blur(10px)}
-.pillgroup{display:flex;background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:3px;backdrop-filter:blur(6px)}
+.pillgroup{display:flex;flex-wrap:wrap;justify-content:center;background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:3px;backdrop-filter:blur(6px)}
 .pillgroup button{border:0;background:transparent;color:#dfe6ff;padding:7px 13px;border-radius:99px;font-size:14px;cursor:pointer;font-family:inherit}
 .pillgroup button.on{background:linear-gradient(135deg,#ff8a3d,#e65100);color:#fff;font-weight:700}
 .pillgroup button:disabled{opacity:.38;cursor:not-allowed}
@@ -83,6 +83,9 @@ canvas{display:block}
   #startBtn{margin-top:6px;padding:8px 40px;font-size:18px}
 }
 body.fighting #gearBtn{display:none}
+body.photo #hud,body.photo #touch,body.photo #gearBtn,body.photo #vignette{opacity:0!important;pointer-events:none!important}
+#select{overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:18px}
+@media (max-width:640px){#select{justify-content:flex-start}#options{max-width:96vw}.pillgroup button{padding:5px 8px;font-size:11.5px}#startBtn{margin-bottom:14px}}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;z-index:30;pointer-events:none}
 #topBar{position:absolute;top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:flex-start;gap:10px;direction:ltr}
@@ -232,7 +235,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
     <span class="optlabel">الساحة</span>
     <div class="pillgroup" id="arenaGroup">
       <button data-v="balance" class="on"><i class="mapDot" style="background:linear-gradient(135deg,#ff9e57,#b85c7a)"></i>التوازن</button>
@@ -241,10 +244,11 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
       <button data-v="fire"><i class="mapDot" style="background:linear-gradient(135deg,#ff7043,#7f0000)"></i>النار</button>
       <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
       <button data-v="night"><i class="mapDot" style="background:linear-gradient(135deg,#1a237e,#7e57c2)"></i>الليل</button>
+      <button data-v="spirit"><i class="mapDot" style="background:linear-gradient(135deg,#64ffda,#7e57c2)"></i>الأرواح</button>
       <button data-v="random">عشوائي</button>
     </div>
     <span class="optlabel">الهالة</span>
-    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button></div>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button></div>
   </div>
   <button id="startBtn">ابدأ القتال</button>
   <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار</div>
@@ -294,6 +298,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
   <button class="bigBtn" id="resumeBtn">متابعة</button>
   <button class="ghostBtn" id="restartBtn">إعادة المباراة</button>
   <button class="ghostBtn" id="settingsBtn2">الإعدادات وتخصيص الأزرار</button>
+  <button class="ghostBtn" id="photoBtn">وضع التصوير</button>
   <button class="ghostBtn" id="movesBtn">قائمة الحركات</button>
   <button class="ghostBtn" id="quitBtn">تغيير العنصر</button>
 </div>
