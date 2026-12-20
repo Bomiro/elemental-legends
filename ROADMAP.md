@@ -103,12 +103,14 @@ acting, no server infrastructure yet.
   crush, boss phase 2 (element cycling + telegraphed barrage), per-element
   mastery + titles + mastery aura unlock, announcer formant stingers +
   grunts, hit-direction flinch lean.
-- **R10 (v2.0.0) — online (NEXT):** WebRTC 1v1 room-code prototype with
-  honest sync limits (delay-based input sync + state snapshots, no
-  rollback), host/guest element select, rematch/leave flow, connection
-  quality indicator, disconnect handling; only ship as "experimental"
-  until a real two-phone test passes. Reuse the R9 versus camera/input
-  split: remote inputs drive the enemy fighter exactly like local P2.
+- **R10 (v2.0.0) — online: DONE 2026-12-20, experimental.** WebRTC 1v1
+  room-code + invite link, TURN relay on 80/443 UDP/TCP/TLS from day one
+  (shooter CGNAT lesson), staged status + diagnostics, auto-retry,
+  host-authoritative 20 Hz snapshots + guest input/prediction-lite,
+  ready states, mutual rematch, ping pill, disconnect handling.
+  Delay-based sync, no rollback, host advantage, no ranked/anti-cheat.
+  Awaiting Amine's real two-phone test — that verdict decides fixes
+  (input delay tuning, snapshot rate, reconnect mid-match).
 - **R11+:** 2v2 (after controls verdict), arcade endings per element,
   replay ghost, more arenas/outfits, seasonal daily modifiers, leaderboard
   (needs backend decision), accessibility pass 2.
