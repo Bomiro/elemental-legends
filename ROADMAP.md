@@ -96,13 +96,19 @@ acting, no server infrastructure yet.
   reactions, juggle scaling, wall bounce, counter-hit, perfect-parry reward;
   AI personalities + adaptation; per-arena grade/fog, light shafts/dust,
   instanced ground detail, rim light, FOV kick; profile XP/level + stats.
-- **R9 (v1.9.0) — versus + mastery:** local 2P (gamepad/keyboard), training
-  dummy settings + frame-data-ish display, wake-up/air-tech/throw-break,
-  boss phase 2, per-element mastery + titles, announcer stingers, hit
-  reactions by direction.
-- **R10 (v2.0.0) — online:** WebRTC 1v1 room-code prototype with honest
-  sync limits, rematch/leave flow, connection quality indicator; only ship
-  as "experimental" until a real two-phone test passes.
+- **R9 (v1.9.0) — versus + mastery: DONE 2026-12-20.** Local 2P
+  (keyboard split + two gamepads, fair side camera), training dummy
+  settings (stand/block/AI/counter/jump, infinite toggle, damage numbers,
+  reset, last-hit/combo-damage info), wake-up/air-tech/throw-break/guard
+  crush, boss phase 2 (element cycling + telegraphed barrage), per-element
+  mastery + titles + mastery aura unlock, announcer formant stingers +
+  grunts, hit-direction flinch lean.
+- **R10 (v2.0.0) — online (NEXT):** WebRTC 1v1 room-code prototype with
+  honest sync limits (delay-based input sync + state snapshots, no
+  rollback), host/guest element select, rematch/leave flow, connection
+  quality indicator, disconnect handling; only ship as "experimental"
+  until a real two-phone test passes. Reuse the R9 versus camera/input
+  split: remote inputs drive the enemy fighter exactly like local P2.
 - **R11+:** 2v2 (after controls verdict), arcade endings per element,
   replay ghost, more arenas/outfits, seasonal daily modifiers, leaderboard
   (needs backend decision), accessibility pass 2.
