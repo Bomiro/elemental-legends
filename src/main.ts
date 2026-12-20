@@ -10,7 +10,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= Config ================= */
-type ElementId = 'water' | 'earth' | 'fire' | 'air';
+type ElementId = 'water' | 'earth' | 'fire' | 'air' | 'spirit';
+/* Round 15: fifth playable element «الروح» (unlockable). CORE_ELS are the
+   original four (story ladder / boss cycle / tournament rotation); spirit
+   is neutral in the advantage cycle and purifies status instead. */
+const CORE_ELS: ElementId[] = ['water', 'earth', 'fire', 'air'];
+const ALL_ELS: ElementId[] = [...CORE_ELS, 'spirit'];
 interface ElementDef {
   id: ElementId; ar: string; title: string; role: string;
   color: number; colorCss: string; soft: number; model: string; height: number;
@@ -22,9 +27,10 @@ const ICONS: Record<ElementId, string> = {
   earth: '<svg viewBox="0 0 24 24" fill="#8bc34a"><path d="M3 20L9.5 6l3.5 5L15.5 8 21 20z"/><path d="M9.5 6l1.8 5.2L8 13z" fill="#c5e1a5"/></svg>',
   fire: '<svg viewBox="0 0 24 24" fill="#ff7043"><path d="M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z"/><path d="M12 21.5a3 3 0 0 1-3-3c0-1.8 1.6-2.8 3-4.6 1.4 1.8 3 2.8 3 4.6a3 3 0 0 1-3 3z" fill="#ffca28"/></svg>',
   air: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff59d" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M2 13h14a3 3 0 1 1-3 3"/><path d="M4 18h7"/></svg>',
+  spirit: '<svg viewBox="0 0 24 24" fill="none" stroke="#b388ff" stroke-width="2"><ellipse cx="12" cy="12" rx="9" ry="4.2" transform="rotate(-24 12 12)"/><circle cx="12" cy="12" r="3.4" fill="#64ffda" stroke="none"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3" stroke="#64ffda" stroke-linecap="round"/></svg>',
 };
 /* Colorblind-safe element shapes (Round 12): identity never relies on color alone */
-const EL_SHAPE: Record<ElementId, string> = { water: '●', earth: '▲', fire: '◆', air: '■' };
+const EL_SHAPE: Record<ElementId, string> = { water: '●', earth: '▲', fire: '◆', air: '■', spirit: '✦' };
 const shapeTag = (el: ElementId) => settings.shapes ? `<span class="elShape" aria-hidden="true">${EL_SHAPE[el]}</span>` : '';
 const ELEMENTS: Record<ElementId, ElementDef> = {
   water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb?v=4', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
@@ -35,6 +41,10 @@ const ELEMENTS: Record<ElementId, ElementDef> = {
     recolor: [['singlet', 0xb71c1c], ['shorts fabric', 0x4a148c], ['gloves', 0xe65100], ['sneaker leather', 0xbf360c]], icon: ICONS.fire, lightName: 'كرة النار', heavyName: 'الانفجار الناري' },
   air: { id: 'air', ar: 'الهواء', title: 'سيد الهواء', role: 'سرعة وإعصار وقفز مزدوج', color: 0xf9a825, colorCss: '#fff59d', soft: 0xfffde7, model: 'models/air.glb?v=4', height: 1.8, speed: 6.2, power: 0.88, hp: 94, beats: 'earth',
     recolor: [['outfit', 0xf9a825], ['hair', 0x212121]], icon: ICONS.air, lightName: 'شفرة الريح', heavyName: 'الإعصار' },
+  /* Spirit reuses the Oracle (air) realistic model with a spirit material
+     variant — no extra download; disclosed in the round report. */
+  spirit: { id: 'spirit', ar: 'الروح', title: 'حارس الروح', role: 'إسقاط روحي وتطهير الحالات — محايد ضد العناصر', color: 0x7c4dff, colorCss: '#b388ff', soft: 0xd1c4e9, model: 'models/air.glb?v=4', height: 1.84, speed: 5.8, power: 1.0, hp: 102, beats: 'spirit',
+    recolor: [['outfit', 0x4527a0], ['hair', 0xe8eaf6]], icon: ICONS.spirit, lightName: 'شرارة الروح', heavyName: 'موجة التطهير' },
 };
 const ARENA_R = 15.5;
 const $ = (id: string) => document.getElementById(id)!;
@@ -109,7 +119,7 @@ function validCosmetic(raw: unknown): Cosmetic {
 const cosmetics: Record<ElementId, Cosmetic> = (() => {
   let raw: Record<string, unknown> = {};
   try { raw = JSON.parse(localStorage.getItem('el-cosmetics-v1') || '{}'); } catch { /* ignore */ }
-  return { water: validCosmetic(raw.water), earth: validCosmetic(raw.earth), fire: validCosmetic(raw.fire), air: validCosmetic(raw.air) };
+  return { water: validCosmetic(raw.water), earth: validCosmetic(raw.earth), fire: validCosmetic(raw.fire), air: validCosmetic(raw.air), spirit: validCosmetic(raw.spirit) };
 })();
 function saveCosmetics() { try { localStorage.setItem('el-cosmetics-v1', JSON.stringify(cosmetics)); } catch { /* private mode */ } }
 
@@ -582,16 +592,16 @@ class GameAudio {
   }
   /* Element dispatch helpers */
   throwEl(el: ElementId, big = false, pan = 0) {
-    this.play(el === 'water' ? 'throwWater' : el === 'earth' ? 'throwEarth' : el === 'fire' ? 'throwFire' : 'throwAir', { big, pan });
+    this.play(el === 'water' ? 'throwWater' : el === 'earth' ? 'throwEarth' : el === 'fire' ? 'throwFire' : el === 'spirit' ? 'vacuum' : 'throwAir', { big, pan });
   }
   impactEl(el: ElementId, big = false, pan = 0) {
-    this.play(el === 'water' ? 'splash' : el === 'earth' ? 'rockImpact' : el === 'fire' ? 'fireImpact' : 'airImpact', { big, pan });
+    this.play(el === 'water' ? 'splash' : el === 'earth' ? 'rockImpact' : el === 'fire' ? 'fireImpact' : el === 'spirit' ? 'parry' : 'airImpact', { big, pan });
   }
   blockEl(el: ElementId, pan = 0) {
-    this.play(el === 'water' ? 'blockWater' : el === 'earth' ? 'blockEarth' : el === 'fire' ? 'blockFire' : 'blockAir', { pan });
+    this.play(el === 'water' ? 'blockWater' : el === 'earth' ? 'blockEarth' : el === 'fire' ? 'blockFire' : el === 'spirit' ? 'parry' : 'blockAir', { pan });
   }
   dashEl(el: ElementId, pan = 0) {
-    this.play(el === 'water' ? 'dashWater' : el === 'earth' ? 'dashEarth' : el === 'fire' ? 'dashFire' : 'dashAir', { pan });
+    this.play(el === 'water' ? 'dashWater' : el === 'earth' ? 'dashEarth' : el === 'fire' ? 'dashFire' : el === 'spirit' ? 'dashAir' : 'dashAir', { pan });
   }
   metal() { this.play('metalClang'); }
   lightning() { this.play('thunder'); }
@@ -1115,6 +1125,61 @@ function spawnCrates() {
 }
 spawnCrates();
 
+/* Round 15 arena interaction: breakable pillars that collapse with debris,
+   an in-arena water pool that slows + splashes, lava-crack telegraphs. */
+interface Pillar { group: THREE.Group; hp: number; alive: boolean; fall: number; fallDir: number }
+const pillars: Pillar[] = [];
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x8d8577, roughness: 0.95, flatShading: true });
+const pillarGeo = new THREE.CylinderGeometry(0.42, 0.55, 3.4, 9);
+const capitalGeo = new THREE.BoxGeometry(1.25, 0.34, 1.25);
+function spawnPillars() {
+  for (const pl of pillars) arena.remove(pl.group);
+  pillars.length = 0;
+  for (const [x, z] of [[-8.8, -8.8], [8.8, -8.8], [-8.8, 8.8], [8.8, 8.8]] as [number, number][]) {
+    const group = new THREE.Group();
+    const shaft = new THREE.Mesh(pillarGeo, pillarMat);
+    shaft.position.y = 1.7; shaft.castShadow = true; shaft.receiveShadow = true;
+    const cap = new THREE.Mesh(capitalGeo, darkStone);
+    cap.position.y = 3.55; cap.castShadow = true;
+    const base = new THREE.Mesh(capitalGeo, darkStone);
+    base.position.y = 0.17; base.receiveShadow = true;
+    group.add(shaft, cap, base);
+    group.position.set(x, 0, z);
+    arena.add(group);
+    pillars.push({ group, hp: 80, alive: true, fall: 0, fallDir: rand(0, Math.PI * 2) });
+  }
+}
+spawnPillars();
+function updatePillars(dt: number) {
+  for (const pl of pillars) {
+    if (pl.alive || pl.fall >= 1) continue;
+    pl.fall = Math.min(1, pl.fall + dt * 1.5);
+    const e = pl.fall * pl.fall;
+    pl.group.rotation.set(Math.cos(pl.fallDir) * e * 1.45, 0, Math.sin(pl.fallDir) * e * 1.45);
+    pl.group.position.y = -e * 0.25;
+    if (Math.random() < 0.7)
+      spawnParticles(pl.group.position.clone().add(new THREE.Vector3(rand(-1, 1), rand(0.2, 2.4), rand(-1, 1))), 0xbcaaa4, 3, 2.6, 0.9, 1.6, -2.2, 2.2);
+    if (pl.fall >= 1) {
+      spawnPuffs(pl.group.position.clone().setY(0.5), 0x9e9186, 7);
+      spawnParticles(pl.group.position.clone().setY(0.4), 0x8d6e63, 36, 5, 1, 4.6, -8, 2);
+      shake = Math.max(shake, 0.42);
+    }
+  }
+}
+/* Water pool zone (balance / water temple / moon falls) */
+const POOL_POS = new THREE.Vector3(0, 0, 5.6);
+const POOL_R = 3.3;
+const poolMesh = new THREE.Mesh(new THREE.CircleGeometry(POOL_R, 36),
+  new THREE.MeshStandardMaterial({ color: 0x1e88c7, transparent: true, opacity: 0.55, roughness: 0.12, metalness: 0.35, emissive: 0x0d47a1, emissiveIntensity: 0.35 }));
+poolMesh.rotation.x = -Math.PI / 2;
+poolMesh.position.set(POOL_POS.x, 0.055, POOL_POS.z);
+poolMesh.receiveShadow = true;
+arena.add(poolMesh);
+function inPool(f: Fighter): boolean {
+  return (currentMap === 'water' || currentMap === 'falls' || currentMap === 'balance')
+    && f.grounded && Math.hypot(f.pos().x - POOL_POS.x, f.pos().z - POOL_POS.z) < POOL_R;
+}
+
 let arenaMode: 'sunset' | 'night' = 'sunset';
 function setArenaMode(mode: 'sunset' | 'night') {
   arenaMode = mode;
@@ -1298,6 +1363,12 @@ const decalTex: Record<ElementId, THREE.CanvasTexture> = {
   air: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
     for (let r = c * 0.95; r > 18; r -= 20) { g.strokeStyle = `rgba(255,245,180,${0.16 + (c - r) / c * 0.4})`; g.lineWidth = rand(5, 11);
       g.beginPath(); g.arc(c, c, r, rand(0, 3), rand(3.4, 6.2)); g.stroke(); } }, 256),
+  spirit: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+    const gr = g.createRadialGradient(c, c, 8, c, c, c); gr.addColorStop(0, 'rgba(209,196,233,.9)'); gr.addColorStop(0.55, 'rgba(124,77,255,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(100,255,218,.85)'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(c, c, c * 0.82, c * 0.4, -0.42, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 40; i++) { const a = rand(0, 6.28), r = rand(10, c * 0.9); g.fillStyle = `rgba(255,255,255,${rand(0.3, 0.9)})`; g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 3, 3); } }, 256),
 };
 interface Decal { mesh: THREE.Mesh; life: number }
 const decals: Decal[] = [];
@@ -1332,7 +1403,8 @@ function updateDecals(dt: number) {
 /* ================= Model loading ================= */
 // fighter GLBs are Meshopt-compressed (v1.3: 15.7MB -> 6.9MB total); loader created per attempt in loadModelOnce
 interface LoadedModel { scene: THREE.Group; animations: THREE.AnimationClip[] }
-const modelCache = new Map<ElementId, Promise<LoadedModel>>();
+/* Cache by model path: spirit reuses the Oracle GLB, so spirit/air share one download+decode */
+const modelCache = new Map<string, Promise<LoadedModel>>();
 const modelProgressCbs = new Map<ElementId, Set<(f: number) => void>>();
 function loadModelOnce(el: ElementId): Promise<LoadedModel> {
   return new Promise((resolve, reject) => {
@@ -1352,7 +1424,8 @@ function loadModel(el: ElementId, onProgress?: (f: number) => void): Promise<Loa
     if (!modelProgressCbs.has(el)) modelProgressCbs.set(el, new Set());
     modelProgressCbs.get(el)!.add(onProgress);
   }
-  let p = modelCache.get(el);
+  const cacheKey = ELEMENTS[el].model;
+  let p = modelCache.get(cacheKey);
   if (!p) {
     p = (async () => {
       let lastErr: unknown = null;
@@ -1368,9 +1441,9 @@ function loadModel(el: ElementId, onProgress?: (f: number) => void): Promise<Loa
       }
       throw lastErr;
     })();
-    modelCache.set(el, p);
+    modelCache.set(cacheKey, p);
     // never cache a failure forever: evict so the retry button can really retry
-    p.catch(() => { if (modelCache.get(el) === p) modelCache.delete(el); });
+    p.catch(() => { if (modelCache.get(cacheKey) === p) modelCache.delete(cacheKey); });
   }
   return p;
 }
@@ -1420,6 +1493,7 @@ const clothTex: Record<ElementId, THREE.CanvasTexture> = (() => {
     earth: make('rgba(255,236,180,.95)', diamond),
     fire: make('rgba(255,220,160,.95)', flame),
     air: make('rgba(255,255,255,.95)', swirl),
+    spirit: make('rgba(100,255,218,.95)', diamond),
   };
 })();
 /* Alternate colorway cloth (Round 11): denser trim bands, gold/silver thread */
@@ -1450,16 +1524,17 @@ const clothTexAlt: Record<ElementId, THREE.CanvasTexture> = (() => {
     earth: makeAlt('rgba(255,236,179,.98)', 'rgba(62,39,35,.9)'),
     fire: makeAlt('rgba(255,224,178,.98)', 'rgba(127,0,0,.92)'),
     air: makeAlt('rgba(255,248,225,.98)', 'rgba(230,126,0,.9)'),
+    spirit: makeAlt('rgba(209,196,233,.98)', 'rgba(49,27,146,.92)'),
   };
 })();
 /* Per-element alternate colorways (Round 11): 8 = dawn (mastery 2), 9 = legend (mastery 5) */
 const OUTFIT_NAMES: Record<ElementId, [string, string]> = {
   water: ['فجر الشلال', 'أسطورة المدّ'], earth: ['فجر الوادي', 'أسطورة الجبل'],
-  fire: ['فجر اللهب', 'أسطورة البركان'], air: ['فجر النسيم', 'أسطورة العاصفة'],
+  fire: ['فجر اللهب', 'أسطورة البركان'], air: ['فجر النسيم', 'أسطورة العاصفة'], spirit: ['فجر الروح', 'أسطورة الحارس'],
 };
 const OUTFIT_COLS: Record<ElementId, [number, number]> = {
   water: [0x4fc3f7, 0x0d2b5c], earth: [0xa1887f, 0x2e1a12],
-  fire: [0xff8a50, 0x4a0d0d], air: [0xfff59d, 0x7a4d00],
+  fire: [0xff8a50, 0x4a0d0d], air: [0xfff59d, 0x7a4d00], spirit: [0xb388ff, 0x1a0b38],
 };
 interface CosmeticMats { hair: { m: THREE.MeshStandardMaterial; base: THREE.Color }[]; cloth: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] }
 function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number, custom: Cosmetic = defaultCosmetic(), collect?: CosmeticMats) {
@@ -1500,6 +1575,11 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
       // keep character texture detail sharp at grazing angles (was anisotropy 1)
       for (const tex of [c.map, c.normalMap, c.roughnessMap, c.metalnessMap, c.emissiveMap, c.bumpMap])
         if (tex) tex.anisotropy = MAX_ANISO;
+      if (def.id === 'spirit') { // ethereal material variant of the Oracle model
+        c.emissive = new THREE.Color(0x4527a0); c.emissiveIntensity = Math.max(c.emissiveIntensity ?? 0, 0.34);
+        c.roughness = Math.min(c.roughness ?? 0.8, 0.38); c.envMapIntensity = Math.max(c.envMapIntensity ?? 0.5, 1.05);
+        if (/skin|body|face|head/.test(lname)) { c.color.lerp(new THREE.Color(0xd1c4e9), 0.42); c.emissive = new THREE.Color(0x311b92); c.emissiveIntensity = 0.3; }
+      }
       return c;
     });
     mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
@@ -1510,7 +1590,7 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
 type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit' | 'library' | 'falls';
 const ALL_MAPS: MapId[] = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls'];
 /* Arena synergy elements (Round 11 arenas resonate with two/one elements) */
-const MAP_SYNERGY: Partial<Record<MapId, ElementId[]>> = { library: ['earth', 'air'], falls: ['water'] };
+const MAP_SYNERGY: Partial<Record<MapId, ElementId[]>> = { library: ['earth', 'air'], falls: ['water'], spirit: ['spirit'] };
 const mapSynergy = (map: MapId, el: ElementId) => map === el || (MAP_SYNERGY[map]?.includes(el) ?? false);
 const mapGroups: Record<MapId, THREE.Group> = {
   balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(), library: new THREE.Group(), falls: new THREE.Group(),
@@ -1950,6 +2030,7 @@ const MAP_INFO: Record<MapId, { ar: string; sky: [number, number, number]; fog: 
 };
 function setMap(map: MapId) {
   currentMap = map;
+  poolMesh.visible = map === 'water' || map === 'falls' || map === 'balance';
   (Object.keys(mapGroups) as MapId[]).forEach(k => { mapGroups[k].visible = k === map || (map === 'night' && k === 'balance'); });
   const info = MAP_INFO[map];
   (skyMat.uniforms.top.value as THREE.Color).set(info.sky[0]);
@@ -2292,6 +2373,14 @@ class Fighter {
         const spike = new THREE.Mesh(new THREE.ConeGeometry(0.02, i === 1 ? 0.11 : 0.08, 6), accMat);
         addTo(head, spike, [x, 0.085, 0.055], [-0.35, 0, x * 2.2]);
       });
+    } else if (this.def.id === 'spirit') { // floating halo ring + orbiting orbs
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 8, 36),
+        new THREE.MeshStandardMaterial({ color: 0x64ffda, emissive: 0x64ffda, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.4 }));
+      addTo(head, halo, [0, 0.17, 0], [Math.PI / 2 - 0.28, 0, 0]);
+      [-1, 1].forEach(side => {
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.03, 0), accMat);
+        addTo(head, orb, [side * 0.16, 0.02, 0.02]);
+      });
     } else { // air: feather-like side fins
       [-1, 1].forEach(side => {
         const fin = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 5), accMat);
@@ -2511,7 +2600,7 @@ const MAT = {
 };
 const trailMats = {} as Record<ElementId, THREE.MeshBasicMaterial>;
 const glowMats = {} as Record<ElementId, THREE.MeshBasicMaterial>;
-for (const el of ['water', 'earth', 'fire', 'air'] as ElementId[]) {
+for (const el of ALL_ELS) {
   trailMats[el] = new THREE.MeshBasicMaterial({ color: ELEMENTS[el].color, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   glowMats[el] = new THREE.MeshBasicMaterial({ color: ELEMENTS[el].color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
 }
@@ -2539,6 +2628,12 @@ function buildProjectileMesh(el: ElementId, big: boolean, kind: string): THREE.G
       r.rotation.set(i * 1.05, i * 2.1, 0); r.name = 'vacRing'; g.add(r);
     }
     const core = new THREE.Mesh(GEO.core, MAT.bladeIn); core.scale.setScalar(0.7); g.add(core);
+  } else if (el === 'spirit') {
+    const orb = new THREE.Mesh(GEO.core, new THREE.MeshBasicMaterial({ color: 0xb388ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    orb.scale.setScalar(1.5); g.add(orb);
+    const ring = new THREE.Mesh(GEO.vacRing, new THREE.MeshBasicMaterial({ color: 0x64ffda, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    ring.scale.setScalar(0.62); ring.rotation.x = Math.PI / 2.6; g.add(ring);
+    const core2 = new THREE.Mesh(GEO.core, MAT.bladeIn); core2.scale.setScalar(0.55); g.add(core2);
   } else if (el === 'earth') {
     const rock = new THREE.Mesh(GEO.rock, MAT.rock); rock.castShadow = true; g.add(rock);
     const moss = new THREE.Mesh(GEO.moss, MAT.moss); moss.position.set(0.18, 0.2, 0.1); g.add(moss);
@@ -2607,7 +2702,7 @@ interface Eruption { pos: THREE.Vector3; t: number; dur: number; owner: Fighter;
 const eruptions: Eruption[] = [];
 const eruptionRingGeo = new THREE.RingGeometry(0.82, 1, 36);
 const eruptionRingMats = {} as Record<ElementId, THREE.MeshBasicMaterial>;
-for (const el of ['water', 'earth', 'fire', 'air'] as ElementId[])
+for (const el of ALL_ELS)
   eruptionRingMats[el] = new THREE.MeshBasicMaterial({ color: ELEMENTS[el].color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
 const eruptionRingPool: THREE.Mesh[] = [];
 function spawnEruption(owner: Fighter, pos: THREE.Vector3, dmg: number, radius = 2.6, dur = 0.55, slow = false, elOverride?: ElementId) {
@@ -2790,6 +2885,7 @@ const spikeMats: Record<ElementId, THREE.MeshStandardMaterial | THREE.MeshPhysic
   water: iceMat,
   fire: new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9, flatShading: true, emissive: 0xff5722, emissiveIntensity: 0.65 }),
   air: new THREE.MeshStandardMaterial({ color: 0xd7ccc8, roughness: 0.85, flatShading: true, emissive: 0xf9a825, emissiveIntensity: 0.3 }),
+  spirit: new THREE.MeshStandardMaterial({ color: 0xb39ddb, roughness: 0.35, flatShading: true, emissive: 0x7c4dff, emissiveIntensity: 0.85, transparent: true, opacity: 0.92 }),
 };
 function spawnSpikes(pos: THREE.Vector3, el: ElementId, radius: number, count = 9) {
   for (let k = 0; k < count; k++) {
@@ -2830,6 +2926,7 @@ function spawnImpact(pos: THREE.Vector3, el: ElementId, big = false, kind?: stri
   if (el === 'fire') { spawnPuffs(pos, 0x4a4a4a, big ? 7 : 4, true); spawnPuffs(pos, 0xff8a50, big ? 5 : 3); }
   else if (el === 'water') { spawnPuffs(pos, 0xb3e5fc, big ? 6 : 4); spawnParticles(pos, 0xe1f5fe, big ? 34 : 20, 3.6, 0.75, 5.2, -9, 1.4); }
   else if (el === 'earth') spawnPuffs(pos, 0xa1887f, big ? 7 : 4, true);
+  else if (el === 'spirit') { spawnPuffs(pos, 0xd1c4e9, big ? 6 : 4); spawnParticles(pos, 0x64ffda, big ? 36 : 22, 3.8, 0.8, 4.6, -1.5, 1.3); }
   else spawnPuffs(pos, 0xfff9c4, big ? 5 : 3);
 }
 
@@ -2847,7 +2944,7 @@ let lastEnemyEl: ElementId | null = null;
 let rematchSame = false;
 let startInFlight = false;
 let storyDialogueOpen = false;
-let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' | 'tourney' = 'duel';
+let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' | 'trials' | 'tourney' | 'bossrush' = 'duel';
 /* Round 9 state: boss phase 2 + training dummy settings */
 let bossPhase2 = false;
 let bossCycleEl: ElementId = 'fire';
@@ -2870,7 +2967,7 @@ function trialDefs(el: ElementId): TrialDef[] {
     { id: el + '-t6', name: 'خاتمة الأفاتار', seq: ['jump', 'light', 'heavy'], hint: 'اقفز، اضرب خفيفاً في الهواء، ثم اختم بقوة', xp: 65 },
   ];
 }
-const SUB_NAMES: Record<ElementId, string> = { water: 'تسخير الجليد', earth: 'تسخير الحديد', fire: 'تسخير البرق', air: 'تسخير الفراغ' };
+const SUB_NAMES: Record<ElementId, string> = { water: 'تسخير الجليد', earth: 'تسخير الحديد', fire: 'تسخير البرق', air: 'تسخير الفراغ', spirit: 'إسقاط الروح' };
 const trial = { active: null as TrialDef | null, step: 0, timer: 0, lastAt: 0 };
 const TRIAL_STEP_AR: Record<TrialStep, string> = { light: 'خفيف', heavy: 'قوي', special: 'خاص', sub: 'تسخير فرعي', dash: 'اندفاع', jump: 'قفز', reaction: 'تفاعل عنصري', combo3: 'كومبو 3', combo6: 'كومبو 6', parry: 'صدّ مثالي' };
 function renderTrials() {
@@ -2955,6 +3052,57 @@ type StoryMod = 'none' | 'lowgrav' | 'burning' | 'storm' | 'surge';
 let storyModifier: StoryMod = 'none';
 let gravityScale = 1, hazardTimer = 0, windDir = 1;
 const boons = { dmg: 1, speed: 1, regen: 1, maxHpBonus: 0 };
+/* Round 15 gauntlet modifier: chosen 1-of-3 before boss rush / survival,
+   kept for the whole run. Effects hook into damage/speed/regen/HP. */
+type RunModId = 'none' | 'glass' | 'vampire' | 'flood' | 'swift' | 'iron';
+const runMod: { id: RunModId; name: string } = { id: 'none', name: '' };
+const MOD_POOL: { id: RunModId; name: string; desc: string; icon: string }[] = [
+  { id: 'glass', name: 'المدفع الزجاجي', desc: 'ضررك +40% لكن صحتك القصوى −25%', icon: 'M13 2L4.5 13.5H11L9.5 22 19 10h-6.5z' },
+  { id: 'vampire', name: 'ضربات مصّاصة', desc: 'كل ضربة تصيب تشفيك 9% من ضررها', icon: 'M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z' },
+  { id: 'flood', name: 'فيض الطاقة', desc: 'شحن الطاقة ×2.2 وتبدأ كل مرحلة ممتلئاً', icon: 'M12 2l2.4 6.9L21 11l-6.6 2.1L12 20l-2.4-6.9L3 11l6.6-2.1z' },
+  { id: 'swift', name: 'خطوات الريح', desc: 'سرعة حركتك +22% طوال الجولة', icon: 'M3 8h10a3 3 0 1 0-3-3M2 13h14a3 3 0 1 1-3 3M4 18h7' },
+  { id: 'iron', name: 'جلد الحديد', desc: 'الضرر الذي تتلقاه −20%', icon: 'M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5z' },
+];
+function showModDraft(done: () => void) {
+  boonOpen = true;
+  const pool = [...MOD_POOL];
+  const picks: typeof MOD_POOL = [];
+  while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  $('boonTitle').textContent = mode === 'bossrush' ? 'سباق الزعماء — اختر معدّلك' : 'البقاء — اختر معدّلك';
+  $('boonSub').textContent = mode === 'bossrush'
+    ? `6 مراحل متتالية، صحتك تُحمل بينها مع شفاء جزئي • أفضل مرحلة: ${profile.rushBest}/6${profile.rushBestTime ? ` • أسرع إنهاء: ${Math.floor(profile.rushBestTime / 60)}:${String(profile.rushBestTime % 60).padStart(2, '0')}` : ''}`
+    : 'يبقى المعدّل معك طوال جولة البقاء كلها';
+  $('boonGrid').innerHTML = '';
+  for (const m of picks) {
+    const btn = document.createElement('button');
+    btn.className = 'boon';
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="#ffd54f"><path d="${m.icon}"/></svg><b>${m.name}</b><span>${m.desc}</span>`;
+    btn.addEventListener('click', () => {
+      audio.ensure(); audio.play('uiConfirm');
+      runMod.id = m.id; runMod.name = m.name;
+      boonOpen = false;
+      $('boonOverlay').classList.add('hidden');
+      toast(`معدّل الجولة: ${m.name} — ${m.desc}`, 3200);
+      done();
+    });
+    $('boonGrid').appendChild(btn);
+  }
+  $('boonOverlay').classList.remove('hidden');
+}
+/* Round 15 boss rush: sequential masters, carried HP + partial heal */
+let rushStage = 1, rushCarryHp = 0, rushStartAt = 0;
+const RUSH_STAGES: { el: ElementId; map: MapId; diff: Difficulty; boss: boolean; label: string }[] = [
+  { el: 'water', map: 'water', diff: 'hard', boss: false, label: 'سيدة الماء' },
+  { el: 'earth', map: 'earth', diff: 'hard', boss: false, label: 'سيد الأرض' },
+  { el: 'fire', map: 'fire', diff: 'master', boss: false, label: 'سيد النار' },
+  { el: 'air', map: 'air', diff: 'master', boss: false, label: 'سيد الهواء' },
+  { el: 'spirit', map: 'spirit', diff: 'master', boss: true, label: 'الحارس الصامت' },
+  { el: 'fire', map: 'night', diff: 'master', boss: true, label: 'سيد العناصر الأربعة' },
+];
+function rushTimeTxt(): string {
+  const sec = Math.max(0, Math.round(performance.now() / 1000 - rushStartAt));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
 let boonOpen = false;
 const STORY_MOD_INFO: Record<StoryMod, { label: string; desc: string }> = {
   none: { label: '', desc: '' },
@@ -2972,8 +3120,8 @@ function storyStageLabel(): string {
 }
 interface StoryStage { foe: ElementId; map: MapId; diff: Difficulty; mod: StoryMod }
 function storyStageInfo(): StoryStage {
-  const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
-  const bossFoe = (Object.keys(ELEMENTS) as ElementId[]).find(e => ELEMENTS[e].beats === playerEl)!;
+  const others = CORE_ELS.filter(e => e !== playerEl);
+  const bossFoe = CORE_ELS.find(e => ELEMENTS[e].beats === playerEl) ?? 'fire'; // spirit player: fire boss
   const st = Math.min(ladderStage, 3);
   if (storyChapter === 3) {
     const rot = [others[2], others[0], others[1], bossFoe];
@@ -3032,6 +3180,24 @@ function updateStoryModifier(dt: number) {
     for (const f of [player, enemy]) if (f.grounded && !f.dead) { f.vel.x += push; }
     if (Math.random() < 0.6) spawnParticles(player.chestPos(), 0xb3e5fc, 2, 5, 0.5, 0.6, -0.4, 2.4);
   }
+}
+/* Round 15 lava cracks: fair telegraphed eruptions in the volcano arena
+   (both fighters threatened equally; story burning modifier keeps its own) */
+let lavaCrackTimer = 4.2;
+function updateArenaHazards(dt: number) {
+  if (currentMap !== 'fire' || phase !== 'fight' || !player || !enemy) return;
+  if (mode === 'story' && storyModifier === 'burning') return;
+  lavaCrackTimer -= dt;
+  if (lavaCrackTimer > 0) return;
+  lavaCrackTimer = rand(4.2, 5.6);
+  for (const victim of [player, enemy]) {
+    if (victim.dead) continue;
+    const owner = victim === player ? enemy : player;
+    const spot = victim.pos().clone().add(victim.vel.clone().multiplyScalar(0.3));
+    spot.x += rand(-1.6, 1.6); spot.z += rand(-1.6, 1.6);
+    spawnEruption(owner, spot, 7.5, 2.55, 1.15, false, 'fire');
+  }
+  announce('تشققت الحمم — ابتعد عن الدوائر!', 750, '#ffab40');
 }
 /* ================= Seasonal daily modifiers (Round 13) =================
    Date-seeded: season by month + daily pick. Visual weather + one small
@@ -3104,22 +3270,27 @@ const setupStore = {
 };
 /* ================= Player profile: level / XP / lifetime stats (Round 8) ================= */
 const profile = Object.assign(
-  { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
-    mastery: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
+  { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
+    mastery: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     endings: {} as Partial<Record<ElementId, string>>,
-    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean> },
+    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0 },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
-if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0 };
-if (!profile.mastery || typeof profile.mastery !== 'object') profile.mastery = { water: 0, earth: 0, fire: 0, air: 0 };
+if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 };
+if (!profile.mastery || typeof profile.mastery !== 'object') profile.mastery = { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 };
 if (!profile.endings || typeof profile.endings !== 'object') profile.endings = {};
 if (!profile.story || typeof profile.story !== 'object') profile.story = { ch1Done: false, ch2Best: 0, ch2Done: false };
 if (typeof profile.survivalBest !== 'number') profile.survivalBest = 0;
 if (typeof profile.story.ch3Best !== 'number') profile.story.ch3Best = 0;
 if (typeof profile.story.ch3Done !== 'boolean') profile.story.ch3Done = false;
 if (!profile.trials || typeof profile.trials !== 'object') profile.trials = {};
-for (const e of ['water', 'earth', 'fire', 'air'] as ElementId[])
+for (const e of ALL_ELS) {
   if (typeof profile.mastery[e] !== 'number' || !isFinite(profile.mastery[e])) profile.mastery[e] = 0;
+  if (typeof profile.fav[e] !== 'number' || !isFinite(profile.fav[e])) profile.fav[e] = 0;
+}
+if (typeof profile.rushBest !== 'number') profile.rushBest = 0;
+if (typeof profile.rushBestTime !== 'number') profile.rushBestTime = 0;
+if (typeof profile.rushClears !== 'number') profile.rushClears = 0;
 /* Per-element mastery (Round 9): XP from playing/winning with an element */
 const masteryLevelOf = (xp: number) => clamp(Math.floor(Math.sqrt(Math.max(0, xp) / 60)) + 1, 1, 10);
 const masteryXpFor = (lvl: number) => 60 * (lvl - 1) * (lvl - 1);
@@ -3145,6 +3316,8 @@ function awardMastery(el: ElementId, amount: number): string {
 function saveProfile() { try { localStorage.setItem('el-profile-v1', JSON.stringify(profile)); } catch { /* private mode */ } }
 const xpForLevel = (lvl: number) => 120 * (lvl - 1) * (lvl - 1);
 function profileLevel(): number { return clamp(Math.floor(Math.sqrt(Math.max(0, profile.xp) / 120)) + 1, 1, 30); }
+/* Round 15: spirit unlocks by finishing story chapter 1 or reaching level 5 */
+function spiritUnlocked(): boolean { return !!profile.story.ch1Done || Object.keys(profile.endings).length > 0 || profileLevel() >= 5; }
 function profileTitle(lvl: number): string {
   return lvl >= 20 ? 'أسطورة العناصر' : lvl >= 14 ? 'سيد العناصر الأربعة' : lvl >= 10 ? 'سيد تسخير'
     : lvl >= 7 ? 'مقاتل الساحات' : lvl >= 5 ? 'مسخّر نجم' : lvl >= 3 ? 'مسخّر صاعد' : 'مبتدئ العناصر';
@@ -3387,12 +3560,12 @@ function renderStats() {
     [profile.reactions, 'تفاعل عنصري نفّذته'],
     [ELEMENTS[favEl].title, 'عنصرك المفضل'],
     [lifeStats.parries, 'صدّة مثالية'],
-    [`${Object.keys(profile.endings).length}/4`, 'نهايات قصة شاهدتها'],
+    [`${Object.keys(profile.endings).length}/5`, 'نهايات قصة شاهدتها'],
     [profile.survivalBest, 'أفضل موجة بقاء'],
     [`فصل 1 ${profile.story.ch1Done ? '✓' : '…'} • فصل 2 ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' ✓' : ''} • فصل 3 ${profile.story.ch3Best}/4${profile.story.ch3Done ? ' ✓' : ''}`, 'تقدم القصة'],
     [missionStore.streak, 'سلسلة مهام يومية (أيام)'],
-    [`${Object.keys(profile.trials).length}/24`, 'تجارب كومبو منجزة'],
-    ...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e =>
+    [`${Object.keys(profile.trials).length}/30`, 'تجارب كومبو منجزة'],
+    ...ALL_ELS.map(e =>
       [`${masteryTitle(e)} • ${masteryLevelOf(profile.mastery[e] || 0)}`, `إتقان ${ELEMENTS[e].ar} (${profile.mastery[e] || 0} XP)`] as [string, string]),
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
 }
@@ -3705,6 +3878,15 @@ function resetPositions() {
   eruptions.forEach(e => scene.remove(e.ring)); eruptions.length = 0;
   player.reset(-6.5, 0, Math.PI / 2);
   enemy.reset(6.5, 0, -Math.PI / 2);
+  if (runMod.id === 'glass' && (mode === 'bossrush' || mode === 'survival')) {
+    player.maxHp = Math.round(ELEMENTS[playerEl].hp * 0.75);
+    player.hp = clamp(player.hp, 1, player.maxHp);
+  } else if (mode === 'bossrush' || mode === 'survival') {
+    player.maxHp = ELEMENTS[playerEl].hp + (mode === 'survival' ? boons.maxHpBonus : 0);
+    player.hp = clamp(player.hp, 1, player.maxHp);
+  }
+  if (mode === 'bossrush' && rushCarryHp > 0) player.hp = clamp(rushCarryHp, 1, player.maxHp);
+  if (runMod.id === 'flood' && (mode === 'bossrush' || mode === 'survival')) player.energy = 100;
   if (mode === 'training') enemy.energy = 0;
   trainInfo.lastHit = 0; trainInfo.comboTotal = 0; trainInfo.lastMove = '—';
   refreshTrainBar(); updateHUD();
@@ -3743,6 +3925,7 @@ function updateTraining(dt: number) {
 
 /* ================= Combat ================= */
 function advantageMult(attacker: Fighter, defender: Fighter): number {
+  if (attacker.def.id === 'spirit' || defender.def.id === 'spirit') return 1; // spirit is neutral
   return attacker.def.beats === defender.def.id ? 1.25 : 1;
 }
 type HitSource = ElementId | 'metal' | 'ice' | 'lightning';
@@ -3772,7 +3955,8 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     updateHUD();
     return;
   }
-  let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target) * (attacker.isPlayer && mode === 'survival' ? boons.dmg : 1);
+  let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target) * (attacker.isPlayer && mode === 'survival' ? boons.dmg : 1)
+    * (attacker.isPlayer && runMod.id === 'glass' ? 1.4 : 1) * (target.isPlayer && runMod.id === 'iron' ? 0.8 : 1);
   if (attacker.avatarState > 0) dmg *= 1.35;
   const blocked = target.blocking && target.stamina > 0;
   if (blocked) {
@@ -3864,6 +4048,15 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
       target.wetTime = 0;
       spawnParticles(target.pos().clone().setY(0.4), 0x6d4c41, 26, 3.4, 0.8, 2.6, -4, 1.6);
       react('طين! الخصم تباطأ', '#bcaaa4');
+    } else if (src === 'spirit') {
+      /* Purify: spirit hits strip every status and drain a little energy */
+      const had = target.wetTime > 0 || target.burnTime > 0 || target.slowTime > 0 || target.frozenTime > 0;
+      target.wetTime = 0; target.burnTime = 0; target.burnBy = null; target.slowTime = 0;
+      const drained = Math.min(12, target.energy);
+      target.energy -= drained; attacker.energy = clamp(attacker.energy + drained * 0.7, 0, 100);
+      spawnRing(target.pos(), 0x64ffda, 3.6, 0.5, 1.1);
+      spawnParticles(target.chestPos(), 0xd1c4e9, 30, 4.2, 0.8, 4.4, -1.2, 1.3);
+      if (had) { dmg *= 1.22; react(attacker.isPlayer ? 'تطهير الروح! زالت حالات الخصم' : 'طهّرت الروح حالاتك!', '#d1c4e9'); }
     }
   }
   if (opts.slow) target.slowTime = Math.max(target.slowTime, 2.2);
@@ -3871,7 +4064,8 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (!blocked && attacker.comboCount >= 6) dmg *= Math.max(0.55, 1 - (attacker.comboCount - 5) * 0.07);
   target.hp = Math.max(0, target.hp - dmg);
   if ((mode === 'training' || mode === 'trials') && target.isPlayer) target.hp = Math.max(1, target.hp); // training/trials never KO you
-  if (attacker.isPlayer) { matchStats.dealt += dmg; matchStats.hits++; }
+  if (attacker.isPlayer) { matchStats.dealt += dmg; matchStats.hits++;
+    if (runMod.id === 'vampire' && !blocked && !attacker.dead) attacker.hp = clamp(attacker.hp + dmg * 0.09, 0, attacker.maxHp); }
   if (target.isPlayer) matchStats.taken += dmg;
   target.energy = clamp(target.energy + dmg * 0.55, 0, 100);
   attacker.energy = clamp(attacker.energy + dmg * 0.75, 0, 100);
@@ -3921,6 +4115,23 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (target.hp <= 0) onKO(target, attacker);
 }
 function damageCrates(pos: THREE.Vector3, radius: number, dmg: number, el: ElementId) {
+  for (const pl of pillars) {
+    if (!pl.alive) continue;
+    const pp = pl.group.position;
+    if (Math.hypot(pp.x - pos.x, pp.z - pos.z) < radius + 0.8 && pos.y < 3.6) {
+      pl.hp -= dmg;
+      spawnParticles(pp.clone().add(new THREE.Vector3(0, rand(0.6, 2.8), 0)), 0xbcaaa4, 16, 3.8, 0.8, 3.2, -6, 1.6);
+      if (pl.hp <= 0) {
+        pl.alive = false; pl.fall = 0.0001;
+        pl.fallDir = Math.atan2(pp.z - pos.z, pp.x - pos.x);
+        audio.play('rockImpact', { big: true, pan: clamp(pp.x / 16, -0.6, 0.6) });
+        announce('انهار عمود!', 750, '#d7ccc8');
+        shake = Math.max(shake, 0.35);
+      } else {
+        pl.group.rotation.z += rand(-0.02, 0.02);
+      }
+    }
+  }
   for (const c of crates) {
     if (!c.alive) continue;
     if (c.mesh.position.distanceTo(pos) < radius + 0.9) {
@@ -3951,6 +4162,10 @@ function arenaReact(pos: THREE.Vector3, el: ElementId, big = false) {
     spawnRing(pos, 0xfff59d, big ? 6 : 3.4, 0.55, 0.3);
   }
   if (el === 'fire') spawnParticles(pos.clone().setY(0.5), 0xff7043, big ? 50 : 26, 4.6, 0.8, 4.6, -2.2, 2);
+  if (el === 'spirit') {
+    spawnRing(pos, 0xb388ff, big ? 6.5 : 3.8, 0.7, 0.16);
+    spawnParticles(pos.clone().setY(0.6), 0x64ffda, big ? 46 : 24, 4.2, 1, 4.8, -0.8, 1.8);
+  }
 }
 
 function castLight(f: Fighter, foe: Fighter) {
@@ -4004,8 +4219,8 @@ function castLight(f: Fighter, foe: Fighter) {
   f.facing = Math.atan2(to.x, to.z);
   f.play(f.def.id === 'earth' ? 'throw' : f.def.id === 'air' ? 'kick' : 'punch', false, 1.65);
   audio.throwEl(f.def.id, finisher, panOf(f));
-  const speed = { water: 27, earth: 21, fire: 24, air: 32 }[f.def.id];
-  const dmg = { water: 7.5, earth: 10.5, fire: 9, air: 6.5 }[f.def.id];
+  const speed = { water: 27, earth: 21, fire: 24, air: 32, spirit: 29 }[f.def.id];
+  const dmg = { water: 7.5, earth: 10.5, fire: 9, air: 6.5, spirit: 8 }[f.def.id];
   if (finisher) {
     announce(f.isPlayer ? 'ضربة ختامية!' : 'ضربة ختامية من الخصم!', 750, f.def.colorCss);
   }
@@ -4025,7 +4240,7 @@ function castHeavy(f: Fighter, foe: Fighter) {
   if (f.isPlayer) trainInfo.lastMove = f.def.heavyName;
   const to = foe.chestPos().sub(f.handPos()); to.y = 0; to.normalize();
   f.facing = Math.atan2(to.x, to.z);
-  audio.play(f.def.id === 'water' ? 'waveCast' : f.def.id === 'earth' ? 'throwEarth' : f.def.id === 'fire' ? 'throwFire' : 'vortex', { big: true, pan: panOf(f) });
+  audio.play(f.def.id === 'water' ? 'waveCast' : f.def.id === 'earth' ? 'throwEarth' : f.def.id === 'fire' ? 'throwFire' : f.def.id === 'spirit' ? 'vacuum' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.25);
     const from = f.pos().clone().add(new THREE.Vector3(to.x * 1.1, 1, to.z * 1.1));
@@ -4039,6 +4254,13 @@ function castHeavy(f: Fighter, foe: Fighter) {
   } else if (f.def.id === 'fire') {
     f.play('throw', false, 1.15);
     spawnProjectile(f, to.clone().setY(0.06).normalize(), { dmg: 16, speed: 15.5, knock: 6.5, big: true, kind: 'explosive', radius: 1 });
+  } else if (f.def.id === 'spirit') {
+    // purifying wave: wide spirit orb that strips status on hit
+    f.play('push', false, 1.25);
+    const from = f.pos().clone().add(new THREE.Vector3(to.x * 1.1, 1.15, to.z * 1.1));
+    spawnProjectile(f, to, { dmg: 14, speed: 18, knock: 8.5, big: true, kind: 'wave', radius: 1.45, from });
+    spawnRing(f.pos(), 0xb388ff, 4.2, 0.55, 0.35);
+    arenaReact(f.pos(), 'spirit', true);
   } else {
     f.play('combo', false, 1.3);
     const mesh = makeTornado();
@@ -4060,7 +4282,7 @@ function castSpecial(f: Fighter, foe: Fighter) {
   if (f.isPlayer) { matchStats.shots++; trainInfo.lastMove = 'مهارة خاصة'; trialEvent('special'); }
   const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
   f.facing = Math.atan2(to.x, to.z);
-  audio.play(f.def.id === 'water' ? 'iceCast' : f.def.id === 'earth' ? 'armorUp' : f.def.id === 'fire' ? 'meteorFall' : 'vortex', { big: true, pan: panOf(f) });
+  audio.play(f.def.id === 'water' ? 'iceCast' : f.def.id === 'earth' ? 'armorUp' : f.def.id === 'fire' ? 'meteorFall' : f.def.id === 'spirit' ? 'vacuum' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.3);
     announce(f.isPlayer ? 'أشواك الجليد!' : 'أشواك جليد الخصم!', 800, '#81d4fa');
@@ -4091,6 +4313,11 @@ function castSpecial(f: Fighter, foe: Fighter) {
       requestAnimationFrame(fall);
     };
     fall();
+  } else if (f.def.id === 'spirit') {
+    f.play('push', false, 1.35);
+    announce(f.isPlayer ? 'سلاسل الأرواح!' : 'سلاسل أرواح الخصم!', 800, '#d1c4e9');
+    spawnEruption(f, foe.pos().clone().add(foe.vel.clone().multiplyScalar(0.3)), 13.5, 2.7, 0.5, true);
+    arenaReact(foe.pos(), 'spirit', true);
   } else {
     f.play('combo', false, 1.35);
     announce(f.isPlayer ? 'دوّامة الرفع!' : 'دوّامة الخصم!', 800, '#fff59d');
@@ -4131,6 +4358,7 @@ const SUB: Record<ElementId, { name: string; desc: string; color: string }> = {
   water: { name: 'تسخير الجليد', desc: 'سجن جليدي يجمّد الخصم لحظة (ينكسر بالضرر)', color: '#b3e5fc' },
   fire: { name: 'تسخير البرق', desc: 'صاعقة خاطفة تشلّ الخصم لحظة', color: '#e3f2fd' },
   air: { name: 'تسخير الفراغ', desc: 'كرة فراغ تسحب الخصم وتستنزفه', color: '#fff9c4' },
+  spirit: { name: 'إسقاط الروح', desc: 'إسقاطك الروحي ينتقل خلف الخصم ويضرب مطهّراً حالاته', color: '#d1c4e9' },
 };
 const SUB_COST = 45;
 function showComboPrompt(f: Fighter) {
@@ -4236,6 +4464,32 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
         announce(foe.isPlayer ? 'تفاديت البرق!' : 'البرق أخطأ الخصم!', 700, '#e3f2fd');
       }
     }, 340);
+  } else if (f.def.id === 'spirit') {
+    // SPIRIT PROJECTION: ghost dash through the foe, strike from behind
+    f.play('combo', false, 1.5);
+    audio.play('vacuum', { pan: panOf(f) });
+    const startPos = f.pos().clone();
+    spawnParticles(f.chestPos(), 0xb388ff, 44, 4.5, 0.8, 3.6, -0.6, 1.7);
+    spawnRing(f.pos(), 0x64ffda, 4.6, 0.5, 0.3);
+    const dist = f.pos().distanceTo(foe.pos());
+    setTimeout(() => {
+      if (phase !== 'fight' || f.dead || foe.dead) return;
+      const behind = foe.pos().clone().add(foe.pos().clone().sub(startPos).setY(0).normalize().multiplyScalar(1.7));
+      behind.x = clamp(behind.x, -ARENA_R + 1, ARENA_R - 1); behind.z = clamp(behind.z, -ARENA_R + 1, ARENA_R - 1);
+      f.group.position.set(behind.x, f.group.position.y, behind.z);
+      f.vel.set(0, 0, 0); f.invuln = Math.max(f.invuln, 0.35);
+      const dir = foe.pos().clone().sub(f.pos()).setY(0).normalize();
+      f.facing = Math.atan2(dir.x, dir.z);
+      spawnParticles(f.chestPos(), 0x64ffda, 44, 4.5, 0.8, 3.6, -0.6, 1.7);
+      spawnRing(f.pos(), 0xb388ff, 4.6, 0.5, 0.3);
+      audio.play('parry', { pan: panOf(foe), big: true });
+      if (dist < 16 && foe.invuln <= 0) {
+        const wasBlocking = foe.blocking;
+        dealDamage(foe, f, 17, dir, 6.5, { heavy: true, fx: 'spirit', src: 'spirit' });
+        if (!wasBlocking && !foe.dead) { const resist = foe.subResist > 0 ? 0.45 : 1; foe.stun = Math.max(foe.stun, 0.55 * resist); foe.subResist = 6; }
+      } else announce(foe.isPlayer ? 'تفاديت إسقاط الروح!' : 'إسقاط الروح أخطأ!', 700, '#d1c4e9');
+      arenaReact(f.pos(), 'spirit', true);
+    }, 260);
   } else {
     // VACUUM: travelling sphere that pulls and drains
     f.play('combo', false, 1.4);
@@ -4258,7 +4512,7 @@ function castUltimate(f: Fighter, foe: Fighter) {
   f.play('cheer', false, 0.85);
   audio.play('ultSurge', { pan: panOf(f) }); flashScreen(0.5); shake = Math.max(shake, 0.65); fovKick = settings.reduceFlash ? 3 : 9;
   if (f.isPlayer) { slowmo = 0.35; slowmoTimer = 0.85; vibrate(90); }
-  announce(f.isPlayer ? 'حالة الأفاتار!' : 'الخصم في حالة الأفاتار!', 1300, '#b3e5fc');
+  announce(f.def.id === 'spirit' ? (f.isPlayer ? 'تجلي الروح!' : 'تجلي روح الخصم!') : f.isPlayer ? 'حالة الأفاتار!' : 'الخصم في حالة الأفاتار!', 1300, '#b3e5fc');
   spawnRing(f.pos(), 0xffffff, 8, 0.9, 0.2);
   spawnRing(f.pos(), f.def.color, 11, 1.15, 0.35);
   spawnParticles(f.chestPos(), f.def.color, 90, 6.5, 1.2, 6, -1.5, 2);
@@ -4351,6 +4605,13 @@ function onKO(loser: Fighter, winner: Fighter) {
   spawnRing(loser.pos(), winner.def.color, 9, 1, 0.25);
   spawnParticles(loser.chestPos(), winner.def.color, 80, 7, 1.2, 6, -4);
   arenaReact(loser.pos(), winner.def.id, true);
+  if (mode === 'bossrush' && winner.isPlayer) {
+    announce(rushStage >= RUSH_STAGES.length ? 'سقط آخر الزعماء!' : `سقط ${RUSH_STAGES[rushStage - 1].label}!`, 1500, '#ffd54f', true);
+    winsP = 1;
+    phase = 'roundEnd'; phaseTimer = 2.4;
+    updateHUD();
+    return;
+  }
   if (mode === 'survival' && winner.isPlayer) {
     announce(`الموجة ${survivalWave} سقطت!`, 1500, '#ffd54f', true);
     survivalWave++;
@@ -4429,6 +4690,7 @@ function showVS(): Promise<void> {
         : enemy.isBoss ? 'يتحكم في العناصر الأربعة كلها' : `${pers.name} — ${pers.desc}`);
     $('vsArena').textContent = MAP_INFO[currentMap].ar;
     $('vsSub').textContent = mode === 'story' ? `القصة • ${storyStageLabel()}${storyChapter >= 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`
+      : mode === 'bossrush' ? `سباق الزعماء • المرحلة ${rushStage}/${RUSH_STAGES.length}${runMod.name ? ' • ' + runMod.name : ''}`
       : mode === 'survival' ? `البقاء • الموجة ${survivalWave}`
       : mode === 'daily' ? `تحدي اليوم • ${dailyModifier}${seasonalActive ? ' • ' + SEASONAL[seasonalActive].name : ''}`
       : mode === 'versus' ? 'لاعبان على نفس الجهاز — الأفضل من 3 جولات'
@@ -4445,6 +4707,7 @@ function startRound() {
   if (!player || !enemy) return;
   clearReplayBuffer();
   spawnCrates();
+  spawnPillars();
   projectiles.forEach(p => releaseProjectileMesh(p.mesh)); projectiles.length = 0;
   eruptions.forEach(e => scene.remove(e.ring)); eruptions.length = 0;
   player.reset(-6.5, 0, Math.PI / 2);
@@ -4455,7 +4718,7 @@ function startRound() {
   timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   weatherRoundBoost();
   phase = 'intro'; phaseTimer = 1.7;
-  announce(mode === 'trials' ? (trial.active ? `تجربة: ${trial.active.name}` : 'تجارب الكومبو!') : mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
+  announce(mode === 'trials' ? (trial.active ? `تجربة: ${trial.active.name}` : 'تجارب الكومبو!') : mode === 'training' ? 'تدرّب بحرية!' : mode === 'bossrush' ? `سباق الزعماء • ${rushStage}/${RUSH_STAGES.length}` : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
   audio.play('roundStart');
   refreshTrainBar();
   if (mode !== 'training') announcer(`المذيع: الجولة ${round}!`, 'annRound');
@@ -4575,6 +4838,51 @@ function afterRound() {
     } else { round++; startRound(); }
     return;
   }
+  if (mode === 'bossrush') {
+    if (winsP >= 1 && player) {
+      profile.rushBest = Math.max(profile.rushBest, rushStage); saveProfile();
+      const xpMsg = [awardXP(35 + rushStage * 10), awardMastery(playerEl, 25)].filter(Boolean).join(' • ');
+      if (rushStage >= RUSH_STAGES.length) {
+        const sec = Math.max(1, Math.round(performance.now() / 1000 - rushStartAt));
+        profile.rushClears++;
+        if (!profile.rushBestTime || sec < profile.rushBestTime) profile.rushBestTime = sec;
+        saveProfile();
+        phase = 'matchEnd'; audio.sting(true);
+        player.play('cheer', true);
+        spawnRing(player.pos(), 0xffd54f, 8, 1, 0.3);
+        $('endTitle').textContent = 'أنهيت سباق الزعماء!';
+        $('endTitle').style.color = '#ffd54f';
+        $('endSub').textContent = `هزمت السادة الخمسة وسيد العناصر في ${rushTimeTxt()}${runMod.name ? ` بمعدّل «${runMod.name}»` : ''} • إنهاءاتك: ${profile.rushClears} • أسرع وقت: ${Math.floor(profile.rushBestTime / 60)}:${String(profile.rushBestTime % 60).padStart(2, '0')}`;
+        const bonus = [awardXP(150), awardMastery(playerEl, 60)].filter(Boolean).join(' • ');
+        if (bonus || xpMsg) setTimeout(() => toast([xpMsg, bonus].filter(Boolean).join(' • '), 4200), 700);
+        fillEndStats();
+        ($('rematchBtn') as HTMLButtonElement).textContent = 'سباق جديد';
+        $('endOverlay').classList.remove('hidden');
+        refreshSelectMeta();
+        return;
+      }
+      if (xpMsg) setTimeout(() => toast(xpMsg, 3400), 600);
+      rushCarryHp = clamp(player.hp + player.maxHp * 0.3, 1, player.maxHp);
+      rushStage++;
+      toast(`المرحلة ${rushStage}/${RUSH_STAGES.length}: ${RUSH_STAGES[rushStage - 1].label} • شفاء جزئي +30% • الوقت ${rushTimeTxt()}`, 3400);
+      void startMatch();
+      return;
+    }
+    // player fell
+    profile.rushBest = Math.max(profile.rushBest, rushStage - 1); saveProfile();
+    phase = 'matchEnd'; audio.sting(false);
+    if (enemy) enemy.play('cheer', true);
+    $('endTitle').textContent = 'توقف السباق هنا…';
+    $('endTitle').style.color = '#ff8a80';
+    $('endSub').textContent = `وصلت إلى المرحلة ${rushStage}/${RUSH_STAGES.length} (${RUSH_STAGES[rushStage - 1].label}) في ${rushTimeTxt()} • أفضل مرحلة: ${profile.rushBest}/6${profile.rushClears ? ` • إنهاءات: ${profile.rushClears}` : ''}`;
+    const xpMsg = recordMatchEnd(false);
+    if (xpMsg) setTimeout(() => toast(xpMsg, 3600), 700);
+    fillEndStats();
+    ($('rematchBtn') as HTMLButtonElement).textContent = 'سباق جديد';
+    $('endOverlay').classList.remove('hidden');
+    refreshSelectMeta();
+    return;
+  }
   if (mode === 'survival') {
     if (enemy && player && winsE === 0) {
       profile.survivalBest = Math.max(profile.survivalBest, survivalWave - 1); saveProfile();
@@ -4688,6 +4996,7 @@ function storyLines(): { who: string; el: ElementId | null; text: string }[] {
       earth: 'آخر جبل قبل القمة. اصعده إن استطعت — الأرض كلها تراقبك الآن.',
       fire: 'نار الخاتمة لا تنطفئ! إن أطفأتَ لهيبي، فاستعد لبركان العناصر الأربعة.',
       air: 'الريح الأخيرة تحمل اسمك إلى آخر المعابد… امسكني هذه المرة، أو دع العاصفة تحملك إليه!',
+      spirit: 'أنا الحارس الصامت. عبرتَ العناصر الأربعة… فهل تعبر نفسك؟',
     };
     return [
       { who: foe.title, el: enemyEl, text: foe3[enemyEl] },
@@ -4705,6 +5014,7 @@ function storyLines(): { who: string; el: ElementId | null; text: string }[] {
       earth: 'الجبل يتذكر من صعده. عدتَ أقوى، فوجدتَ الصخر أصلب. هكذا هي الأرض: تحترم من يعود.',
       fire: 'لهبك صار أنضج منذ لقائنا الأول… لكن ناري أيضاً لم تنطفئ. أرِني من يحترق أطول!',
       air: 'الريح تحمل أخبارك في كل المعابد! قالوا صرتَ بطلاً… دعنا نرى إن كنتَ تستطيع إمساكي هذه المرة.',
+      spirit: 'عدتَ إلى عالم الأرواح يا بطل. صمتُه أعمق هذه المرة… ودرسُه أصعب.',
     };
     const modLine: Record<StoryMod, string> = {
       none: '', lowgrav: 'انتبه: جاذبية معبد السماء خفيفة اليوم — قفزاتنا ستطول!',
@@ -4727,12 +5037,14 @@ function storyLines(): { who: string; el: ElementId | null; text: string }[] {
     earth: 'الأرض لا تتراجع خطوة واحدة. كل ضربة منك ستجد جبلاً ينتظرها.',
     fire: 'النار لا تعرف الانتظار! اقترب إن جرؤت، وستذوق لهيباً لا يرحم.',
     air: 'الهواء لا يُمسَك ولا يُحصَر. ستضرب الفراغ… حتى يضربك الإعصار.',
+    spirit: 'الروح لا تُهزم بالقوة… بل تُطهَّر. أرِني قلبك قبل قبضتك.',
   };
   const myLines: Record<ElementId, string> = {
     water: 'سأكون الموجة التي لا تُصدّ. هيّا، أرِني قوتك!',
     earth: 'قدماي ثابتتان كالجبل، وقلبي لا يتزحزح. تقدّم!',
     fire: 'لهيبي جاهز، ولن أنطفئ قبل أن أراك تسقط!',
     air: 'ستطارد الريح اليوم… ولن تمسك بها أبداً!',
+    spirit: 'روحي صافية وقلبي ثابت. هيّا، لنرَ من يطهّر من!',
   };
   return [
     { who: foe.title, el: enemyEl, text: foeLines[enemyEl] },
@@ -4804,6 +5116,14 @@ const ENDINGS: Record<ElementId, { title: string; earned: string; cards: string[
       'من يومها تجوب ريحه المعابد الأربعة تحمل البذور والضحكات، وكل علمٍ يرفرف في السماء يروي حكاية السيد الذي انتصر دون أن يثقل قلبه.',
     ],
   },
+  spirit: {
+    title: 'نهاية حارس الروح', earned: 'الحارس الصامت',
+    cards: [
+      'وقف حارس الروح أمام سيد العناصر الأربعة بلا غضب وبلا خوف. كل حالة رماها الزعيم — حرقاً وبللاً وتجميداً — ذابت في نورٍ بنفسجي هادئ.',
+      '«أنا لا أهزم العناصر»، قال الحارس، «أنا أطهّرها من ثقلها». فانحنى السيد العجوز، وعاد عالم الأرواح يتنفس بلا صراخ.',
+      'من يومها، كل من يدخل المعابد الأربعة بقلب مثقل يخرج أخفّ. يقولون إن هالة بنفسجية تراقب من بعيد… بصمت، كما يليق بالحراس.',
+    ],
+  },
 };
 let endingOpen = false;
 function showEnding(el: ElementId, done: () => void, variantLine = '') {
@@ -4819,7 +5139,7 @@ function showEnding(el: ElementId, done: () => void, variantLine = '') {
   const cards = variantLine ? [variantLine, ...def.cards] : def.cards;
   const secs = Math.max(1, Math.round(performance.now() / 1000 - matchStats.startAt));
   $('endingStats').innerHTML = [
-    [`${Object.keys(profile.endings).length}/4`, 'نهايات شاهدتها'],
+    [`${Object.keys(profile.endings).length}/5`, 'نهايات شاهدتها'],
     [matchStats.maxCombo, 'أطول كومبو'],
     [Math.round(matchStats.dealt), 'ضرر ألحقته'],
     [`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'وقت الحسم'],
@@ -4862,7 +5182,7 @@ function warmUpEffects() {
   try {
     const hidden = new THREE.Group();
     hidden.position.set(0, -30, 0);
-    for (const el of ['water', 'earth', 'fire', 'air'] as ElementId[]) {
+    for (const el of ALL_ELS) {
       hidden.add(buildProjectileMesh(el, false, 'light'));
       hidden.add(buildProjectileMesh(el, true, 'light'));
     }
@@ -4895,7 +5215,10 @@ async function startMatchInner() {
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
   let storyMap: MapId | null = null;
   storyModifier = 'none'; gravityScale = 1; hazardTimer = 2.2; seasonalActive = null;
-  if (mode === 'story') {
+  if (mode === 'bossrush') {
+    const st = RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1];
+    enemyEl = st.el; difficulty = st.diff; setMap(st.map);
+  } else if (mode === 'story') {
     const info = storyStageInfo();
     enemyEl = info.foe; difficulty = info.diff; storyMap = info.map; storyModifier = info.mod;
     gravityScale = info.mod === 'lowgrav' ? 0.52 : 1;
@@ -4913,6 +5236,8 @@ async function startMatchInner() {
     enemyEl = others[0]; setMap(playerEl); difficulty = 'easy';
   } else if (mode === 'online' && online.oppEl) {
     enemyEl = online.oppEl; // each player picked their own element in the lobby
+  } else if (mode === 'bossrush' || mode === 'story') {
+    // enemyEl already set from the stage definition above
   } else if (rematchSame && lastEnemyEl) {
     enemyEl = lastEnemyEl; // «مباراة أخرى» = same matchup, not a surprise new opponent
   } else if (opponentChoice !== 'random') {
@@ -4953,13 +5278,13 @@ async function startMatchInner() {
   bossPhase2 = false; bossPhase3 = false;
   await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic())]);
   warmUpEffects();
-  enemy.isBoss = (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0);
-  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
+  enemy.isBoss = (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0) || (mode === 'bossrush' && RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].boss);
+  enemy.dmgMult = mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
   if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
   if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier} • ${seasonalActive ? SEASONAL[seasonalActive].name + ': ' + SEASONAL[seasonalActive].desc : ''}`, 4200), 900);
   if (mode === 'story' && storyChapter >= 2) setTimeout(() => toast(`${storyChapter === 3 ? 'الفصل الثالث' : 'الفصل الثاني'} • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
   if (mode === 'survival' && survivalWave % 5 === 0) setTimeout(() => toast(`موجة زعيم! اهزم ${ELEMENTS[enemyEl].title} بمرحلتيه`, 3200), 900);
-  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
   replay.bestCount = 0; replay.bestFrames = [];
@@ -4974,10 +5299,11 @@ async function startMatchInner() {
     : mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}`
     : enemy.isBoss ? 'سيد العناصر الأربعة'
     : mode === 'story' ? `${ELEMENTS[enemyEl].title} • ${storyStageLabel()}`
+    : mode === 'bossrush' ? `${RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].label} • مرحلة ${rushStage}/${RUSH_STAGES.length}`
     : mode === 'survival' ? `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`
     : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`);
-  $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? `${EL_SHAPE[playerEl]} أفضلية ${ELEMENTS[playerEl].ar} +25%` : '';
-  $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? `${EL_SHAPE[enemyEl]} أفضلية ${ELEMENTS[enemyEl].ar} +25%` : '';
+  $('advP').textContent = playerEl !== 'spirit' && enemyEl !== 'spirit' && ELEMENTS[playerEl].beats === enemyEl ? `${EL_SHAPE[playerEl]} أفضلية ${ELEMENTS[playerEl].ar} +25%` : '';
+  $('advE').textContent = playerEl !== 'spirit' && enemyEl !== 'spirit' && ELEMENTS[enemyEl].beats === playerEl ? `${EL_SHAPE[enemyEl]} أفضلية ${ELEMENTS[enemyEl].ar} +25%` : '';
   if (mapSynergy(currentMap, playerEl)) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
   winsP = 0; winsE = 0; round = 1;
   if (!lifeStats.arenas.includes(currentMap)) {
@@ -5357,6 +5683,7 @@ const PERSONALITY: Record<ElementId, { name: string; desc: string; pref: number;
   earth: { name: 'الجبل الثابت', desc: 'يتقدم ببطء ويعاقب كل اقتراب بضربات ثقيلة', pref: 6.2, agg: 0.9, block: 1.25, dash: 0.45, jump: 0.35, skill: 0.95, strafe: 0.3 },
   fire: { name: 'المهاجم الناري', desc: 'ضغط متواصل بلا تراجع — احذر انفجاراته', pref: 6.8, agg: 1.35, block: 0.6, dash: 1.3, jump: 1, skill: 1.15, strafe: 0.6 },
   air: { name: 'المخادع الطائر', desc: 'يقفز ويدور حولك ويضرب من حيث لا تتوقع', pref: 5.6, agg: 1.05, block: 0.8, dash: 1.7, jump: 2.2, skill: 1, strafe: 1.05 },
+  spirit: { name: 'الحارس الصامت', desc: 'هادئ وصبور — يطهّر حالاتك ويظهر خلفك فجأة', pref: 7.4, agg: 0.92, block: 1.3, dash: 1.25, jump: 0.9, skill: 1.18, strafe: 0.72 },
 };
 /* Player habit tracking for hard/master adaptation (decays over time) */
 const habits = { light: 0, projectile: 0, block: 0, dash: 0 };
@@ -5463,7 +5790,7 @@ function updateAI(dt: number) {
 }
 function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) {
   if (f.dead || f.stun > 0 || f.frozenTime > 0) return;
-  const speed = f.def.speed * speedMult * (f.isPlayer && mode === 'survival' ? boons.speed : 1) * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1) * (f.slowTime > 0 ? 0.55 : 1) * (f.armorTime > 0 ? 0.85 : 1) * (f.wetTime > 0 ? 0.92 : 1);
+  const speed = f.def.speed * speedMult * (f.isPlayer && mode === 'survival' ? boons.speed : 1) * (f.isPlayer && runMod.id === 'swift' ? 1.22 : 1) * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1) * (f.slowTime > 0 ? 0.55 : 1) * (f.armorTime > 0 ? 0.85 : 1) * (f.wetTime > 0 ? 0.92 : 1) * (inPool(f) ? 0.7 : 1);
   f.vel.x += dir.x * speed * dt * 7;
   f.vel.z += dir.z * speed * dt * 7;
   const moving = dir.lengthSq() > 0.05;
@@ -5810,6 +6137,8 @@ $('rematchBtn').addEventListener('click', () => {
     return;
   }
   $('endOverlay').classList.add('hidden');
+  if (mode === 'bossrush') { rushStage = 1; rushCarryHp = 0; showModDraft(() => { rushStartAt = performance.now() / 1000; void startMatch(); }); return; }
+  if (mode === 'survival') { survivalWave = 1; showModDraft(() => void startMatch()); return; }
   rematchSame = mode !== 'story';
   void startMatch();
 });
@@ -5827,7 +6156,11 @@ $('replayExit').addEventListener('click', exitReplay);
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
-$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'tourney') { void startTourneyMatch(); return; } if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; } void startMatch(); });
+$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'tourney') { void startTourneyMatch(); return; } if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; }
+  if (mode === 'bossrush') { rushStage = 1; rushCarryHp = 0; showModDraft(() => { rushStartAt = performance.now() / 1000; void startMatch(); }); return; }
+  if (mode === 'survival' && survivalWave === 1) { showModDraft(() => void startMatch()); return; }
+  runMod.id = 'none'; runMod.name = '';
+  void startMatch(); });
 $('heroPlay').addEventListener('click', enterSelect);
 $('vsOverlay').addEventListener('pointerdown', () => { audio.ensure(); skipVS(); });
 
@@ -5870,7 +6203,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   // regen
   const synergy = mapSynergy(currentMap, f.def.id) ? 1.7 : 1;
   if (phase === 'fight' && !f.dead) {
-    f.energy = clamp(f.energy + dt * 2.1 * synergy * (f.def.id === 'water' ? 1.35 : 1) * (storyModifier === 'surge' && mode === 'story' ? 2.4 : 1) * (f.isPlayer ? boons.regen : 1), 0, 100);
+    f.energy = clamp(f.energy + dt * 2.1 * synergy * (f.def.id === 'water' ? 1.35 : 1) * (storyModifier === 'surge' && mode === 'story' ? 2.4 : 1) * (f.isPlayer ? boons.regen : 1) * (f.isPlayer && runMod.id === 'flood' ? 2.2 : 1), 0, 100);
     if (!f.blocking) f.stamina = clamp(f.stamina + dt * 17, 0, 100);
     else f.stamina = Math.max(0, f.stamina - dt * 11);
     if (mode === 'training' && train.infinite && f.isPlayer) { f.energy = 100; f.stamina = 100; }
@@ -5935,6 +6268,23 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
       p.x = c.mesh.position.x + (dx / d) * minD;
       p.z = c.mesh.position.z + (dz / d) * minD;
     }
+  }
+  // pillar collision (until collapsed)
+  for (const pl of pillars) {
+    if (!pl.alive) continue;
+    const dx = p.x - pl.group.position.x, dz = p.z - pl.group.position.z;
+    const d2 = dx * dx + dz * dz, minD = 1.0;
+    if (d2 < minD * minD && d2 > 0.0001 && p.y < 2.6) {
+      const d = Math.sqrt(d2);
+      p.x = pl.group.position.x + (dx / d) * minD;
+      p.z = pl.group.position.z + (dz / d) * minD;
+    }
+  }
+  // pool splash steps
+  if (inPool(f) && Math.hypot(f.vel.x, f.vel.z) > 1.6 && Math.random() < dt * 9) {
+    spawnParticles(f.pos().clone().setY(0.14), 0xb3e5fc, 7, 2.2, 0.55, 3.2, -7, 1.1);
+    spawnRing(f.pos(), 0x81d4fa, 1.7, 0.45, 0.08);
+    if (Math.random() < 0.3) audio.play('splash', { pan: panOf(f), vol: 0.35 });
   }
   // fighter separation
   if (!foe.dead) {
@@ -6071,7 +6421,7 @@ function updateProjectiles(dt: number) {
 /* Pooled explosion visuals (shared geo; per-element materials; flash light pooled) */
 const boomGeo = new THREE.SphereGeometry(1, 20, 14);
 const boomMats = {} as Record<ElementId, THREE.MeshBasicMaterial>;
-for (const el of ['water', 'earth', 'fire', 'air'] as ElementId[])
+for (const el of ALL_ELS)
   boomMats[el] = new THREE.MeshBasicMaterial({ color: ELEMENTS[el].color, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
 interface Boom { mesh: THREE.Mesh; glow: THREE.Sprite; t: number; dur: number; radius: number; active: boolean }
 const boomPool: Boom[] = [];
@@ -6279,7 +6629,7 @@ function refreshMatchup() {
   renderCustomAI();
   renderTourney();
   const me = ELEMENTS[playerEl];
-  const auto = mode === 'story' || mode === 'daily' || mode === 'trials' || mode === 'tourney';
+  const auto = mode === 'story' || mode === 'daily' || mode === 'trials' || mode === 'tourney' || mode === 'bossrush';
   $('opponentGroup').classList.toggle('off', auto || mode === 'online');
   $('diffGroup').classList.toggle('off', auto || mode === 'versus' || mode === 'online');
   $('arenaGroup').classList.toggle('off', auto || (mode === 'online' && online.conn !== null && !online.isHost));
@@ -6292,12 +6642,14 @@ function refreshMatchup() {
     : mode === 'story' ? (storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
     : mode === 'trials' ? 'دمية واقفة • نفّذ التسلسل قبل انتهاء الوقت'
     : mode === 'tourney' ? (tourney && tourney.champion >= 0 ? `البطل: ${tourney.entrants[tourney.champion].name}` : tourney ? `بطولة ${tourney.size} مشاركين — أكمل من الجدول` : 'بطولة إقصائية 4 أو 8 مشاركين')
+    : mode === 'bossrush' ? `السادة الخمسة ثم سيد العناصر${profile.rushBest ? ` • أفضل مرحلة ${profile.rushBest}/6` : ''}`
     : mode === 'daily' ? `خصم اليوم وساحته • ${SEASONAL[seasonalToday()].name}`
     : opponentChoice === 'random' ? 'خصم عشوائي'
     : ELEMENTS[opponentChoice].title + (opponentChoice === playerEl ? ' (مرآة!)' : '');
   let adv = '';
   if (!auto && mode !== 'online' && opponentChoice !== 'random') {
-    if (me.beats === opponentChoice) adv = ' • أفضليتك +25%';
+    if (playerEl === 'spirit' || opponentChoice === 'spirit') adv = ' • الروح محايدة وتطهّر الحالات';
+    else if (me.beats === opponentChoice) adv = ' • أفضليتك +25%';
     else if (ELEMENTS[opponentChoice].beats === playerEl) adv = ' • أفضلية الخصم +25%';
     else if (opponentChoice === playerEl) adv = ' • بلا أفضلية — المهارة تحسم';
   }
@@ -6337,7 +6689,7 @@ function refreshSelectMeta() {
   if (s9) { const ml = masteryLevelOf(profile.mastery[playerEl] || 0); s9.disabled = ml < 5; s9.textContent = ml < 5 ? `${OUTFIT_NAMES[playerEl][1]} (إتقان 5)` : OUTFIT_NAMES[playerEl][1]; }
   const s7 = $('skin7') as HTMLButtonElement;
   if (s7) {
-    const best = Math.max(...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e => masteryLevelOf(profile.mastery[e] || 0)));
+    const best = Math.max(...ALL_ELS.map(e => masteryLevelOf(profile.mastery[e] || 0)));
     s7.disabled = best < 3; s7.textContent = best < 3 ? 'إتقان (إتقان 3)' : 'إتقان';
   }
   buildCards();
@@ -6345,19 +6697,22 @@ function refreshSelectMeta() {
 function buildCards() {
   const wrap = $('cards'); wrap.innerHTML = '';
   (Object.values(ELEMENTS)).forEach(def => {
+    const locked = def.id === 'spirit' && !spiritUnlocked();
     const card = document.createElement('div');
-    card.className = 'card' + (def.id === playerEl ? ' sel' : '');
+    card.className = 'card' + (def.id === playerEl ? ' sel' : '') + (locked ? ' locked' : '');
     card.style.setProperty('--c', def.colorCss);
     card.innerHTML = `<div class="emblem">${def.icon}</div><h3 style="color:${def.colorCss}">${shapeTag(def.id)}${def.title}</h3>
       <div class="role">${def.role}<br/>${def.lightName} • ${def.heavyName}</div>
       <div class="stat"><span>سرعة</span><div class="bar"><i style="width:${def.speed / 6.5 * 100}%"></i></div></div>
       <div class="stat"><span>قوة</span><div class="bar"><i style="width:${def.power / 1.25 * 100}%"></i></div></div>
       <div class="stat"><span>صحة</span><div class="bar"><i style="width:${def.hp / 120 * 100}%"></i></div></div>
-      <div style="font-size:11px;opacity:.85;margin-top:4px">يتفوق على ${ELEMENTS[def.beats].ar} +25%</div>
+      <div style="font-size:11px;opacity:.85;margin-top:4px">${locked ? 'مقفل — أكمل فصل القصة الأول أو بلّغ المستوى 5' : def.id === 'spirit' ? 'محايد ضد العناصر • يطهّر الحالات' : `يتفوق على ${ELEMENTS[def.beats].ar} +25%`}</div>
       <div class="mastery">${masteryTitle(def.id)} • إتقان ${masteryLevelOf(profile.mastery[def.id] || 0)}</div>
       <div class="masteryBar"><i style="width:${clamp(((profile.mastery[def.id] || 0) - masteryXpFor(masteryLevelOf(profile.mastery[def.id] || 0))) / Math.max(1, masteryXpFor(masteryLevelOf(profile.mastery[def.id] || 0) + 1) - masteryXpFor(masteryLevelOf(profile.mastery[def.id] || 0))) * 100, 3, 100)}%"></i></div>`;
     card.addEventListener('click', () => {
-      audio.ensure(); audio.play('uiSelect'); playerEl = def.id;
+      audio.ensure();
+      if (locked) { toast('عنصر الروح مقفل: أكمل الفصل الأول من القصة أو بلّغ المستوى 5 لفتحه'); audio.play('uiBack'); return; }
+      audio.play('uiSelect'); playerEl = def.id;
       document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
       card.classList.add('sel');
       setupStore.save(); refreshMatchup(); refreshSelectMeta(); onlineLobbyUpdate();
@@ -6666,6 +7021,8 @@ function animate() {
       processInputBuffer();
       processP2Buffer();
       updateStoryModifier(dt);
+      updateArenaHazards(dt);
+      updatePillars(dt);
       updateSeasonal(dt);
       updateWeather(dt);
       updateTrials(dt);
@@ -6810,6 +7167,7 @@ const online = {
   stage: 'idle',
   diag: '',
   oppEl: null as ElementId | null,
+  peerV: 0,
   myReady: false,
   oppReady: false,
   started: false,
@@ -6973,11 +7331,15 @@ function refreshOnlineUI() {
 }
 function onlineLobbyUpdate() {
   if (mode !== 'online' || !online.conn?.open || online.started) return;
-  onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
+  onlineSend({ t: 'lobby', el: playerEl, v: 250, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
   refreshOnlineUI();
 }
 function onlineToggleReady() {
   if (!online.conn?.open || online.started) return;
+  if (!online.myReady && playerEl === 'spirit' && online.peerV < 250 && online.conn) {
+    toast('صديقك على نسخة قديمة لا تعرف عنصر الروح — اطلب منه تحديث اللعبة أو اختر عنصراً آخر', 4200);
+    return;
+  }
   online.myReady = !online.myReady;
   audio.ensure(); audio.play('uiConfirm');
   onlineLobbyUpdate();
@@ -7034,7 +7396,7 @@ async function onlineCreateRoom(reuseCode?: string) {
     conn.on('open', () => {
       online.hostWaiting = false;
       setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك والساحة واضغط «أنا جاهز». كنتسنى صديقك يجهز حتى هو.');
-      onlineSend({ t: 'hello', el: playerEl, arena: selectedMap, ready: online.myReady, cos: cosmetics[playerEl] });
+      onlineSend({ t: 'hello', el: playerEl, v: 250, arena: selectedMap, ready: online.myReady, cos: cosmetics[playerEl] });
       refreshOnlineUI(); refreshMatchup();
     });
   });
@@ -7091,7 +7453,7 @@ async function onlineJoinRoom(codeRaw: string, attempt = 0) {
     conn.on('open', () => {
       clearOnlineTimers();
       setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك واضغط «أنا جاهز». الساحة يختارها المضيف.');
-      onlineSend({ t: 'hello', el: playerEl, ready: online.myReady, cos: cosmetics[playerEl] });
+      onlineSend({ t: 'hello', el: playerEl, v: 250, ready: online.myReady, cos: cosmetics[playerEl] });
       refreshOnlineUI(); refreshMatchup();
     });
     if (online.joinTimeout) clearTimeout(online.joinTimeout);
@@ -7265,7 +7627,8 @@ function onOnlineMsg(msg: Record<string, unknown>) {
     return;
   }
   if (msg.t === 'hello' || msg.t === 'lobby') {
-    if (typeof msg.el === 'string') online.oppEl = msg.el as ElementId;
+    if (typeof msg.el === 'string' && ELEMENTS[msg.el as ElementId]) online.oppEl = msg.el as ElementId;
+    online.peerV = typeof msg.v === 'number' ? msg.v : 0;
     online.oppReady = !!msg.ready;
     if (msg.cos) online.oppCosmetic = validCosmetic(msg.cos);
     if (!online.isHost && typeof msg.arena === 'string' && msg.arena !== 'random') {
@@ -7273,7 +7636,7 @@ function onOnlineMsg(msg: Record<string, unknown>) {
       setMap(selectedMap);
       document.querySelectorAll('#arenaGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === selectedMap));
     }
-    if (msg.t === 'hello') onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
+    if (msg.t === 'hello') onlineSend({ t: 'lobby', el: playerEl, v: 250, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
     if (online.oppEl) {
       setOnlineStage('connected', online.oppReady
         ? `صديقك جاهز بـ${ELEMENTS[online.oppEl].title}! ${online.myReady ? 'كنبداو…' : 'اضغط «أنا جاهز» باش تبدا المباراة.'}`
@@ -7789,9 +8152,9 @@ function movesHTML(el: ElementId): string {
   const d = ELEMENTS[el];
   const pad = padIndex !== null ? navigator.getGamepads?.()[padIndex] : null;
   const names = pad ? padButtonNames(pad.id) : padButtonNames('xbox');
-  const specialName = { water: 'أشواك الجليد (ضرر + إبطاء)', earth: 'درع الصخر (دفاع قوي 4 ثوانٍ)', fire: 'نيزك ناري (انفجار ضخم)', air: 'دوّامة الرفع (رفع + جذب)' }[el];
+  const specialName = { water: 'أشواك الجليد (ضرر + إبطاء)', earth: 'درع الصخر (دفاع قوي 4 ثوانٍ)', fire: 'نيزك ناري (انفجار ضخم)', air: 'دوّامة الرفع (رفع + جذب)', spirit: 'سلاسل الأرواح (انفجار + إبطاء)' }[el];
   return `
-    <b>${d.title}</b> — يتفوق على ${ELEMENTS[d.beats].ar} (+25% ضرر)<br/>
+    <b>${d.title}</b> — ${d.id === 'spirit' ? 'محايد ضد العناصر، يطهّر الحالات ويمتص طاقة' : `يتفوق على ${ELEMENTS[d.beats].ar} (+25% ضرر)`}<br/>
     <b>خفيف</b> ${d.lightName}: J / زر خفيف / ${names[2]} — ثلاث ضربات متتالية = ضربة ختامية، وعن قرب = لكم ثم إمساك ورمي<br/>
     <b>قوي</b> ${d.heavyName}: K / زر قوي / ${names[3]} (18 طاقة)<br/>
     <b>خاص</b> ${specialName}: I / زر خاص / ${names[5]} (30 طاقة)<br/>
@@ -8073,22 +8436,22 @@ pillGroup('skinGroup', v => {
 /* Restore last versus setup (validated; locked skins/difficulty fall back safely) */
 {
   const saved = setupStore.load();
-  const els: ElementId[] = ['water', 'earth', 'fire', 'air'];
-  if (els.includes(saved.playerEl as ElementId)) playerEl = saved.playerEl as ElementId;
+  const els: ElementId[] = ALL_ELS;
+  if (els.includes(saved.playerEl as ElementId) && (saved.playerEl !== 'spirit' || spiritUnlocked())) playerEl = saved.playerEl as ElementId;
   if (saved.opponentChoice === 'random' || els.includes(saved.opponentChoice as ElementId)) opponentChoice = saved.opponentChoice as ElementId | 'random';
   if (['easy', 'normal', 'hard', 'master'].includes(saved.userDifficulty)) {
     userDifficulty = saved.userDifficulty as Difficulty;
     if (userDifficulty === 'master' && progress.wins < 3) userDifficulty = 'normal';
     difficulty = userDifficulty;
   }
-  if (['duel', 'versus', 'story', 'survival', 'training', 'daily', 'trials', 'tourney'].includes(saved.mode)) mode = saved.mode as typeof mode;
-  if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'random'].includes(saved.selectedMap)) {
+  if (['duel', 'versus', 'story', 'survival', 'training', 'daily', 'trials', 'tourney', 'bossrush'].includes(saved.mode)) mode = saved.mode as typeof mode;
+  if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls', 'random'].includes(saved.selectedMap)) {
     selectedMap = saved.selectedMap as MapId | 'random';
     if (selectedMap !== 'random') setMap(selectedMap);
   }
   const skinReq: Record<number, number> = { 1: 1, 2: 5, 3: 8, 4: 12, 5: 16 };
   const sv = parseInt(saved.skinVariant || '0', 10);
-  const bestMastery = Math.max(...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e => masteryLevelOf(profile.mastery[e] || 0)));
+  const bestMastery = Math.max(...ALL_ELS.map(e => masteryLevelOf(profile.mastery[e] || 0)));
   const myMastery = masteryLevelOf(profile.mastery[playerEl] || 0);
   if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv]) || (sv === 6 && profileLevel() >= 5) || (sv === 7 && bestMastery >= 3) || (sv === 8 && myMastery >= 2) || (sv === 9 && myMastery >= 5)) skinVariant = sv;
   const mark = (groupId: string, v: string) => {
@@ -8198,6 +8561,14 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get skinVariant() { return skinVariant; },
   /* Round 14 hooks */
   get cosmetics() { return JSON.parse(JSON.stringify(cosmetics)); },
+  /* Round 15 hooks */
+  spiritUnlocked, showModDraft, damageCrates,
+  get runMod() { return { ...runMod }; },
+  setRunMod(id: RunModId) { runMod.id = id; runMod.name = MOD_POOL.find(m => m.id === id)?.name ?? ''; },
+  get rush() { return { stage: rushStage, carryHp: rushCarryHp, best: profile.rushBest, bestTime: profile.rushBestTime, clears: profile.rushClears, time: rushStartAt ? rushTimeTxt() : '' }; },
+  setRushStage(n: number) { rushStage = n; },
+  get pillars() { return pillars.map(pl => ({ hp: pl.hp, alive: pl.alive, fall: pl.fall })); },
+  get pool() { return { visible: poolMesh.visible, playerIn: player ? inPool(player) : false }; },
   setCosmetic(el: ElementId, patch: Partial<Cosmetic>) { cosmetics[el] = validCosmetic({ ...cosmetics[el], ...patch }); saveCosmetics(); renderCosmetics(); previewFighter?.applyCosmetics(cosmetics[playerEl]); return cosmetics[el]; },
   get customAI() { return { ...customAI, preset: aiPresetName() }; },
   setCustomAI(patch: Partial<CustomAI>) { Object.assign(customAI, patch); saveCustomAI(); renderCustomAI(); return { ...customAI }; },
