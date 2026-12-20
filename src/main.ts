@@ -22,13 +22,13 @@ const ICONS: Record<ElementId, string> = {
   air: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff59d" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M2 13h14a3 3 0 1 1-3 3"/><path d="M4 18h7"/></svg>',
 };
 const ELEMENTS: Record<ElementId, ElementDef> = {
-  water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb?v=3', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
+  water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb?v=4', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
     recolor: [['outfit', 0x1565c0], ['shoes', 0x0d47a1], ['hair', 0x263238]], icon: ICONS.water, lightName: 'سوط الماء', heavyName: 'الموجة العاتية' },
-  earth: { id: 'earth', ar: 'الأرض', title: 'سيد الأرض', role: 'صخور ثقيلة وضرر هائل', color: 0x689f38, colorCss: '#9ccc65', soft: 0xd7ccc8, model: 'models/earth.glb?v=3', height: 1.92, speed: 4.6, power: 1.18, hp: 118, beats: 'water',
+  earth: { id: 'earth', ar: 'الأرض', title: 'سيد الأرض', role: 'صخور ثقيلة وضرر هائل', color: 0x689f38, colorCss: '#9ccc65', soft: 0xd7ccc8, model: 'models/earth.glb?v=4', height: 1.92, speed: 4.6, power: 1.18, hp: 118, beats: 'water',
     recolor: [['wrapper', 0x33691e], ['drape', 0x4e342e], ['briefs', 0x3e2723], ['beaded', 0xffb300], ['sandal', 0x4e342e]], icon: ICONS.earth, lightName: 'رمي الصخور', heavyName: 'ثوران الصخور' },
-  fire: { id: 'fire', ar: 'النار', title: 'سيد النار', role: 'كرات نار وانفجارات', color: 0xf4511e, colorCss: '#ff8a65', soft: 0xffccbc, model: 'models/fire.glb?v=3', height: 1.9, speed: 5.1, power: 1.1, hp: 104, beats: 'air',
+  fire: { id: 'fire', ar: 'النار', title: 'سيد النار', role: 'كرات نار وانفجارات', color: 0xf4511e, colorCss: '#ff8a65', soft: 0xffccbc, model: 'models/fire.glb?v=4', height: 1.9, speed: 5.1, power: 1.1, hp: 104, beats: 'air',
     recolor: [['singlet', 0xb71c1c], ['shorts fabric', 0x4a148c], ['gloves', 0xe65100], ['sneaker leather', 0xbf360c]], icon: ICONS.fire, lightName: 'كرة النار', heavyName: 'الانفجار الناري' },
-  air: { id: 'air', ar: 'الهواء', title: 'سيد الهواء', role: 'سرعة وإعصار وقفز مزدوج', color: 0xf9a825, colorCss: '#fff59d', soft: 0xfffde7, model: 'models/air.glb?v=3', height: 1.8, speed: 6.2, power: 0.88, hp: 94, beats: 'earth',
+  air: { id: 'air', ar: 'الهواء', title: 'سيد الهواء', role: 'سرعة وإعصار وقفز مزدوج', color: 0xf9a825, colorCss: '#fff59d', soft: 0xfffde7, model: 'models/air.glb?v=4', height: 1.8, speed: 6.2, power: 0.88, hp: 94, beats: 'earth',
     recolor: [['outfit', 0xf9a825], ['hair', 0x212121]], icon: ICONS.air, lightName: 'شفرة الريح', heavyName: 'الإعصار' },
 };
 const ARENA_R = 15.5;
