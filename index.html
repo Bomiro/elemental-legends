@@ -4,7 +4,23 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
 <title>أسطورة العناصر | Elemental Legends</title>
-<meta name="description" content="لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء"/>
+<meta name="description" content="لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء — 4 مقاتلين واقعيين، 7 ساحات، قصة وبقاء وتحدي يومي، ويد تحكم مدعومة"/>
+<meta name="theme-color" content="#0b0e1a"/>
+<link rel="manifest" href="manifest.webmanifest"/>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta property="og:type" content="website"/>
+<meta property="og:title" content="أسطورة العناصر | Elemental Legends"/>
+<meta property="og:description" content="قاتل بمهارات الماء والأرض والنار والهواء في 7 ساحات واقعية — مجاناً في المتصفح"/>
+<meta property="og:url" content="https://elemental-legends.vercel.app/"/>
+<meta property="og:image" content="https://elemental-legends.vercel.app/og.jpg"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="أسطورة العناصر | Elemental Legends"/>
+<meta name="twitter:description" content="لعبة قتال عناصر ثلاثية الأبعاد في المتصفح"/>
+<meta name="twitter:image" content="https://elemental-legends.vercel.app/og.jpg"/>
 <style>
 @font-face{font-family:'Cairo';src:url('fonts/cairo-arabic.woff2') format('woff2');font-weight:400 1000;font-display:swap}
 :root{--btnScale:1;--btnOpacity:.92}
@@ -205,6 +221,43 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
 #endStats .st span{font-size:13px;opacity:.88}
 .moveList{text-align:right;line-height:2;font-size:15.5px}
 .moveList b{color:#ffd54f}
+/* ---------- Round 4: achievements / story / a11y / share ---------- */
+body.bigHud .fighterHud .name{font-size:21px}body.bigHud #timer{font-size:46px}body.bigHud .hpWrap{height:30px}
+body.bigHud #roundLabel{font-size:16px}body.bigHud #combo .n{font-size:68px}body.bigHud .portrait{width:44px;height:44px;flex-basis:44px}
+body.bigHud .portrait svg{width:27px;height:27px}body.bigHud #skillHint{font-size:16px}
+#fpsCounter{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));left:10px;z-index:65;background:rgba(8,11,26,.75);border:1px solid rgba(255,255,255,.35);border-radius:9px;padding:3px 10px;font-size:13px;font-weight:800;direction:ltr;pointer-events:none}
+#unlockWrap{width:min(520px,92vw);text-align:center}
+#unlockText{font-size:13px;color:#ffd54f;text-shadow:0 1px 6px #000;font-weight:800;background:rgba(8,11,26,.62);border-radius:99px;padding:2px 14px;display:inline-block}
+#winsLine{background:rgba(8,11,26,.55);border-radius:99px;padding:1px 14px}
+#unlockBarWrap{height:8px;background:rgba(255,255,255,.16);border-radius:99px;overflow:hidden;margin-top:3px;border:1px solid rgba(255,255,255,.25)}
+#unlockBar{height:100%;width:0%;background:linear-gradient(90deg,#ff9800,#ffd54f);border-radius:99px;transition:width .5s}
+#shareRow{display:flex;gap:9px;justify-content:center;margin-top:9px;flex-wrap:wrap}
+.shareBtn{border:1.5px solid rgba(255,255,255,.5);cursor:pointer;font-family:inherit;font-size:15px;font-weight:800;color:#fff;padding:9px 22px;border-radius:99px;background:rgba(10,14,30,.68);display:flex;align-items:center;gap:8px;backdrop-filter:blur(5px)}
+.shareBtn svg{width:18px;height:18px}
+.shareBtn:hover{background:rgba(255,152,0,.55)}
+#updateBanner{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:80;background:linear-gradient(135deg,#ff9800,#e53935);color:#fff;font-family:inherit;font-weight:900;font-size:16px;border:0;border-radius:99px;padding:12px 28px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.achGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:right}
+@media (max-width:480px){.achGrid{grid-template-columns:1fr}}
+.ach{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.16);border-radius:14px;padding:8px 11px}
+.ach.got{border-color:#ffd54f;background:rgba(255,213,79,.1);box-shadow:0 0 16px rgba(255,213,79,.22)}
+.ach.locked{opacity:.52;filter:grayscale(.7)}
+.ach .ic{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.25),rgba(6,9,22,.85));border:2px solid #ffd54f}
+.ach .ic svg{width:22px;height:22px}
+.ach b{display:block;font-size:15px}.ach span{font-size:11.5px;opacity:.88;line-height:1.55;display:block}
+.ach .when{color:#ffd54f;font-size:11.5px;font-weight:800}
+#storyOverlay{background:linear-gradient(180deg,rgba(4,6,16,.18),transparent 42%,rgba(4,6,16,.82));justify-content:flex-end;padding-bottom:calc(26px + env(safe-area-inset-bottom));backdrop-filter:none}
+#storyCard{width:min(680px,94vw);background:linear-gradient(165deg,rgba(20,26,52,.94),rgba(8,11,26,.96));border:2px solid var(--sc,#ffd54f);border-radius:22px;padding:18px 22px 16px;text-align:right;box-shadow:0 24px 60px rgba(0,0,0,.65),0 0 34px var(--sc,#ffd54f);animation:storyIn .45s cubic-bezier(.16,1.4,.36,1)}
+@keyframes storyIn{from{transform:translateY(46px);opacity:0}to{transform:none;opacity:1}}
+#storyWho{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:900}
+#storyWho .portrait{width:44px;height:44px;flex-basis:44px}
+#storyWho .portrait svg{width:27px;height:27px}
+#storyStage{font-size:13px;color:#ffd54f;font-weight:800}
+#storyText{font-size:clamp(17px,2.6vw,21px);line-height:1.95;margin:9px 0 14px;min-height:64px}
+#storyBtns{display:flex;gap:10px;justify-content:flex-start}
+#storyBtns .bigBtn{min-width:170px;padding:11px 30px;font-size:18px}
+#storyBtns .ghostBtn{min-width:130px;padding:10px 26px}
+body.reduceFlash #flash{display:none}
+@media (max-width:640px){body.bigHud .fighterHud .name{font-size:15px}body.bigHud #timer{font-size:34px}body.bigHud .hpWrap{height:22px}body.bigHud .portrait{width:32px;height:32px;flex-basis:32px}}
 </style>
 </head>
 <body>
@@ -213,6 +266,8 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
 <div id="flash"></div>
 <div id="dmgVignette"></div>
 <div id="toast"></div>
+<div id="fpsCounter" class="hidden">FPS --</div>
+<button id="updateBanner" class="hidden">يوجد تحديث جديد — اضغط لإعادة التحميل</button>
 
 <div id="loading">
   <div class="ring"></div>
@@ -227,6 +282,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
   <div id="title"><h1>أسطورة العناصر</h1><div class="orn"><i></i><b></b><i></i></div><p>اختر عنصرك… وقاتل سيد العنصر المضاد</p></div>
   <div style="flex:1"></div>
   <div id="winsLine"></div>
+  <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
   <div id="cards"></div>
   <div id="advantage">دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء</div>
   <div id="options">
@@ -251,6 +307,11 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button></div>
   </div>
   <button id="startBtn">ابدأ القتال</button>
+  <div id="shareRow">
+    <button class="shareBtn" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>شارك اللعبة</button>
+    <button class="shareBtn hidden" id="installBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12M6.5 10L12 15.5 17.5 10M4 20h16"/></svg>ثبّتها كتطبيق</button>
+    <button class="shareBtn" id="achBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z"/></svg>الإنجازات</button>
+  </div>
   <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار</div>
 </div>
 
@@ -309,6 +370,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
   <div id="endStats"></div>
   <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
   <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
+  <button class="ghostBtn" id="shareBtn2">شارك اللعبة مع صحابك</button>
 </div>
 
 <button id="gearBtn" aria-label="الإعدادات"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
@@ -325,6 +387,10 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
     <div class="setRow"><span>المؤثرات الصوتية</span><input type="range" id="setSfx" min="0" max="100" step="5"><span class="val" id="valSfx"></span></div>
     <div class="setRow"><span>قفل على العدو (الكاميرا تواجهه)</span><button class="toggle on" id="setLockOn" aria-label="تتبع الخصم"></button></div>
     <div class="setRow"><span>توهّج سينمائي (Bloom)</span><button class="toggle on" id="setBloom" aria-label="التوهج"></button></div>
+    <div class="setRow"><span>أجواء الساحة (شلال/حمم/رياح)</span><input type="range" id="setAmbient" min="0" max="100" step="5"><span class="val" id="valAmbient"></span></div>
+    <div class="setRow"><span>تقليل الومضات</span><button class="toggle" id="setReduceFlash" aria-label="تقليل الومضات"></button></div>
+    <div class="setRow"><span>نص HUD أكبر</span><button class="toggle" id="setBigHud" aria-label="نص أكبر"></button></div>
+    <div class="setRow"><span>عداد FPS</span><button class="toggle" id="setFps" aria-label="عداد الإطارات"></button></div>
     <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
     <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
     <div class="setRow"><span>اهتزاز يد التحكم</span><button class="toggle on" id="setPadVib" aria-label="اهتزاز يد التحكم"></button></div>
@@ -335,6 +401,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
     </div>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;align-items:center">
       <button class="bigBtn" id="editLayoutBtn">تخصيص مواضع الأزرار</button>
+      <button class="ghostBtn" id="achBtn2">الإنجازات</button>
       <button class="ghostBtn" id="settingsClose">إغلاق</button>
     </div>
   </div>
@@ -353,6 +420,23 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
     <h2>كيفاش تلعب؟</h2>
     <div class="moveList" id="tutorialList"></div>
     <div style="text-align:center;margin-top:14px"><button class="bigBtn" id="tutorialClose">فهمت، هيّا نقاتل!</button></div>
+  </div>
+</div>
+
+<div id="achOverlay" class="overlay hidden">
+  <div class="panel" style="width:min(640px,94vw)">
+    <h2>الإنجازات</h2>
+    <p id="achCount" style="margin-bottom:14px"></p>
+    <div class="achGrid" id="achGrid"></div>
+    <div style="text-align:center;margin-top:16px"><button class="bigBtn" id="achClose">إغلاق</button></div>
+  </div>
+</div>
+
+<div id="storyOverlay" class="overlay hidden">
+  <div id="storyCard">
+    <div id="storyWho"><span class="portrait" id="storyPortrait"></span><span id="storyName"></span><span id="storyStage"></span></div>
+    <div id="storyText"></div>
+    <div id="storyBtns"><button class="bigBtn" id="storyNext">التالي</button><button class="ghostBtn" id="storySkip">تخطي</button></div>
   </div>
 </div>
 
