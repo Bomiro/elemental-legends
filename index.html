@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
+<title>أسطورة العناصر | Elemental Legends</title>
+<meta name="description" content="لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء"/>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0b0e1a;font-family:system-ui,'Segoe UI',Tahoma,Arial,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0}
+canvas{display:block}
+.hidden{display:none!important}
+/* ---------- Loading ---------- */
+#loading{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 35%,#2a2140,#0b0e1a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:60;text-align:center;padding:20px}
+#loading .ring{width:92px;height:92px;border-radius:50%;border:4px solid rgba(255,255,255,.12);border-top-color:#ffb347;border-right-color:#4fc3f7;border-bottom-color:#81c784;border-left-color:#fff3b0;animation:spin 1.1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loadBarWrap{width:min(340px,80vw);height:10px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
+#loadBar{height:100%;width:0%;background:linear-gradient(90deg,#4fc3f7,#81c784,#ffb347,#ff7043);border-radius:99px;transition:width .25s}
+#loadText{font-size:17px;opacity:.92}
+/* ---------- Select ---------- */
+#select{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,8,20,.55),transparent 32%,transparent 52%,rgba(5,8,20,.82) 88%)}
+#title{text-align:center;margin-top:2vh;pointer-events:none;text-shadow:0 3px 18px rgba(0,0,0,.8)}
+#title h1{margin:0;font-size:clamp(34px,7vw,64px);letter-spacing:.5px;background:linear-gradient(90deg,#7fd4ff,#a5d6a7,#ffd54f,#ff8a65);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(0,0,0,.65))}
+#title p{margin:2px 0 0;font-size:clamp(13px,2.4vw,18px);opacity:.95}
+#cards{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;width:100%;max-width:880px}
+.card{width:clamp(128px,21vw,190px);background:rgba(10,14,30,.72);border:2px solid rgba(255,255,255,.18);border-radius:18px;padding:10px 10px 8px;cursor:pointer;text-align:center;backdrop-filter:blur(6px);transition:transform .15s,border-color .15s,box-shadow .15s}
+.card:hover{transform:translateY(-3px)}
+.card.sel{border-color:var(--c);box-shadow:0 0 22px var(--c),inset 0 0 18px rgba(255,255,255,.06);transform:translateY(-5px) scale(1.03)}
+.card svg{width:46px;height:46px}
+.card h3{margin:2px 0 0;font-size:20px}
+.card .role{font-size:12px;opacity:.85;min-height:28px}
+.stat{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:3px}
+.stat span{width:34px;text-align:right;opacity:.85}
+.stat .bar{flex:1;height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
+.stat .bar i{display:block;height:100%;background:var(--c);border-radius:99px}
+#options{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px;max-width:920px}
+.pillgroup{display:flex;background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:3px;backdrop-filter:blur(6px)}
+.pillgroup button{border:0;background:transparent;color:#dfe6ff;padding:7px 13px;border-radius:99px;font-size:14px;cursor:pointer;font-family:inherit}
+.pillgroup button.on{background:linear-gradient(135deg,#ff8a3d,#e65100);color:#fff;font-weight:700}
+.pillgroup button:disabled{opacity:.38;cursor:not-allowed}
+.mapDot{display:inline-block;width:13px;height:13px;border-radius:4px;margin-left:5px;vertical-align:-2px;border:1px solid rgba(255,255,255,.6)}
+.optlabel{font-size:13px;opacity:.9;text-shadow:0 1px 6px #000}
+#startBtn{margin-top:12px;border:0;cursor:pointer;font-family:inherit;font-size:clamp(20px,3.4vw,27px);font-weight:800;color:#fff;padding:14px 58px;border-radius:99px;background:linear-gradient(135deg,#ff9800,#e53935);box-shadow:0 8px 30px rgba(229,57,53,.55),inset 0 1px 0 rgba(255,255,255,.4);transition:transform .12s}
+#startBtn:hover{transform:scale(1.05)}
+#startBtn:disabled{opacity:.5}
+#advantage{margin-top:8px;font-size:13px;background:rgba(10,14,30,.65);padding:6px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.16)}
+#help{margin-top:7px;font-size:12.5px;opacity:.88;text-align:center;text-shadow:0 1px 5px #000;max-width:900px;line-height:1.7}
+#winsLine{font-size:13px;color:#ffd54f;text-shadow:0 1px 6px #000}
+@media (max-height:640px){#title h1{font-size:30px}.card{padding:6px}.card svg{width:32px;height:32px}.card .role{display:none}#help{display:none}}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;z-index:30;pointer-events:none}
+#topBar{position:absolute;top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:flex-start;gap:10px;direction:ltr}
+.fighterHud{flex:1;min-width:0}
+.fighterHud .name{font-size:15px;font-weight:800;text-shadow:0 2px 8px #000;display:flex;gap:6px;align-items:center}
+.fighterHud.right .name{flex-direction:row-reverse;text-align:right}
+.hpWrap{height:20px;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.75);border-radius:6px;overflow:hidden;transform:skewX(-12deg);margin-top:3px}
+.fighterHud.right .hpWrap{transform:skewX(12deg)}
+.hpFill{height:100%;width:100%;background:linear-gradient(180deg,#b9f6ca,#00c853);transition:width .18s}
+.hpFill.low{background:linear-gradient(180deg,#ffcdd2,#d50000)}
+.fighterHud.right .hpFill{float:right}
+.miniWrap{height:9px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.5);border-radius:5px;overflow:hidden;margin-top:4px;transform:skewX(-12deg)}
+.fighterHud.right .miniWrap{transform:skewX(12deg)}
+.energyFill{height:100%;width:0%;background:linear-gradient(90deg,#40c4ff,#b388ff,#ffea00);transition:width .15s}
+.energyFill.full{animation:pulse .55s ease-in-out infinite alternate}
+@keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.9)}}
+.stamFill{height:100%;width:100%;background:#ffd54f;transition:width .1s}
+.fighterHud.right .energyFill,.fighterHud.right .stamFill{float:right}
+.pips{display:flex;gap:5px;margin-top:5px}
+.fighterHud.right .pips{flex-direction:row-reverse}
+.pip{width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:transparent}
+.pip.won{background:#ffd54f;box-shadow:0 0 10px #ffd54f}
+#timerBox{text-align:center;min-width:64px}
+#timer{font-size:34px;font-weight:900;text-shadow:0 3px 10px #000;line-height:1}
+#roundLabel{font-size:12px;opacity:.95;text-shadow:0 1px 5px #000}
+#combo{position:absolute;top:22%;right:5%;text-align:center;opacity:0;transform:scale(.8);transition:opacity .15s,transform .15s;text-shadow:0 3px 12px #000}
+#combo.show{opacity:1;transform:scale(1)}
+#combo .n{font-size:52px;font-weight:900;color:#ffd54f;line-height:1}
+#combo .t{font-size:16px;font-weight:700}
+#announce{position:absolute;top:34%;left:0;right:0;text-align:center;font-size:clamp(40px,9vw,84px);font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,.85);opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s;pointer-events:none}
+#announce.show{opacity:1;transform:scale(1)}
+#dmgLayer{position:absolute;inset:0;overflow:hidden}
+.dmg{position:absolute;font-weight:900;text-shadow:0 2px 6px #000;transform:translate(-50%,-50%);animation:dmgUp .85s ease-out forwards;pointer-events:none}
+@keyframes dmgUp{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-64px}}
+#sysBtns{position:absolute;top:calc(118px + env(safe-area-inset-top));left:10px;display:flex;gap:8px;pointer-events:auto}
+.sysBtn{width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(10,14,30,.6);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.sysBtn svg{width:21px;height:21px}
+#skillHint{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:12.5px;background:rgba(0,0,0,.45);padding:5px 14px;border-radius:99px;white-space:nowrap}
+@media (pointer:coarse){#skillHint{display:none}#help{display:none}}
+@media (max-width:640px){
+  #title h1{font-size:32px}#title p{font-size:13px}
+  .card{width:44vw;padding:7px 8px 6px;border-radius:14px}
+  .card svg{width:30px;height:30px}.card h3{font-size:16px}
+  .card .role{display:none}.stat{font-size:10px;margin-top:2px}
+  #advantage{font-size:11.5px;padding:5px 10px}
+  .pillgroup button{padding:6px 9px;font-size:12.5px}
+  .optlabel{font-size:12px}
+  #startBtn{font-size:21px;padding:12px 44px;margin-top:9px}
+  #options{gap:5px;margin-top:7px}
+  .fighterHud .name{font-size:11.5px;flex-wrap:wrap}
+  #timer{font-size:26px}#timerBox{min-width:48px}
+  .hpWrap{height:16px}
+  #sysBtns{top:calc(128px + env(safe-area-inset-top))}
+  .sysBtn{width:38px;height:38px}
+}
+/* ---------- Touch controls ---------- */
+#touch{position:fixed;inset:0;z-index:35;pointer-events:none}
+#joyBase{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.3);pointer-events:auto;touch-action:none}
+#joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.32);border:2px solid rgba(255,255,255,.65);transform:translate(-50%,-50%)}
+.tbtn{position:absolute;width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(10,14,30,.55);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;pointer-events:auto;touch-action:none;backdrop-filter:blur(3px);font-family:inherit}
+.tbtn svg{width:27px;height:27px}
+.tbtn small{font-size:10px;line-height:1}
+.tbtn:active,.tbtn.held{background:rgba(255,152,0,.75)}
+.tbtn.cd{opacity:.42}
+.tbtn.ultReady{border-color:#ffea00;box-shadow:0 0 18px #ffea00;animation:pulse .5s infinite alternate}
+#btnLight{right:calc(96px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:76px;height:76px}
+#btnHeavy{right:calc(20px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:70px;height:70px}
+#btnBlock{right:calc(112px + env(safe-area-inset-right));bottom:calc(122px + env(safe-area-inset-bottom))}
+#btnJump{right:calc(28px + env(safe-area-inset-right));bottom:calc(186px + env(safe-area-inset-bottom));width:56px;height:56px}
+#btnDash{left:calc(158px + env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));width:58px;height:58px}
+#btnUlt{right:calc(104px + env(safe-area-inset-right));bottom:calc(200px + env(safe-area-inset-bottom));width:62px;height:62px}
+@media (pointer:fine){#touch{display:none}}
+/* ---------- Overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(4,6,16,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;backdrop-filter:blur(5px)}
+.overlay h2{margin:0;font-size:clamp(34px,7vw,58px);text-shadow:0 4px 20px #000}
+.overlay p{margin:0;font-size:17px;opacity:.95}
+.bigBtn{border:0;cursor:pointer;font-family:inherit;font-size:20px;font-weight:800;color:#fff;padding:13px 44px;border-radius:99px;background:linear-gradient(135deg,#ff9800,#e53935);box-shadow:0 8px 26px rgba(229,57,53,.5);min-width:250px}
+.ghostBtn{border:2px solid rgba(255,255,255,.6);cursor:pointer;font-family:inherit;font-size:17px;font-weight:700;color:#fff;padding:11px 40px;border-radius:99px;background:rgba(255,255,255,.08);min-width:250px}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:20;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.5) 100%)}
+#flash{position:fixed;inset:0;pointer-events:none;z-index:25;background:#fff;opacity:0}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div id="loading">
+  <div class="ring"></div>
+  <div style="font-size:30px;font-weight:900">أسطورة العناصر</div>
+  <div id="loadBarWrap"><div id="loadBar"></div></div>
+  <div id="loadText">كنحمّل المقاتلين…</div>
+</div>
+
+<div id="select" class="hidden">
+  <div id="title"><h1>أسطورة العناصر</h1><p>اختر عنصرك… وقاتل سيد العنصر المضاد</p></div>
+  <div style="flex:1"></div>
+  <div id="winsLine"></div>
+  <div id="cards"></div>
+  <div id="advantage">دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء</div>
+  <div id="options">
+    <span class="optlabel">الصعوبة</span>
+    <div class="pillgroup" id="diffGroup">
+      <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
+    </div>
+    <span class="optlabel">النمط</span>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="training">تدريب</button></div>
+    <span class="optlabel">الساحة</span>
+    <div class="pillgroup" id="arenaGroup">
+      <button data-v="balance" class="on"><i class="mapDot" style="background:linear-gradient(135deg,#ff9e57,#b85c7a)"></i>التوازن</button>
+      <button data-v="water"><i class="mapDot" style="background:linear-gradient(135deg,#4fc3f7,#1565c0)"></i>الماء</button>
+      <button data-v="earth"><i class="mapDot" style="background:linear-gradient(135deg,#a1887f,#33691e)"></i>الأرض</button>
+      <button data-v="fire"><i class="mapDot" style="background:linear-gradient(135deg,#ff7043,#7f0000)"></i>النار</button>
+      <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
+      <button data-v="random">عشوائي</button>
+    </div>
+    <span class="optlabel">الهالة</span>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button></div>
+  </div>
+  <button id="startBtn">ابدأ القتال</button>
+  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا</div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="topBar">
+    <div class="fighterHud" id="hudP">
+      <div class="name"><span id="nameP">أنت</span><span id="advP"></span></div>
+      <div class="hpWrap"><div class="hpFill" id="hpP"></div></div>
+      <div class="miniWrap"><div class="energyFill" id="enP"></div></div>
+      <div class="miniWrap" style="height:6px"><div class="stamFill" id="stP"></div></div>
+      <div class="pips" id="pipsP"><div class="pip"></div><div class="pip"></div></div>
+    </div>
+    <div id="timerBox"><div id="timer">99</div><div id="roundLabel">الجولة 1</div></div>
+    <div class="fighterHud right" id="hudE">
+      <div class="name"><span id="nameE">الخصم</span><span id="advE"></span></div>
+      <div class="hpWrap"><div class="hpFill" id="hpE"></div></div>
+      <div class="miniWrap"><div class="energyFill" id="enE"></div></div>
+      <div class="miniWrap" style="height:6px"><div class="stamFill" id="stE"></div></div>
+      <div class="pips" id="pipsE"><div class="pip"></div><div class="pip"></div></div>
+    </div>
+  </div>
+  <div id="sysBtns">
+    <button class="sysBtn" id="pauseBtn" aria-label="إيقاف"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg></button>
+    <button class="sysBtn" id="muteBtn" aria-label="الصوت"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="muteWaves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="combo"><div class="n" id="comboN">2</div><div class="t">ضربة متتالية!</div></div>
+  <div id="announce"></div>
+  <div id="dmgLayer"></div>
+  <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U حالة الأفاتار</div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button class="tbtn" id="btnLight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20 L16 8"/><path d="M14 4l6 6-3 1-4-4z" fill="currentColor" stroke="none"/></svg><small>خفيف</small></button>
+  <button class="tbtn" id="btnHeavy"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4-4 6-4 10a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.3 1.2-1 2-2 2.5C13.6 7 13.4 4 12 2z"/></svg><small>قوي</small></button>
+  <button class="tbtn" id="btnBlock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><small>صدّ</small></button>
+  <button class="tbtn" id="btnJump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V6M6 11l6-6 6 6"/></svg><small>قفز</small></button>
+  <button class="tbtn" id="btnDash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 8h9M3 12h13M3 16h9M15 6l6 6-6 6"/></svg><small>اندفاع</small></button>
+  <button class="tbtn" id="btnUlt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.2L21 10l-6.8 1.8L12 18l-2.2-6.2L3 10l6.8-1.8z"/><circle cx="12" cy="20.5" r="1.6"/></svg><small>أفاتار</small></button>
+</div>
+
+<div id="pauseOverlay" class="overlay hidden">
+  <h2>إيقاف مؤقت</h2>
+  <button class="bigBtn" id="resumeBtn">متابعة</button>
+  <button class="ghostBtn" id="restartBtn">إعادة المباراة</button>
+  <button class="ghostBtn" id="quitBtn">تغيير العنصر</button>
+</div>
+
+<div id="endOverlay" class="overlay hidden">
+  <h2 id="endTitle">النصر!</h2>
+  <p id="endSub"></p>
+  <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
+  <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
