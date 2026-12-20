@@ -5,7 +5,8 @@
 
 A 3D browser fighting game: pick your element, duel an AI master in 7 arenas
 (balance, water/ice, earth canyon, volcanic, sky, night, spirit world), best of 3 rounds.
-Modes: duel, story ladder, survival, training, daily challenge. Gamepad supported.
+Modes: duel, story ladder (dialogue intros + boss cinematic), survival, training, daily challenge.
+Achievements, share button, installable PWA with offline play. Gamepad supported.
 
 - Stack: TypeScript + Vite + Three.js
 - Characters: realistic rigged humans from Ara 3D Gen (MakeHuman CC0) — see CREDITS.md
