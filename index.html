@@ -579,6 +579,20 @@ body.fightText-hidden #guideBar{display:none!important}
 #whatsNewOverlay .panel{text-align:right}
 @media (max-width:640px){.modeGroupWrap{border-radius:20px}.modeGroupWrap .mgLabel{font-size:11px}#quickPlayBtn{font-size:15px;padding:9px 26px}#resumeCard{font-size:13px;padding:8px 16px}}
 @media (max-height:560px){#quickRow{margin-top:4px}#quickPlayBtn{padding:6px 22px;font-size:14px}#resumeCard{padding:6px 14px;font-size:12.5px}}
+#hero{overflow-y:auto}#heroProfiles{margin-top:10px;flex:none;pointer-events:auto;background:rgba(8,12,28,.62);border:1px solid rgba(255,213,79,.35);border-radius:14px;padding:8px 12px;min-width:min(430px,92vw);backdrop-filter:blur(6px)}
+.hpHead{font-weight:800;font-size:13px;color:#ffd54f;margin-bottom:4px}
+.hpSlot{display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:13px}
+.hpSlot.on{background:rgba(255,213,79,.12);border-radius:9px}
+.hpEmblem svg{width:20px;height:20px;display:block}
+.hpName{font-weight:800}.hpLvl{opacity:.85;font-size:12px}
+.hpBtns{margin-inline-start:auto;display:flex;gap:4px;flex-wrap:wrap}
+.hpBtns button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:3px 8px;font-family:inherit;font-size:12px;cursor:pointer}
+.hpBtns button.hpDanger{color:#ff8a80}
+.frameTable{border-collapse:collapse;width:100%;font-size:12.5px}
+.frameTable th,.frameTable td{border-bottom:1px solid rgba(255,255,255,.12);padding:5px 6px;text-align:right;white-space:nowrap}
+.winterBar{flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden;display:inline-block;min-width:70px}
+.winterBar i{display:block;height:100%;background:linear-gradient(90deg,#81d4fa,#e1f5fe)}
+@media (max-height:640px){#heroHint{display:none}#heroDesc{display:none}#heroEmblem{width:46px;height:46px}#hero h1{font-size:34px}#heroDemo{margin-top:6px;padding:7px 22px;font-size:14px}#heroProfile{margin-top:7px}.hpSlot{padding:2px}.hpBtns button{padding:2px 6px;font-size:11px}#heroProfiles{padding:6px 10px}}
 </style>
 </head>
 <body>
@@ -636,6 +650,7 @@ body.fightText-hidden #guideBar{display:none!important}
   <button id="heroPlay">العب</button>
   <button id="heroDemo" class="ghostBtn" style="margin-top:10px">عرض تجريبي — ذكاء ضد ذكاء</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
+  <div id="heroProfiles"></div>
   <div id="heroMissions"></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
 </div>
@@ -647,6 +662,7 @@ body.fightText-hidden #guideBar{display:none!important}
   <div id="winsLine"></div>
   <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
   <div id="seasonalLine"></div>
+  <div class="r14Panel hidden" id="winterPanel" style="margin-bottom:8px"></div>
   <div id="quickRow"><button id="quickPlayBtn">لعب سريع</button><button id="resumeCard" class="hidden"></button></div>
   <div class="r14Panel" id="rankPanel" style="margin-bottom:8px"></div>
   <div id="missionsPanel"><div class="mHead"><span>مهام اليوم والتحدي الأسبوعي</span><span class="mStreak" id="missionStreak"></span></div><div id="missionsList"></div></div>
@@ -693,7 +709,7 @@ body.fightText-hidden #guideBar{display:none!important}
       <button data-v="random">عشوائي</button>
     </div>
     <span class="optlabel">الهالة والزي</span>
-    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button><button data-v="8" id="skin8">زي الفجر</button><button data-v="9" id="skin9">زي الأسطورة</button></div>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button><button data-v="8" id="skin8">زي الفجر</button><button data-v="9" id="skin9">زي الأسطورة</button><button data-v="10" id="skin10">الشتوية</button></div>
 
     <div class="r14Panel" id="loadoutPanel" style="margin-bottom:8px"></div>
     <div class="r14Panel" id="arenaEditorPanel" style="margin-bottom:8px"></div>
@@ -749,6 +765,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <div id="onlineStatus">أنشئ غرفة وشارك الكود مع صديقك، أو ادخل بكود وصلك. المضيف يختار الساحة، وكل واحد يختار عنصره من البطاقات فوق.</div>
     <div id="onlineDiag"></div>
     <div id="onlineQuality"></div>
+    <div id="onlineLobbyExtra"></div>
     <div class="onRow">
       <button class="onBtn main hidden" id="onlineReady">أنا جاهز</button>
       <button class="onBtn danger hidden" id="onlineLeave">غادر الغرفة</button>
@@ -876,6 +893,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <div class="setRow"><span>ملء الشاشة الأفقي عند بدء المباراة</span><button class="toggle" id="setFsLandscape" aria-label="ملء الشاشة الأفقي"></button></div>
     <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
     <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
+    <div class="setRow"><span>اهتزاز الهاتف (أنماط حسب قوة الضربة)</span><input type="range" id="setHaptic" min="0" max="100" step="10"><span class="val" id="valHaptic"></span></div>
     <div class="setRow"><span>اهتزاز يد التحكم</span><button class="toggle on" id="setPadVib" aria-label="اهتزاز يد التحكم"></button></div>
     <div style="padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.1)">
       <div style="font-weight:800;margin-bottom:8px">اختبار يد التحكم المباشر</div>
@@ -913,6 +931,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <div class="setRow"><span>طاقة وتحمّل لا نهائيان</span><button class="toggle" id="trainInfinite" aria-label="طاقة لا نهائية"></button></div>
     <div class="setRow"><span>أرقام الضرر</span><button class="toggle on" id="trainDmgNum" aria-label="أرقام الضرر"></button></div>
     <p id="trainPanelInfo" style="margin:12px 0"></p>
+    <div id="frameLab"></div>
     <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
       <button class="bigBtn" id="trainResetBtn2">إعادة المواضع والصحة</button>
       <button class="ghostBtn" id="trainClose">إغلاق</button>
@@ -1001,7 +1020,7 @@ body.fightText-hidden #guideBar{display:none!important}
   <div class="panel" style="width:min(620px,94vw)">
     <h2>عن اللعبة</h2>
     <div class="creditsBody">
-      <p><b>أسطورة العناصر / Elemental Legends</b> — الإصدار <span id="creditsVersion">3.0.0</span>. لعبة قتال أصلية مستوحاة من خيال التسخير العنصري عموماً، دون أي شخصيات أو أسماء أو أصول محمية.</p>
+      <p><b>أسطورة العناصر / Elemental Legends</b> — الإصدار <span id="creditsVersion">3.1.0</span>. لعبة قتال أصلية مستوحاة من خيال التسخير العنصري عموماً، دون أي شخصيات أو أسماء أو أصول محمية.</p>
       <h3>النماذج</h3>
       <p>شخصيات واقعية مولّدة بـ Ara 3D Gen من بيانات MakeHuman (CC0 1.0 — ملكية عامة): سيدة الماء، سيد الأرض، سيد النار، سيد الهواء، وحارس الروح نسخة خامة روحية من نموذج سيدة الهواء. الحركات من مكتبة Ara 3D Gen المدمجة.</p>
       <h3>التقنية والخط</h3>
