@@ -1,5 +1,34 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.3.0 — Round 13 (2026-12-20): seasonal modifiers, sky/landmark polish, story ch.3, combo trials, online polish
+- **Seasonal daily modifiers:** date-seeded by month pool (storm wind pushes,
+  ember rain telegraphed eruptions, moon tide energy regen, sand wind
+  projectile drag + gusts, frost slippery ground, spring petals centre
+  heal), shown in select + daily matchup/VS, weather particles + slim
+  announce, +30 XP bonus on top of the daily reward.
+- **Sky & hero-prop polish:** second cloud layer + horizon glow + moon disc
+  in the sky shader, instanced distant mountain + temple-spire silhouette
+  depth layers (2 draw calls, quality-scaled counts, tinted per arena), one
+  hero landmark gate with glowing orb/ring behind every arena, tinted to
+  the arena accent. v1.9 quality floors untouched.
+- **Story chapter 3 «الخاتمة»:** unlocks after chapter 2; 3 master stages
+  (library/falls/spirit, storm/surge/burning modifiers, master difficulty,
+  harder scaling) + true boss at the night temple with **phase 3 at 25% HP**:
+  five telegraphed combined-element barrage circles (water/earth/fire/air),
+  faster reactions, higher damage, new dialogue, persisted ch3Best/ch3Done,
+  ending variant.
+- **Combo trials mode «تجارب كومبو»:** 6 trials per element (24 total)
+  teaching chains, sub-bending, dash punish, elemental reactions, 6-hit
+  combos, jump finishers; input sequence shown in a slim top bar (never
+  over the opponent, hidden with fight-text «مخفية»), standing dummy with
+  HP refill, 45s timer, one-time XP + mastery rewards persisted, stats row.
+- **Online polish (protocol-compatible):** connection-quality history
+  (label + average + sparkline bars in lobby line and ping pill), rematch
+  element/arena re-pick from the end screen (guest arena request applied by
+  host; old clients ignore the new message type), quick emote wheel with 6
+  drawn icons shown in the safe top strip, rate-limited both ways.
+  Real two-phone WebRTC still unproven — experimental until Amine tests.
+
 ## v2.2.0 — Round 12 (2026-12-20): story ch.2, missions, boons, a11y, minimal fight text, audio pass 2, perf audit
 - **Fight text decisively minimal (Amine repeat complaint):** default
   «نصوص القتال: مصغّرة» — one slim 11.5px transparent line at the very top
