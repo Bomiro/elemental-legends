@@ -549,6 +549,20 @@ body.fightText-hidden #guideBar{display:none!important}
 #tourneyNames{display:flex;gap:6px;flex-wrap:wrap}
 #tourneyNames input{width:104px;background:rgba(10,14,30,.8);border:1px solid rgba(255,255,255,.3);border-radius:10px;color:#fff;padding:7px 9px;font-family:inherit;font-size:13px}
 #shareCardImg{max-width:min(520px,92vw);border-radius:16px;border:2px solid rgba(255,213,79,.55);box-shadow:0 14px 38px rgba(0,0,0,.55);margin:6px auto}
+
+/* Round 19: analytics + fusion-ready ult button + photo vignette */
+.anaCols{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:8px}
+.anaCols h4{margin:0 0 6px;color:#ffe9c4}
+.anaRow{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;margin:3px 0}
+.anaRow>span:first-child{min-width:64px}
+.anaBar{flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
+.anaBar i{display:block;height:100%;background:linear-gradient(90deg,#ff9800,#ffd54f);border-radius:99px}
+.anaN{opacity:.7;font-size:12px}
+.anaNemesis{color:#ffab91;font-weight:800;margin:6px 0}
+.anaHist{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:700;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+#btnUlt.fusionReady{box-shadow:0 0 0 3px #ffd54f,0 0 26px 6px rgba(255,213,79,.75);animation:fusionPulse .8s ease-in-out infinite alternate}
+@keyframes fusionPulse{from{transform:scale(1)}to{transform:scale(1.09)}}
+#photoVignette{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,rgba(4,6,18,.62) 100%)}
 </style>
 </head>
 <body>
@@ -627,7 +641,7 @@ body.fightText-hidden #guideBar{display:none!important}
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="weekly">حدث الأسبوع</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="weekly">حدث الأسبوع</button><button data-v="tower">برج العناصر</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
     <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button><button data-v="4" id="chapter4Btn">الفصل الرابع: ما بعد التوازن</button></div>
     <div id="chapterInfo"></div>
@@ -690,6 +704,7 @@ body.fightText-hidden #guideBar{display:none!important}
     </div>
     <div class="r14Panel hidden" id="coopPanel" style="margin-top:8px"></div>
     <div class="r14Panel hidden" id="weeklyPanel" style="margin-top:8px"></div>
+    <div class="r14Panel hidden" id="towerPanel" style="margin-top:8px"></div>
     <div class="r14Panel" id="replayPanel" style="margin-top:8px"></div>
   </div>
   <div id="matchup"></div>
@@ -833,6 +848,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <div class="setRow"><span>جودة الرسوميات</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
     <div id="qualityDesc" style="font-size:13px;opacity:.75;padding:2px 2px 10px;line-height:1.7"></div>
     <div class="setRow"><span>تثبيت 30 إطاراً (ثبات أكثر)</span><button class="toggle" id="setFpsCap" aria-label="تثبيت الإطارات"></button></div>
+    <div class="setRow"><span>موفّر البطارية والحرارة (30 إطاراً + دون توهج + جسيمات أقل)</span><button class="toggle" id="setBattery" aria-label="موفر البطارية"></button></div>
     <div class="setRow"><span>ملء الشاشة الأفقي عند بدء المباراة</span><button class="toggle" id="setFsLandscape" aria-label="ملء الشاشة الأفقي"></button></div>
     <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
     <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
@@ -929,10 +945,11 @@ body.fightText-hidden #guideBar{display:none!important}
 </div>
 
 <div id="statsOverlay" class="overlay hidden">
-  <div class="panel" style="width:min(560px,94vw)">
+  <div class="panel" style="width:min(680px,94vw)">
     <h2>إحصائياتي</h2>
     <p id="statsHead" style="margin-bottom:14px"></p>
     <div id="statsGrid"></div>
+    <div id="analyticsBox" style="margin-top:14px;text-align:right"></div>
     <div style="text-align:center;margin-top:16px"><button class="bigBtn" id="statsClose">إغلاق</button></div>
   </div>
 </div>
@@ -951,8 +968,9 @@ body.fightText-hidden #guideBar{display:none!important}
 </div>
 
 <div id="replayBar" class="hidden"><span id="replayLabel">إعادة</span><button id="replaySlow">حركة بطيئة</button><button id="replayRestart">من البداية</button><button id="replayExit">خروج</button></div>
+<div id="photoVignette" class="hidden"></div>
 <div id="photoHint" class="hidden">اسحب لتدوير الكاميرا • قرّب بإصبعين أو عجلة الفأرة</div>
-<div id="photoBar" class="hidden"><span id="photoLabel">التصوير</span><button data-f="none" class="on">طبيعي</button><button data-f="water">ماء</button><button data-f="earth">أرض</button><button data-f="fire">نار</button><button data-f="air">هواء</button><button data-f="night">ليل</button><button id="photoCapture">التقط PNG</button><button id="photoExit">خروج</button></div>
+<div id="photoBar" class="hidden"><span id="photoLabel">التصوير</span><button data-pose="victory">نصر</button><button data-pose="stance">وقفة تسخير</button><button data-pose="meditate">تأمل</button><button data-pose="faceoff">مواجهة</button><button id="photoVignetteBtn">عمق ميدان</button><button data-f="none" class="on">طبيعي</button><button data-f="water">ماء</button><button data-f="earth">أرض</button><button data-f="fire">نار</button><button data-f="air">هواء</button><button data-f="night">ليل</button><button id="photoCapture">التقط وشارك</button><button id="photoExit">خروج</button></div>
 
 <script type="module" src="/src/main.ts"></script>
 </body>
