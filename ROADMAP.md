@@ -200,3 +200,16 @@ reduce-motion, per-element fighter barks (exertion/hurt/victory, own
 volume + captions toggle, cooldowns). Still gated: 2v2 (controls
 verdict), real online leaderboard (backend decision), real two-phone
 online test, Amine's verdicts on lag/quality/text/sound/fullscreen.
+
+## Round 19 — shipped v2.9.0 (2026-12-20)
+Endless tower «برج العناصر» (escalating floors/modifiers/arenas, boss +
+boon draft + checkpoint every 5, persisted resume, floor records),
+fusion ultimates (ult+sub ready = pair-named finisher costing both,
+telegraphed, AI hard+ rare, online host-resolved compatible), photo
+poses (victory/stance/meditation/face-off, restore on exit) + fake-DoF
+vignette + share-sheet capture, battery/thermal saver preset (30fps,
+no bloom, fewer particles, suggest-never-force on sustained drops),
+match history analytics (last 50, per-element/arena/mode win rates,
+nemesis, combo trend). Still gated: 2v2 (controls verdict), real online
+leaderboard (backend decision), real two-phone online test, Amine's
+verdicts on lag/quality/text/sound/fullscreen.
