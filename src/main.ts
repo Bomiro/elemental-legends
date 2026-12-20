@@ -53,9 +53,9 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /* Persistent settings (versioned) */
 interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; ambient: number; lockOn: boolean; bloom: boolean; reduceFlash: boolean; bigHud: boolean; showFps: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean; qualityMode: 'auto' | 'high' | 'balanced' | 'perf'; fpsCap30: boolean;
   /* Round 12 accessibility + minimal fight text (default: text must never cover the opponent) */
-  fightText: 'minimal' | 'full' | 'hidden'; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number }
+  fightText: 'minimal' | 'full' | 'hidden'; fsLandscape: boolean; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2 },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2 },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
@@ -73,6 +73,7 @@ function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stri
   settings.padDeadzone = num(settings.padDeadzone, 0.05, 0.4, 0.18);
   if (!['auto', 'high', 'balanced', 'perf'].includes(settings.qualityMode)) settings.qualityMode = 'auto';
   settings.fpsCap30 = !!settings.fpsCap30;
+  settings.fsLandscape = settings.fsLandscape !== false; // default ON (Amine 2026-12-20)
   if (!['minimal', 'full', 'hidden'].includes(settings.fightText)) settings.fightText = 'minimal';
   settings.captions = settings.captions !== false;
   settings.blockHold = settings.blockHold !== false;
@@ -122,6 +123,54 @@ const cosmetics: Record<ElementId, Cosmetic> = (() => {
   return { water: validCosmetic(raw.water), earth: validCosmetic(raw.earth), fire: validCosmetic(raw.fire), air: validCosmetic(raw.air), spirit: validCosmetic(raw.spirit) };
 })();
 function saveCosmetics() { try { localStorage.setItem('el-cosmetics-v1', JSON.stringify(cosmetics)); } catch { /* private mode */ } }
+
+
+/* ================= Fullscreen landscape on match start (Amine 2026-12-20) =================
+   «fax nbda match 9lab xaxa w khl8ha full screen» — starting a match rotates
+   the screen to landscape fullscreen. Requested from the start/ready tap
+   (user gesture); every failure is swallowed so it can never block a match.
+   Exit + unlock on return to menu; rematch/stage transitions keep it. */
+const fsState = { attempts: 0, locks: 0, lastResult: 'none', hintShown: false, pendingTap: false };
+function fsHintOnce() {
+  if (fsState.hintShown || innerWidth >= innerHeight) return; // already landscape: no nag
+  fsState.hintShown = true;
+  toast('دوّر التيليفون للأفقي باش تلعب بملء الشاشة', 3200);
+}
+function armFsNextTap() {
+  if (fsState.pendingTap) return;
+  fsState.pendingTap = true;
+  addEventListener('pointerdown', () => { fsState.pendingTap = false; void enterMatchFullscreen(); }, { once: true });
+}
+async function enterMatchFullscreen(): Promise<string> {
+  if (!settings.fsLandscape || demoMode) { fsState.lastResult = 'disabled'; return 'disabled'; }
+  fsState.attempts++;
+  try {
+    if (!document.fullscreenElement) {
+      const el = document.documentElement as HTMLElement & { requestFullscreen?: (o?: object) => Promise<void> };
+      if (!el.requestFullscreen) throw new Error('no-fullscreen-api');
+      try { await el.requestFullscreen({ navigationUI: 'hide' }); }
+      catch { await el.requestFullscreen(); }
+    }
+    const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    if (orient?.lock) { await orient.lock('landscape'); fsState.locks++; }
+    fsState.lastResult = 'ok';
+    setTimeout(() => dispatchEvent(new Event('resize')), 80);
+    return 'ok';
+  } catch (e) {
+    fsState.lastResult = 'rejected:' + String((e as Error)?.name || e).slice(0, 40);
+    fsHintOnce();
+    armFsNextTap(); // gesture chain may be lost (online auto-start): retry on next tap
+    return fsState.lastResult;
+  }
+}
+function exitMatchFullscreen() {
+  try { (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.(); } catch { /* ignore */ }
+  try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); } catch { /* ignore */ }
+  setTimeout(() => dispatchEvent(new Event('resize')), 80);
+}
+addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 60));
+document.addEventListener('fullscreenchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 60));
+window.visualViewport?.addEventListener('resize', () => dispatchEvent(new Event('resize')));
 
 /* ================= Audio (procedural) ================= */
 class GameAudio {
@@ -1176,7 +1225,8 @@ poolMesh.position.set(POOL_POS.x, 0.055, POOL_POS.z);
 poolMesh.receiveShadow = true;
 arena.add(poolMesh);
 function inPool(f: Fighter): boolean {
-  return (currentMap === 'water' || currentMap === 'falls' || currentMap === 'balance')
+  return ((currentMap === 'water' || currentMap === 'falls' || currentMap === 'balance')
+    || (typeof arenaCustom !== 'undefined' && arenaCustomActive() && arenaCustom.pool))
     && f.grounded && Math.hypot(f.pos().x - POOL_POS.x, f.pos().z - POOL_POS.z) < POOL_R;
 }
 
@@ -2238,6 +2288,7 @@ class Fighter {
   contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = []; modelBaseY = 0; modelScale = 1; idlePhase = Math.random() * 9;
   handBone: THREE.Object3D | null = null; headBone: THREE.Object3D | null = null;
   skinVariant = 0; auraColor: number;
+  loadSpec: 'A' | 'B' = 'A'; loadSub: 'A' | 'B' = 'A'; variantDmg = 1; variantUntil = 0;
   custom: Cosmetic = defaultCosmetic();
   cosmeticMats: CosmeticMats = { hair: [], cloth: [] };
   accessoryMeshes: THREE.Mesh[] = [];
@@ -3273,7 +3324,8 @@ const profile = Object.assign(
   { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     mastery: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     endings: {} as Partial<Record<ElementId, string>>,
-    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0 },
+    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0,
+    rank: { points: 0, season: '', promoTarget: 0, promoWins: 0, promoLosses: 0, best: 0, seasonBest: 0 } },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
 if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 };
@@ -3291,6 +3343,10 @@ for (const e of ALL_ELS) {
 if (typeof profile.rushBest !== 'number') profile.rushBest = 0;
 if (typeof profile.rushBestTime !== 'number') profile.rushBestTime = 0;
 if (typeof profile.rushClears !== 'number') profile.rushClears = 0;
+if (!profile.rank || typeof profile.rank !== 'object') profile.rank = { points: 0, season: '', promoTarget: 0, promoWins: 0, promoLosses: 0, best: 0, seasonBest: 0 };
+for (const k of ['points', 'promoTarget', 'promoWins', 'promoLosses', 'best', 'seasonBest'] as const)
+  if (typeof profile.rank[k] !== 'number' || !isFinite(profile.rank[k])) profile.rank[k] = 0;
+if (typeof profile.rank.season !== 'string') profile.rank.season = '';
 /* Per-element mastery (Round 9): XP from playing/winning with an element */
 const masteryLevelOf = (xp: number) => clamp(Math.floor(Math.sqrt(Math.max(0, xp) / 60)) + 1, 1, 10);
 const masteryXpFor = (lvl: number) => 60 * (lvl - 1) * (lvl - 1);
@@ -3326,7 +3382,7 @@ function refreshProfileUI() {
   const lvl = profileLevel();
   const cur = xpForLevel(lvl), next = xpForLevel(lvl + 1);
   const pct = lvl >= 30 ? 100 : clamp((profile.xp - cur) / Math.max(1, next - cur) * 100, 2, 100);
-  const title = `المستوى ${lvl} • ${profileTitle(lvl)} • ${profile.xp} XP`;
+  const title = `المستوى ${lvl} • ${profileTitle(lvl)} • ${profile.xp} XP • ${rankLabel()}`;
   for (const [lvlId, titleId, xpId] of [['heroLvl', 'heroPTitle', 'heroXp'], ['selLvl', 'selPTitle', 'selXp']] as const) {
     const a = document.getElementById(lvlId), b = document.getElementById(titleId), c = document.getElementById(xpId);
     if (a) a.textContent = String(lvl);
@@ -3348,6 +3404,7 @@ function awardXP(amount: number): string {
 }
 let matchRecorded = false;
 function recordMatchEnd(won: boolean): string {
+  if (demoMode) return ''; // attract/demo matches never touch progression
   if (matchRecorded) return '';
   matchRecorded = true;
   profile.matches++;
@@ -3360,8 +3417,293 @@ function recordMatchEnd(won: boolean): string {
   const mMsg = awardMastery(playerEl, (won ? 45 : 20) + Math.min(20, matchStats.maxCombo * 2));
   if (won && mode !== 'versus') { missionEvent('winAny'); missionEvent('winEl', 1, playerEl); if (mode === 'daily') missionEvent('dailyWin'); }
   missionEvent('combo', matchStats.maxCombo, playerEl, true);
-  return [xpMsg, mMsg].filter(Boolean).join(' • ');
+  const rankMsg = awardRank(won);
+  return [xpMsg, mMsg, rankMsg].filter(Boolean).join(' • ');
 }
+
+/* ================= Round 16: local ranked ladder «سلم التصنيف» =================
+   Local-only divisions vs the AI (no fake online leaderboard — that still
+   needs a backend decision). Points scale with difficulty, the master's
+   personality strength and the custom-AI sliders. Crossing into a new
+   division requires a promotion series (win 2 before losing 2). Monthly
+   season: soft reset to 40% points + XP reward for the division reached. */
+const RANK_DIVS: { name: string; at: number; col: string }[] = [
+  { name: 'برونزي', at: 0, col: '#cd7f32' }, { name: 'فضي', at: 300, col: '#cfd8dc' },
+  { name: 'ذهبي', at: 700, col: '#ffd54f' }, { name: 'بلاتيني', at: 1200, col: '#80deea' },
+  { name: 'ماسي', at: 1800, col: '#b3e5fc' }, { name: 'سيد', at: 2600, col: '#b388ff' },
+  { name: 'أسطوري', at: 3600, col: '#ff8a65' },
+];
+const rankSeasonId = () => new Date().toISOString().slice(0, 7);
+function rankDivIndex(points = profile.rank.points): number {
+  let i = 0; RANK_DIVS.forEach((d, k) => { if (points >= d.at) i = k; }); return i;
+}
+function rankLabel(): string {
+  const r = profile.rank, d = RANK_DIVS[rankDivIndex()];
+  return r.promoTarget > 0
+    ? `تصنيف ${d.name} ${r.points} • ترقية ${r.promoWins}/2`
+    : `تصنيف ${d.name} ${r.points}`;
+}
+function checkRankSeason(): string {
+  const r = profile.rank, now = rankSeasonId();
+  if (!r.season) { r.season = now; saveProfile(); return ''; }
+  if (r.season === now) return '';
+  const reached = rankDivIndex(Math.max(r.points, r.seasonBest));
+  const reward = 60 + reached * 70;
+  r.season = now; r.points = Math.floor(r.points * 0.4);
+  r.promoTarget = 0; r.promoWins = 0; r.promoLosses = 0; r.seasonBest = r.points;
+  saveProfile();
+  awardXP(reward);
+  return `موسم تصنيف جديد! وصلت إلى ${RANK_DIVS[reached].name} الموسم الماضي — مكافأة ${reward} XP، ونقاطك الآن ${r.points}`;
+}
+function awardRank(won: boolean): string {
+  if (!['duel', 'daily', 'story', 'bossrush'].includes(mode)) return '';
+  checkRankSeason();
+  const r = profile.rank;
+  const base = ({ easy: 12, normal: 22, hard: 36, master: 55 } as Record<Difficulty, number>)[difficulty];
+  const pers = PERSONALITY[enemyEl];
+  const persF = clamp(((pers.agg + pers.block + pers.skill) / 3), 0.75, 1.3);
+  const sliderF = clamp((customAI.agg + customAI.def + customAI.skill + customAI.react) / 4, 0.7, 1.5);
+  const stake = Math.round(base * persF * sliderF);
+  const divBefore = rankDivIndex();
+  let msg = '';
+  if (r.promoTarget > 0) {
+    if (won) r.promoWins++; else r.promoLosses++;
+    if (r.promoWins >= 2) {
+      r.points = r.promoTarget + 20; r.promoTarget = 0; r.promoWins = 0; r.promoLosses = 0;
+      msg = `ترقية! صرت في قسم ${RANK_DIVS[rankDivIndex()].name} (${r.points} نقطة)`;
+      awardXP(80);
+    } else if (r.promoLosses >= 2) {
+      r.points = Math.max(0, r.promoTarget - 90); r.promoTarget = 0; r.promoWins = 0; r.promoLosses = 0;
+      msg = `فشلت سلسلة الترقية — نقاطك ${r.points}، حاول مجدداً`;
+    } else msg = `سلسلة الترقية: ${r.promoWins} فوز / ${r.promoLosses} هزيمة — اربح مباراتين للصعود`;
+  } else if (won) {
+    r.points += stake;
+    const next = RANK_DIVS[divBefore + 1];
+    if (next && r.points >= next.at) {
+      r.points = next.at - 1; r.promoTarget = next.at; r.promoWins = 0; r.promoLosses = 0;
+      msg = `+${stake} نقطة تصنيف — وصلت باب قسم ${next.name}! سلسلة ترقية: اربح مباراتين قبل هزيمتين`;
+    } else msg = `+${stake} نقطة تصنيف (${RANK_DIVS[rankDivIndex()].name} ${r.points})`;
+  } else {
+    const loss = Math.max(4, Math.round(stake * 0.55));
+    const floor = RANK_DIVS[divBefore].at;
+    r.points = Math.max(divBefore === 0 ? 0 : floor - 120, r.points - loss);
+    msg = `-${loss} نقطة تصنيف (${RANK_DIVS[rankDivIndex()].name} ${r.points})`;
+  }
+  r.best = Math.max(r.best, r.points); r.seasonBest = Math.max(r.seasonBest, r.points);
+  saveProfile(); renderRankPanel(); refreshProfileUI();
+  return msg;
+}
+function renderRankPanel() {
+  const el = document.getElementById('rankPanel'); if (!el) return;
+  checkRankSeason();
+  const r = profile.rank, di = rankDivIndex(), next = RANK_DIVS[di + 1];
+  const pct = next ? clamp((r.points - RANK_DIVS[di].at) / (next.at - RANK_DIVS[di].at) * 100, 2, 100) : 100;
+  el.innerHTML = `<div class="r14Head">سلم التصنيف المحلي — موسم ${r.season} <span style="color:${RANK_DIVS[di].col}">${RANK_DIVS[di].name} • ${r.points} نقطة</span></div>`
+    + `<div class="rankBar"><div style="width:${pct}%;background:${RANK_DIVS[di].col}"></div></div>`
+    + `<div class="rankDivs">${RANK_DIVS.map((d, i) => `<span class="${i === di ? 'on' : ''}" style="--rc:${d.col}">${d.name}<small>${d.at}</small></span>`).join('')}</div>`
+    + `<div class="rankNote">${r.promoTarget > 0 ? `سلسلة ترقية إلى ${RANK_DIVS[di + 1]?.name ?? ''}: ${r.promoWins} فوز / ${r.promoLosses} هزيمة — اربح 2 قبل أن تخسر 2`
+      : next ? `التالي: ${next.name} عند ${next.at} نقطة ثم سلسلة ترقية — النقاط تكبر مع الصعوبة وشخصية السيد ومنزلقات الذكاء`
+      : 'أعلى قسم! حافظ على عرشك الأسطوري'} • أفضل نقاط: ${r.best} • الموسم يتصفّر شهرياً بمكافأة</div>`;
+}
+
+/* ================= Round 16: move loadout variants A/B =================
+   Per element: special variant + sub-bending variant. A = classic balanced.
+   B = faster/cheaper but weaker (special: 24 energy, quicker cast, longer
+   cooldown, 0.78x damage; sub: 38 energy, 0.8x damage, shorter cooldown).
+   B unlocks by mastery (special lvl 3, sub lvl 5). AI uses B on hard+. */
+type Loadout = { spec: 'A' | 'B'; sub: 'A' | 'B' };
+const LOADOUT_INFO: Record<ElementId, { specB: string; subB: string }> = {
+  water: { specB: 'أشواك خفيفة سريعة', subB: 'جليد خاطف' },
+  earth: { specB: 'درع خفيف مرن', subB: 'شفرات رشيقة' },
+  fire: { specB: 'نيزك صغير سريع', subB: 'برق متسلسل خفيف' },
+  air: { specB: 'دوّامة رشيقة', subB: 'فراغ خفيف' },
+  spirit: { specB: 'سلاسل رقيقة سريعة', subB: 'إسقاط خاطف' },
+};
+const loadouts: Record<ElementId, Loadout> = (() => {
+  const base = Object.fromEntries(ALL_ELS.map(e => [e, { spec: 'A', sub: 'A' }])) as Record<ElementId, Loadout>;
+  try {
+    const raw = JSON.parse(localStorage.getItem('el-loadout-v1') || '{}');
+    for (const e of ALL_ELS) if (raw[e]) base[e] = { spec: raw[e].spec === 'B' ? 'B' : 'A', sub: raw[e].sub === 'B' ? 'B' : 'A' };
+  } catch { /* ignore */ }
+  return base;
+})();
+function saveLoadouts() { try { localStorage.setItem('el-loadout-v1', JSON.stringify(loadouts)); } catch { /* ignore */ } }
+const loadoutUnlocked = (el: ElementId, kind: 'spec' | 'sub') =>
+  masteryLevelOf(profile.mastery[el] || 0) >= (kind === 'spec' ? 3 : 5);
+function validLoadout(el: ElementId, raw: unknown): Loadout {
+  const r = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {};
+  return { spec: r.spec === 'B' ? 'B' : 'A', sub: r.sub === 'B' ? 'B' : 'A' };
+}
+function renderLoadoutPanel() {
+  const el = document.getElementById('loadoutPanel'); if (!el) return;
+  const lo = loadouts[playerEl], info = LOADOUT_INFO[playerEl];
+  const btn = (kind: 'spec' | 'sub', v: 'A' | 'B', label: string) => {
+    const locked = v === 'B' && !loadoutUnlocked(playerEl, kind);
+    return `<button data-load="${kind}:${v}" class="${lo[kind] === v ? 'on' : ''}" ${locked ? 'disabled' : ''}>${label}${locked ? ` (إتقان ${kind === 'spec' ? 3 : 5})` : ''}</button>`;
+  };
+  el.innerHTML = `<div class="r14Head">تجهيز الحركات — ${ELEMENTS[playerEl].title} (إتقان ${masteryLevelOf(profile.mastery[playerEl] || 0)})</div>`
+    + `<div class="r14Row"><span class="lab">الخاص</span><div class="pillgroup">${btn('spec', 'A', 'A كلاسيكي')}${btn('spec', 'B', 'B ' + info.specB)}</div></div>`
+    + `<div class="r14Row"><span class="lab">الفرعي</span><div class="pillgroup">${btn('sub', 'A', 'A ' + SUB[playerEl].name)}${btn('sub', 'B', 'B ' + info.subB)}</div></div>`
+    + `<div class="rankNote">B أسرع وأرخص طاقة لكن أضعف ضرراً — توازن لا تفوّق</div>`;
+  el.querySelectorAll('[data-load]').forEach(b => b.addEventListener('click', () => {
+    const [kind, v] = ((b as HTMLElement).dataset.load || '').split(':') as ['spec' | 'sub', 'A' | 'B'];
+    loadouts[playerEl][kind] = v; saveLoadouts(); renderLoadoutPanel(); refreshMatchup();
+    audio.ensure(); audio.play('uiClick');
+    if (mode === 'online') onlineLobbyUpdate();
+  }));
+}
+
+/* ================= Round 16: arena editor lite =================
+   Base arena + toggles (pillars / pool / weather / time-of-day / crates),
+   3 saved presets + shareable code. Applies in versus + training. */
+interface ArenaCustom { enabled: boolean; base: MapId; pillars: boolean; pool: boolean; crates: boolean; weather: 'auto' | 'calm' | 'storm'; tod: 'auto' | 'day' | 'sunset' | 'night' }
+const arenaCustom: ArenaCustom = { enabled: false, base: 'balance', pillars: true, pool: true, crates: true, weather: 'auto', tod: 'auto' };
+const arenaPresets: (ArenaCustom | null)[] = (() => {
+  try { const raw = JSON.parse(localStorage.getItem('el-arena-presets-v1') || '[]'); return [0, 1, 2].map(i => raw[i] ? { ...arenaCustom, ...raw[i] } : null); }
+  catch { return [null, null, null]; }
+})();
+function saveArenaPresets() { try { localStorage.setItem('el-arena-presets-v1', JSON.stringify(arenaPresets)); } catch { /* ignore */ } }
+const arenaCustomActive = () => arenaCustom.enabled && (mode === 'versus' || mode === 'training');
+function arenaPresetCode(c: ArenaCustom): string {
+  return 'EL16-' + btoa(JSON.stringify(c)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function parseArenaCode(code: string): ArenaCustom | null {
+  try {
+    const raw = code.trim().replace(/^EL16-/, '').replace(/-/g, '+').replace(/_/g, '/');
+    const o = JSON.parse(atob(raw));
+    if (!ALL_MAPS.includes(o.base)) return null;
+    return { enabled: true, base: o.base, pillars: o.pillars !== false, pool: o.pool !== false, crates: o.crates !== false,
+      weather: ['auto', 'calm', 'storm'].includes(o.weather) ? o.weather : 'auto',
+      tod: ['auto', 'day', 'sunset', 'night'].includes(o.tod) ? o.tod : 'auto' };
+  } catch { return null; }
+}
+function applyArenaCustom() {
+  if (!arenaCustomActive()) return;
+  if (!arenaCustom.pillars) pillars.forEach(pl => { pl.alive = false; pl.group.visible = false; });
+  if (!arenaCustom.crates) crates.forEach(c => { c.alive = false; c.mesh.visible = false; });
+  poolMesh.visible = arenaCustom.pool;
+  if (arenaCustom.weather !== 'auto') {
+    weather.level = weather.target = arenaCustom.weather === 'storm' ? 0.95 : 0.12;
+    weather.timer = 9999;
+  }
+  if (arenaCustom.tod !== 'auto') {
+    const tod = { day: { sun: 0xfff2d8, sunI: 2.9, hemi: 1.15, exp: 1.18, sky: [0x2a5aa8, 0x7ab8e8, 0xfdeec9] },
+      sunset: { sun: 0xff9e57, sunI: 2.4, hemi: 0.9, exp: 1.12, sky: [0x2b3a7a, 0xb85c7a, 0xff9e57] },
+      night: { sun: 0xbdd2ff, sunI: 1.4, hemi: 0.62, exp: 1.0, sky: [0x04061a, 0x14204d, 0x2c3e6e] } }[arenaCustom.tod];
+    sun.color.set(tod.sun); sun.intensity = tod.sunI; hemi.intensity = tod.hemi;
+    renderer.toneMappingExposure = tod.exp;
+    (skyMat.uniforms.top.value as THREE.Color).set(tod.sky[0]);
+    (skyMat.uniforms.mid.value as THREE.Color).set(tod.sky[1]);
+    (skyMat.uniforms.bot.value as THREE.Color).set(tod.sky[2]);
+  }
+}
+function renderArenaEditor() {
+  const el = document.getElementById('arenaEditorPanel'); if (!el) return;
+  const c = arenaCustom;
+  const tog = (key: string, v: string, label: string, on: boolean) =>
+    `<button data-ed="${key}:${v}" class="${on ? 'on' : ''}">${label}</button>`;
+  el.innerHTML = `<div class="r14Head">محرّر الساحة الخفيف (لاعبان + تدريب) — الأساس: ${MAP_INFO[c.base].ar}</div>`
+    + `<div class="r14Row"><span class="lab">التفعيل</span><div class="pillgroup">${tog('enabled', '1', 'مفعّل', c.enabled)}${tog('enabled', '0', 'معطّل', !c.enabled)}</div>`
+    + `<span class="lab" style="min-width:auto">الأعمدة</span><div class="pillgroup">${tog('pillars', '1', 'نعم', c.pillars)}${tog('pillars', '0', 'لا', !c.pillars)}</div>`
+    + `<span class="lab" style="min-width:auto">البركة</span><div class="pillgroup">${tog('pool', '1', 'نعم', c.pool)}${tog('pool', '0', 'لا', !c.pool)}</div>`
+    + `<span class="lab" style="min-width:auto">الصناديق</span><div class="pillgroup">${tog('crates', '1', 'نعم', c.crates)}${tog('crates', '0', 'لا', !c.crates)}</div></div>`
+    + `<div class="r14Row"><span class="lab">الطقس</span><div class="pillgroup">${tog('weather', 'auto', 'تلقائي', c.weather === 'auto')}${tog('weather', 'calm', 'هادئ', c.weather === 'calm')}${tog('weather', 'storm', 'عاصفة', c.weather === 'storm')}</div>`
+    + `<span class="lab" style="min-width:auto">الوقت</span><div class="pillgroup">${tog('tod', 'auto', 'تلقائي', c.tod === 'auto')}${tog('tod', 'day', 'نهار', c.tod === 'day')}${tog('tod', 'sunset', 'غروب', c.tod === 'sunset')}${tog('tod', 'night', 'ليل', c.tod === 'night')}</div></div>`
+    + `<div class="r14Row"><span class="lab">حفظات</span>${[0, 1, 2].map(i =>
+      `<button class="onBtn" data-preset-save="${i}">احفظ ${i + 1}</button><button class="onBtn" data-preset-load="${i}" ${arenaPresets[i] ? '' : 'disabled'}>حمّل ${i + 1}</button>`).join('')}</div>`
+    + `<div class="r14Row"><button class="onBtn" id="arenaCodeCopy">انسخ كود المشاركة</button>`
+    + `<input id="arenaCodeIn" placeholder="الصق كود ساحة EL16-…" style="flex:1;min-width:140px"><button class="onBtn" id="arenaCodeApply">طبّق الكود</button></div>`
+    + `<div class="rankNote">اختر الساحة الأساسية من أزرار الساحات فوق ثم عدّلها هنا</div>`;
+  el.querySelectorAll('[data-ed]').forEach(b => b.addEventListener('click', () => {
+    const [k, v] = ((b as HTMLElement).dataset.ed || '').split(':');
+    if (k === 'weather') arenaCustom.weather = v as ArenaCustom['weather'];
+    else if (k === 'tod') arenaCustom.tod = v as ArenaCustom['tod'];
+    else (arenaCustom as unknown as Record<string, boolean>)[k] = v === '1';
+    if (selectedMap !== 'random') arenaCustom.base = selectedMap;
+    renderArenaEditor(); refreshMatchup(); audio.ensure(); audio.play('uiClick');
+  }));
+  el.querySelectorAll('[data-preset-save]').forEach(b => b.addEventListener('click', () => {
+    const i = parseInt((b as HTMLElement).dataset.presetSave || '0', 10);
+    if (selectedMap !== 'random') arenaCustom.base = selectedMap;
+    arenaPresets[i] = { ...arenaCustom, enabled: true }; saveArenaPresets(); renderArenaEditor();
+    toast(`حُفظت ساحتك في الحفظة ${i + 1}`, 2200);
+  }));
+  el.querySelectorAll('[data-preset-load]').forEach(b => b.addEventListener('click', () => {
+    const i = parseInt((b as HTMLElement).dataset.presetLoad || '0', 10);
+    const p = arenaPresets[i]; if (!p) return;
+    Object.assign(arenaCustom, p); selectedMap = p.base; setMap(p.base);
+    document.querySelectorAll('#arenaGroup button').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.v === p.base));
+    renderArenaEditor(); refreshMatchup(); toast(`حُمّلت الحفظة ${i + 1}: ${MAP_INFO[p.base].ar} معدّلة`, 2400);
+  }));
+  $('arenaCodeCopy')?.addEventListener('click', () => {
+    if (selectedMap !== 'random') arenaCustom.base = selectedMap;
+    const code = arenaPresetCode({ ...arenaCustom, enabled: true });
+    void navigator.clipboard?.writeText(code).catch(() => undefined);
+    toast('نُسخ كود الساحة — شاركه مع صحابك', 2400);
+  });
+  $('arenaCodeApply')?.addEventListener('click', () => {
+    const parsed = parseArenaCode(($('arenaCodeIn') as HTMLInputElement).value);
+    if (!parsed) { toast('الكود غير صالح — تأكد أنه يبدأ بـ EL16-', 2600); return; }
+    Object.assign(arenaCustom, parsed); selectedMap = parsed.base; setMap(parsed.base);
+    document.querySelectorAll('#arenaGroup button').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.v === parsed.base));
+    renderArenaEditor(); refreshMatchup(); toast(`طُبّقت ساحة مشتركة: ${MAP_INFO[parsed.base].ar}`, 2400);
+  });
+}
+
+/* ================= Round 16: spectator demo (attract) mode ================= */
+let demoMode = false;
+const demoAIState = [{ think: 0, strafe: 1 }, { think: 0, strafe: -1 }];
+function demoAI(f: Fighter, foe: Fighter, dt: number, st: { think: number; strafe: number }) {
+  if (f.dead || f.stun > 0 || f.frozenTime > 0) return;
+  const toF = foe.pos().clone().sub(f.pos()); toF.y = 0;
+  const dist = toF.length(); toF.normalize();
+  const pers = PERSONALITY[f.def.id];
+  st.think -= dt;
+  if (st.think <= 0) {
+    st.think = rand(0.32, 0.6);
+    st.strafe = Math.random() < 0.5 ? -1 : 1;
+    const r = Math.random();
+    if (f.energy >= 100 && dist < 13 && r < 0.6) castUltimate(f, foe);
+    else if (f.cooldowns.sub <= 0 && f.energy >= 45 && dist > 3 && dist < 14 && r < 0.3) castSubBending(f, foe);
+    else if (f.cooldowns.special <= 0 && f.energy >= 30 && dist > 3 && dist < 15 && r < 0.55) castSpecial(f, foe);
+    else if (f.cooldowns.heavy <= 0 && f.energy >= 18 && dist > 3 && dist < 14 && r < 0.7) castHeavy(f, foe);
+    else if (f.cooldowns.light <= 0 && dist < 15) castLight(f, foe);
+    if (Math.random() < 0.14 * pers.dash && f.stamina > 30) doDash(f, toF);
+    if (Math.random() < 0.09 * pers.jump) doJump(f);
+    f.blocking = Math.random() < 0.22 * pers.block && f.stamina > 10;
+    if (f.blocking) f.blockStart = performance.now() / 1000;
+  }
+  const move = new THREE.Vector3();
+  if (!f.blocking) {
+    if (dist > pers.pref + 1) move.add(toF);
+    else if (dist < pers.pref - 2.6) move.add(toF.clone().multiplyScalar(-0.8));
+    move.add(new THREE.Vector3(-toF.z * st.strafe, 0, toF.x * st.strafe).multiplyScalar(pers.strafe * 0.8));
+    const fc = f.pos().clone().setY(0);
+    if (fc.length() > ARENA_R - 3) move.add(fc.normalize().multiplyScalar(-1.1));
+    move.normalize();
+  }
+  moveFighter(f, move, dt, 1.02);
+  f.facing = Math.atan2(toF.x, toF.z);
+}
+function startDemo() {
+  if (demoMode) return;
+  demoMode = true;
+  mode = 'duel'; difficulty = 'hard'; userDifficulty = userDifficulty; // demo AI level only
+  opponentChoice = ELEMENTS[playerEl].beats;
+  heroMode = false; heroToken++;
+  $('hero').classList.add('hidden');
+  $('select').classList.add('hidden');
+  if (heroFighter) heroFighter.group.visible = false;
+  audio.ensure();
+  void startMatch();
+}
+function exitDemo() {
+  if (!demoMode) return;
+  demoMode = false;
+  $('demoBar').classList.add('hidden');
+  backToSelect();
+}
+
 /* ================= Daily missions + weekly challenge (Round 12) ================= */
 type MissionKind = 'winAny' | 'winEl' | 'subBend' | 'parry' | 'combo' | 'reaction' | 'dailyWin' | 'survivalWave' | 'storyStage';
 interface MissionDef { id: string; kind: MissionKind; el?: ElementId; target: number; text: string; xp: number; mastery: number }
@@ -3564,6 +3906,8 @@ function renderStats() {
     [profile.survivalBest, 'أفضل موجة بقاء'],
     [`فصل 1 ${profile.story.ch1Done ? '✓' : '…'} • فصل 2 ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' ✓' : ''} • فصل 3 ${profile.story.ch3Best}/4${profile.story.ch3Done ? ' ✓' : ''}`, 'تقدم القصة'],
     [missionStore.streak, 'سلسلة مهام يومية (أيام)'],
+    [`${RANK_DIVS[rankDivIndex()].name} • ${profile.rank.points}`, `قسم التصنيف (موسم ${profile.rank.season || rankSeasonId()})`],
+    [profile.rank.best, 'أفضل نقاط تصنيف'], 
     [`${Object.keys(profile.trials).length}/30`, 'تجارب كومبو منجزة'],
     ...ALL_ELS.map(e =>
       [`${masteryTitle(e)} • ${masteryLevelOf(profile.mastery[e] || 0)}`, `إتقان ${ELEMENTS[e].ar} (${profile.mastery[e] || 0} XP)`] as [string, string]),
@@ -3676,6 +4020,7 @@ function announcer(text: string, sound: string) { caption(text); audio.play(soun
 /* Input buffering: taps during cast-lock/stun execute as soon as possible */
 type ActionName = 'light' | 'heavy' | 'ult' | 'jump' | 'dash' | 'special';
 const inputBuffer: { action: ActionName; at: number }[] = [];
+const inputFeel = { lastMs: 0, avgMs: 0, samples: 0 };
 function queueAction(action: ActionName) {
   if (isOnlineGuest()) { onlineSendAction(action); return; }
   /* Defensive tech intercepts first: throw-break / wake-up / air-tech */
@@ -3687,10 +4032,13 @@ function queueAction(action: ActionName) {
 function processInputBuffer() {
   if (phase !== 'fight' || !player || !enemy) { inputBuffer.length = 0; return; }
   const now = performance.now() / 1000;
-  while (inputBuffer.length && now - inputBuffer[0].at > 0.3) inputBuffer.shift();
+  while (inputBuffer.length && now - inputBuffer[0].at > 0.38) inputBuffer.shift();
   if (!inputBuffer.length) return;
-  if (player.dead || player.stun > 0 || player.frozenTime > 0 || player.castLock > 0.05) return;
-  const { action } = inputBuffer.shift()!;
+  if (player.dead || player.stun > 0 || player.frozenTime > 0 || player.castLock > 0.12) return; // cancel cast tail: snappier chains
+  const queued = inputBuffer.shift()!;
+  const { action } = queued;
+  inputFeel.lastMs = Math.max(0, (now - queued.at) * 1000);
+  inputFeel.samples++; inputFeel.avgMs += (inputFeel.lastMs - inputFeel.avgMs) / Math.min(inputFeel.samples, 40);
   if (action === 'light') castLight(player, enemy);
   else if (action === 'heavy') castHeavy(player, enemy);
   else if (action === 'ult') castUltimate(player, enemy);
@@ -3958,6 +4306,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target) * (attacker.isPlayer && mode === 'survival' ? boons.dmg : 1)
     * (attacker.isPlayer && runMod.id === 'glass' ? 1.4 : 1) * (target.isPlayer && runMod.id === 'iron' ? 0.8 : 1);
   if (attacker.avatarState > 0) dmg *= 1.35;
+  if (now < attacker.variantUntil) dmg *= attacker.variantDmg; // Round 16 loadout variant tradeoff window
   const blocked = target.blocking && target.stamina > 0;
   if (blocked) {
     dmg *= 0.18; target.stamina = Math.max(0, target.stamina - 26);
@@ -4274,11 +4623,13 @@ function castHeavy(f: Fighter, foe: Fighter) {
 function castSpecial(f: Fighter, foe: Fighter) {
   // Light, Light, Special = sub-bending combo
   if (f.chainCount >= 2 && f.chainTimer > 0 && f.cooldowns.sub <= 0) { castSubBending(f, foe); return; }
-  if (f.cooldowns.special > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < 30) {
-    if (f.isPlayer && f.energy < 30 && f.cooldowns.special <= 0) announce('المهارة الخاصة تحتاج 30 طاقة!', 700, '#ffccbc');
+  if (f.cooldowns.special > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < (f.loadSpec === 'B' ? 24 : 30)) {
+    if (f.isPlayer && f.energy < (f.loadSpec === 'B' ? 24 : 30) && f.cooldowns.special <= 0) announce(`المهارة الخاصة تحتاج ${f.loadSpec === 'B' ? 24 : 30} طاقة!`, 700, '#ffccbc');
     return;
   }
-  f.energy -= 30; f.cooldowns.special = 6.5; f.castLock = 0.45;
+  const specB = f.loadSpec === 'B';
+  f.energy -= specB ? 24 : 30; f.cooldowns.special = specB ? 8.5 : 6.5; f.castLock = specB ? 0.32 : 0.45;
+  f.variantDmg = specB ? 0.78 : 1; f.variantUntil = performance.now() / 1000 + 2.2;
   if (f.isPlayer) { matchStats.shots++; trainInfo.lastMove = 'مهارة خاصة'; trialEvent('special'); }
   const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
   f.facing = Math.atan2(to.x, to.z);
@@ -4289,7 +4640,7 @@ function castSpecial(f: Fighter, foe: Fighter) {
     spawnEruption(f, foe.pos().clone().add(foe.vel.clone().multiplyScalar(0.3)), 13, 2.5, 0.5, true);
   } else if (f.def.id === 'earth') {
     f.play('block', false, 1.1);
-    f.armorTime = 4.2;
+    f.armorTime = specB ? 3.1 : 4.2;
     announce(f.isPlayer ? 'درع الصخر!' : 'درع صخر الخصم!', 800, '#aed581');
     spawnRing(f.pos(), 0x8bc34a, 3.4, 0.6, 0.3);
     spawnParticles(f.chestPos(), 0x8d6e63, 46, 3.4, 0.9, 4.2, -3, 1.7);
@@ -4373,13 +4724,15 @@ function showComboPrompt(f: Fighter) {
   (showComboPrompt as unknown as { t: number }).t = window.setTimeout(() => el.classList.remove('show'), 2200);
 }
 function castSubBending(f: Fighter, foe: Fighter): boolean {
-  if (f.cooldowns.sub > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < SUB_COST) {
+  if (f.cooldowns.sub > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < (f.loadSub === 'B' ? 38 : SUB_COST)) {
     if (f.isPlayer && f.cooldowns.sub > 0) announce('التسخير الفرعي يحتاج وقتاً للشحن!', 700, '#ffccbc');
-    else if (f.isPlayer && f.energy < SUB_COST) announce(`التسخير الفرعي يحتاج ${SUB_COST} طاقة!`, 700, '#ffccbc');
+    else if (f.isPlayer && f.energy < (f.loadSub === 'B' ? 38 : SUB_COST)) announce(`التسخير الفرعي يحتاج ${f.loadSub === 'B' ? 38 : SUB_COST} طاقة!`, 700, '#ffccbc');
     return false;
   }
-  f.energy -= SUB_COST;
-  f.cooldowns.sub = 9;
+  const subB = f.loadSub === 'B';
+  f.energy -= subB ? 38 : SUB_COST;
+  f.cooldowns.sub = subB ? 7 : 9;
+  f.variantDmg = subB ? 0.8 : 1; f.variantUntil = performance.now() / 1000 + 2.6;
   f.cooldowns.special = Math.max(f.cooldowns.special, 2.2);
   f.castLock = 0.55;
   f.chainCount = 0; f.chainTimer = 0;
@@ -4552,7 +4905,7 @@ function doJump(f: Fighter) {
   if (f.stun > 0 || f.frozenTime > 0 || f.dead) return;
   if (f.isPlayer) trialEvent('jump');
   const maxJumps = f.def.id === 'air' ? 2 : 1;
-  const coyote = performance.now() / 1000 - f.lastGroundedAt < 0.13;
+  const coyote = performance.now() / 1000 - f.lastGroundedAt < 0.16;
   if (f.grounded || coyote || f.jumps < maxJumps) {
     f.vy = f.jumps === 0 ? 8.6 : 7.6; f.grounded = false; f.jumps++;
     f.play('jump', false, 1.25); audio.play('jump', { pan: panOf(f) });
@@ -4688,7 +5041,7 @@ function showVS(): Promise<void> {
       mode === 'versus' ? 'الأسهم + 1/2/3/0 أو يد التحكم 2'
         : mode === 'online' ? 'مباراة عبر الإنترنت — الأفضل من 3 جولات'
         : enemy.isBoss ? 'يتحكم في العناصر الأربعة كلها' : `${pers.name} — ${pers.desc}`);
-    $('vsArena').textContent = MAP_INFO[currentMap].ar;
+    $('vsArena').textContent = MAP_INFO[currentMap].ar + (mode === 'duel' || mode === 'daily' ? ` • ${rankLabel()}` : '') + ` • تجهيزك خاص ${player.loadSpec} / فرعي ${player.loadSub}`;
     $('vsSub').textContent = mode === 'story' ? `القصة • ${storyStageLabel()}${storyChapter >= 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`
       : mode === 'bossrush' ? `سباق الزعماء • المرحلة ${rushStage}/${RUSH_STAGES.length}${runMod.name ? ' • ' + runMod.name : ''}`
       : mode === 'survival' ? `البقاء • الموجة ${survivalWave}`
@@ -4708,6 +5061,7 @@ function startRound() {
   clearReplayBuffer();
   spawnCrates();
   spawnPillars();
+  applyArenaCustom();
   projectiles.forEach(p => releaseProjectileMesh(p.mesh)); projectiles.length = 0;
   eruptions.forEach(e => scene.remove(e.ring)); eruptions.length = 0;
   player.reset(-6.5, 0, Math.PI / 2);
@@ -4797,6 +5151,17 @@ function continueSurvivalWave() {
   updateHUD();
 }
 function afterRound() {
+  if (demoMode) {
+    if (winsP >= 2 || winsE >= 2) {
+      winsP = 0; winsE = 0; round = 1;
+      const els = ALL_ELS.filter(e => e !== 'spirit' || spiritUnlocked());
+      playerEl = els[Math.floor(Math.random() * els.length)];
+      opponentChoice = ELEMENTS[playerEl].beats;
+      selectedMap = ALL_MAPS[Math.floor(Math.random() * ALL_MAPS.length)];
+      void startMatch();
+    } else { round++; startRound(); }
+    return;
+  }
   setTimeout(flushDeferredToasts, 400);
   if (afterTourneyRound()) return;
   if (mode === 'online') {
@@ -5274,6 +5639,14 @@ async function startMatchInner() {
     enemy = new Fighter(ELEMENTS[enemyEl], false);
   }
   player.group.visible = true; enemy.group.visible = true;
+  player.loadSpec = loadouts[playerEl].spec; player.loadSub = loadouts[playerEl].sub;
+  if (mode === 'online' && online.oppLoadout) { enemy.loadSpec = online.oppLoadout.spec; enemy.loadSub = online.oppLoadout.sub; }
+  else if (mode === 'versus') { enemy.loadSpec = loadouts[enemyEl].spec; enemy.loadSub = loadouts[enemyEl].sub; }
+  else if (difficulty === 'hard' || difficulty === 'master') {
+    enemy.loadSpec = Math.random() < 0.55 ? 'B' : 'A';
+    enemy.loadSub = Math.random() < 0.55 ? 'B' : 'A';
+  } else { enemy.loadSpec = 'A'; enemy.loadSub = 'A'; }
+  if (demoMode) { player.loadSpec = Math.random() < 0.5 ? 'B' : 'A'; enemy.loadSub = Math.random() < 0.5 ? 'B' : 'A'; }
   player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : ELEMENTS[playerEl].color;
   bossPhase2 = false; bossPhase3 = false;
   await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic())]);
@@ -5333,7 +5706,8 @@ async function startMatchInner() {
   }
   matchRecorded = false;
   habits.light = 0; habits.projectile = 0; habits.block = 0; habits.dash = 0;
-  if (mode !== 'training' && mode !== 'trials') await showVS();
+  if (demoMode) { $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('demoBar').classList.remove('hidden'); }
+  if (mode !== 'training' && mode !== 'trials' && !demoMode) await showVS();
   startRound();
   maybeShowTutorial();
 }
@@ -5343,9 +5717,11 @@ function showLoadFailure(retry: () => void) {
   $('loadBtns').classList.remove('hidden');
 }
 function backToSelect() {
+  exitMatchFullscreen();
   setTimeout(flushDeferredToasts, 300);
   replay.active = false; document.body.classList.remove('replaying'); $('replayBar').classList.add('hidden');
   phase = 'select';
+  $('demoBar')?.classList.add('hidden');
   $('trainBar').classList.add('hidden');
   $('trialBar').classList.add('hidden');
   $('trainOverlay').classList.add('hidden');
@@ -5397,6 +5773,10 @@ function weatherRoundBoost() {
 }
 function updateWeather(dt: number) {
   if (phase !== 'fight' && phase !== 'intro' && phase !== 'roundEnd') return;
+  if (arenaCustomActive() && arenaCustom.weather !== 'auto') {
+    weather.level = weather.target = arenaCustom.weather === 'storm' ? 0.95 : 0.12; // editor pin
+    weather.timer = 9999;
+  }
   weather.timer -= dt;
   if (weather.timer <= 0) {
     weather.timer = rand(16, 28);
@@ -6006,7 +6386,16 @@ joyBase.addEventListener('pointercancel', joyEnd);
 /* Touch buttons */
 function bindBtn(id: string, down: () => void, up?: () => void) {
   const el = $(id);
-  el.addEventListener('pointerdown', e => { e.preventDefault(); audio.ensure(); down(); });
+  const release = () => el.classList.remove('pressed');
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio.ensure();
+    el.classList.add('pressed'); // instant visual before the action resolves
+    if (phase === 'fight') vibrate(8);
+    down();
+  });
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('pointerleave', release);
   if (up) { el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up); }
 }
 bindBtn('btnLight', () => { if (phase === 'fight') queueAction('light'); });
@@ -6128,7 +6517,7 @@ document.querySelectorAll('#photoBar [data-f]').forEach(b => {
 });
 $('restartBtn').addEventListener('click', () => { if (mode === 'online') { toast('إعادة المباراة في الأونلاين من شاشة النهاية وبموافقة الطرفين', 2200); return; } $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
 $('quitBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
-$('rematchBtn').addEventListener('click', () => {
+$('rematchBtn').addEventListener('click', () => { void enterMatchFullscreen();
   if (mode === 'online') { onlineRequestRematch(); return; }
   if (tourney && ($('rematchBtn') as HTMLButtonElement).textContent?.includes('بطولة')) {
     $('endOverlay').classList.add('hidden');
@@ -6156,12 +6545,23 @@ $('replayExit').addEventListener('click', exitReplay);
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
-$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'tourney') { void startTourneyMatch(); return; } if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; }
+$('startBtn').addEventListener('click', () => { void enterMatchFullscreen(); audio.ensure(); audio.play('uiConfirm'); if (mode === 'tourney') { void startTourneyMatch(); return; } if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; }
   if (mode === 'bossrush') { rushStage = 1; rushCarryHp = 0; showModDraft(() => { rushStartAt = performance.now() / 1000; void startMatch(); }); return; }
   if (mode === 'survival' && survivalWave === 1) { showModDraft(() => void startMatch()); return; }
   runMod.id = 'none'; runMod.name = '';
   void startMatch(); });
 $('heroPlay').addEventListener('click', enterSelect);
+$('heroDemo')?.addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); startDemo(); });
+$('demoBar')?.addEventListener('click', exitDemo);
+addEventListener('keydown', e => { if (demoMode && (e.key === 'Escape' || e.key === 'Enter')) exitDemo(); });
+let heroIdleTimer = 0;
+function armHeroIdle() {
+  clearTimeout(heroIdleTimer);
+  heroIdleTimer = window.setTimeout(() => { if (heroMode && !demoMode && phase === 'select' && !document.hidden) startDemo(); }, 60000);
+}
+addEventListener('pointerdown', () => { if (heroMode) armHeroIdle(); }, { passive: true });
+addEventListener('keydown', () => { if (heroMode) armHeroIdle(); });
+// idle attract arms only once the hero is actually shown (not during load)
 $('vsOverlay').addEventListener('pointerdown', () => { audio.ensure(); skipVS(); });
 
 /* ================= Physics / updates ================= */
@@ -6623,6 +7023,7 @@ function syncModeGroup() {
     b.classList.toggle('on', (b as HTMLElement).dataset.v === mode));
 }
 function refreshMatchup() {
+  renderRankPanel(); renderLoadoutPanel(); renderArenaEditor();
   refreshChapterUI();
   renderTrials();
   renderCosmetics();
@@ -6796,6 +7197,7 @@ async function showPreview(el: ElementId) {
     pedestal.visible = false; turntable.visible = false; rimLight.visible = true; keyLight.visible = true;
     $('select').classList.add('hidden');
     $('hero').classList.remove('hidden');
+    armHeroIdle();
     void loadHeroFoe(el, gap);
     return;
   }
@@ -6864,7 +7266,7 @@ function animate() {
   fpsAcc += rawDt; fpsN++; fpsTimer += rawDt;
   if (fpsTimer > 1.1) {
     const avgFps = fpsN / Math.max(fpsAcc, 0.001);
-    if (settings.showFps) $('fpsCounter').textContent = `FPS ${Math.round(avgFps)} • Q${quality} • ${Math.round(renderScale * 100)}% • DPR ${effectiveDpr().toFixed(2)}`;
+    if (settings.showFps) $('fpsCounter').textContent = `FPS ${Math.round(avgFps)} • Q${quality} • ${Math.round(renderScale * 100)}% • DPR ${effectiveDpr().toFixed(2)} • إدخال ${Math.round(inputFeel.avgMs)}ms`;
     if (settings.qualityMode === 'auto') {
       if (avgFps < 30) {
         goodFpsStreak = 0; lowFpsStreak++;
@@ -6995,8 +7397,9 @@ function animate() {
       : 0;
     if (phase === 'fight') {
       if (mode === 'duel' || mode === 'daily' || mode === 'versus' || mode === 'online') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
+      if (demoMode) { demoAI(player, enemy, dt, demoAIState[0]); demoAI(enemy, player, dt, demoAIState[1]); }
       // player movement
-      if (!player.dead && player.stun <= 0 && player.frozenTime <= 0 && player.downTime <= 0.12) {
+      if (!demoMode && !player.dead && player.stun <= 0 && player.frozenTime <= 0 && player.downTime <= 0.12) {
         const dir = currentMoveDir();
         const mag = clamp(dir.length(), 0, 1);
         moveFighter(player, dir, dt);
@@ -7026,7 +7429,7 @@ function animate() {
       updateSeasonal(dt);
       updateWeather(dt);
       updateTrials(dt);
-      updateAI(dt);
+      if (!demoMode) updateAI(dt);
       updateTraining(dt);
       if (Math.floor(matchTime * 12) !== Math.floor((matchTime - dt) * 12)) updateHUD();
     }
@@ -7102,6 +7505,12 @@ function animate() {
     const camR = Math.hypot(cx, cz), maxR = ARENA_R + 2.4;
     if (camR > maxR) { cx *= maxR / camR; cz *= maxR / camR; }
     camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, 1.15), cz), 1 - Math.pow(0.0001, dt));
+    if (demoMode) {
+      const mid = player.pos().clone().lerp(enemy.pos(), 0.5);
+      const ang = t * 0.14, R = clamp(9.5 + sep * 0.35, 10, 15);
+      camera.position.lerp(new THREE.Vector3(mid.x + Math.sin(ang) * R, 3.1 + Math.sin(t * 0.21) * 0.7, mid.z + Math.cos(ang) * R), 0.05);
+      camera.lookAt(mid.x, 1.35, mid.z);
+    }
     // lock marker
     lockMarker.visible = settings.lockOn && mode !== 'versus' && phase === 'fight' && !enemy.dead;
     if (lockMarker.visible) {
@@ -7176,7 +7585,7 @@ const online = {
   oppRematch: false,
   pingMs: -1,
   pingHist: [] as number[],
-  oppCosmetic: defaultCosmetic() as Cosmetic,
+  oppCosmetic: defaultCosmetic() as Cosmetic, oppLoadout: null as Loadout | null,
   emoteCd: 0,
   emoteRecvCd: 0,
   pingT: 0,
@@ -7331,7 +7740,7 @@ function refreshOnlineUI() {
 }
 function onlineLobbyUpdate() {
   if (mode !== 'online' || !online.conn?.open || online.started) return;
-  onlineSend({ t: 'lobby', el: playerEl, v: 250, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl] });
+  onlineSend({ t: 'lobby', el: playerEl, v: 260, arena: online.isHost ? selectedMap : undefined, ready: online.myReady, cos: cosmetics[playerEl], load: loadouts[playerEl] });
   refreshOnlineUI();
 }
 function onlineToggleReady() {
@@ -7351,10 +7760,11 @@ function maybeStartOnline() {
     ? ALL_MAPS[Math.floor(Math.random() * ALL_MAPS.length)]
     : selectedMap;
   selectedMap = arena;
-  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic });
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic, hostLoad: loadouts[playerEl], guestLoad: online.oppLoadout });
   beginOnlineMatch();
 }
 function beginOnlineMatch() {
+  void enterMatchFullscreen();
   online.started = true;
   online.endShown = false;
   online.myRematch = false; online.oppRematch = false;
@@ -7396,7 +7806,7 @@ async function onlineCreateRoom(reuseCode?: string) {
     conn.on('open', () => {
       online.hostWaiting = false;
       setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك والساحة واضغط «أنا جاهز». كنتسنى صديقك يجهز حتى هو.');
-      onlineSend({ t: 'hello', el: playerEl, v: 250, arena: selectedMap, ready: online.myReady, cos: cosmetics[playerEl] });
+      onlineSend({ t: 'hello', el: playerEl, v: 260, arena: selectedMap, ready: online.myReady, cos: cosmetics[playerEl], load: loadouts[playerEl] });
       refreshOnlineUI(); refreshMatchup();
     });
   });
@@ -7604,7 +8014,7 @@ function maybeRematchOnline() {
   if (!online.isHost || !online.myRematch || !online.oppRematch || !online.oppEl) return;
   const arena: MapId = selectedMap === 'random' ? currentMap : selectedMap;
   selectedMap = arena;
-  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic });
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena, hostCos: cosmetics[playerEl], guestCos: online.oppCosmetic, hostLoad: loadouts[playerEl], guestLoad: online.oppLoadout });
   $('endOverlay').classList.add('hidden');
   beginOnlineMatch();
 }
@@ -7631,6 +8041,7 @@ function onOnlineMsg(msg: Record<string, unknown>) {
     online.peerV = typeof msg.v === 'number' ? msg.v : 0;
     online.oppReady = !!msg.ready;
     if (msg.cos) online.oppCosmetic = validCosmetic(msg.cos);
+    if (online.oppEl) online.oppLoadout = validLoadout(online.oppEl, msg.load);
     if (!online.isHost && typeof msg.arena === 'string' && msg.arena !== 'random') {
       selectedMap = msg.arena as MapId;
       setMap(selectedMap);
@@ -7648,6 +8059,7 @@ function onOnlineMsg(msg: Record<string, unknown>) {
   }
   if (msg.t === 'start' && !online.isHost) {
     if (msg.hostCos) online.oppCosmetic = validCosmetic(msg.hostCos);
+    online.oppLoadout = validLoadout(msg.hostEl as ElementId, msg.hostLoad);
     online.oppEl = msg.hostEl as ElementId;
     playerEl = msg.guestEl as ElementId;
     selectedMap = msg.arena as MapId;
@@ -7898,7 +8310,7 @@ $('shareRoom').addEventListener('click', () => {
   if (navigator.share) void navigator.share({ title: 'أسطورة العناصر — أونلاين', text, url }).catch(() => undefined);
   else void copyTextOnline(`${text}\n${url}`, 'تنسخات الدعوة — صيفطها لصديقك');
 });
-$('onlineReady').addEventListener('click', onlineToggleReady);
+$('onlineReady').addEventListener('click', () => { void enterMatchFullscreen(); onlineToggleReady(); });
 { const wheel = $('emoteWheel');
   wheel.innerHTML = EMOTES.map(e => `<button data-emote="${e.id}" aria-label="${e.label}" title="${e.label}">${e.svg}</button>`).join('');
   wheel.querySelectorAll('[data-emote]').forEach(b => b.addEventListener('click', () => sendEmote((b as HTMLElement).dataset.emote!)));
@@ -8157,8 +8569,8 @@ function movesHTML(el: ElementId): string {
     <b>${d.title}</b> — ${d.id === 'spirit' ? 'محايد ضد العناصر، يطهّر الحالات ويمتص طاقة' : `يتفوق على ${ELEMENTS[d.beats].ar} (+25% ضرر)`}<br/>
     <b>خفيف</b> ${d.lightName}: J / زر خفيف / ${names[2]} — ثلاث ضربات متتالية = ضربة ختامية، وعن قرب = لكم ثم إمساك ورمي<br/>
     <b>قوي</b> ${d.heavyName}: K / زر قوي / ${names[3]} (18 طاقة)<br/>
-    <b>خاص</b> ${specialName}: I / زر خاص / ${names[5]} (30 طاقة)<br/>
-    <b>تسخير فرعي</b> ${SUB[el].name}: خفيف ثم خفيف ثم <b>خاص</b> بسرعة (${SUB_COST} طاقة) — ${SUB[el].desc}<br/>
+    <b>خاص</b> ${specialName} [تجهيز ${loadouts[el].spec}${loadouts[el].spec === 'B' ? ' — ' + LOADOUT_INFO[el].specB : ''}]: I / زر خاص / ${names[5]} (${loadouts[el].spec === 'B' ? 24 : 30} طاقة)<br/>
+    <b>تسخير فرعي</b> ${SUB[el].name} [تجهيز ${loadouts[el].sub}${loadouts[el].sub === 'B' ? ' — ' + LOADOUT_INFO[el].subB : ''}]: خفيف ثم خفيف ثم <b>خاص</b> بسرعة (${loadouts[el].sub === 'B' ? 38 : SUB_COST} طاقة) — ${SUB[el].desc}<br/>
     <b>صدّ</b>: L / ${names[1]} — الصدّ في اللحظة الأخيرة = باري يشلّ الخصم<br/>
     <b>اندفاع</b>: Shift / ${names[4]} — لا تُقهر لحظة قصيرة، ونقر العصا مرتين نحو العدو = اندفاع إليه<br/>
     <b>قفز</b>: Space / ${names[0]}${el === 'air' ? ' — الهواء يقفز مرتين!' : ''}<br/>
@@ -8183,7 +8595,7 @@ function wireTutorial() {
   });
 }
 function maybeShowTutorial() {
-  if (settings.tutorialSeen) return;
+  if (settings.tutorialSeen || demoMode) return;
   $('tutorialList').innerHTML = movesHTML(playerEl);
   $('tutorialOverlay').classList.remove('hidden');
 }
@@ -8231,6 +8643,7 @@ function applySettings() {
     perf: 'أخف وضع للهواتف الضعيفة: دقة أقل ودون ظلال — الأولوية للسلاسة.',
   }[settings.qualityMode];
   $('setFpsCap').classList.toggle('on', settings.fpsCap30);
+  $('setFsLandscape')?.classList.toggle('on', settings.fsLandscape);
   /* Round 12 accessibility + fight-text mode */
   document.body.classList.toggle('fightText-minimal', settings.fightText === 'minimal');
   document.body.classList.toggle('fightText-hidden', settings.fightText === 'hidden');
@@ -8267,6 +8680,7 @@ function wireSettings() {
     toast(`الجودة: ${$('setQualityMode').textContent}`);
   });
   $('setFpsCap').addEventListener('click', () => { settings.fpsCap30 = !settings.fpsCap30; applySettings(); saveSettings(); });
+  $('setFsLandscape')?.addEventListener('click', () => { settings.fsLandscape = !settings.fsLandscape; if (!settings.fsLandscape) exitMatchFullscreen(); applySettings(); saveSettings(); });
   $('setFightText').addEventListener('click', () => {
     const order: Settings['fightText'][] = ['minimal', 'full', 'hidden'];
     settings.fightText = order[(order.indexOf(settings.fightText) + 1) % order.length];
@@ -8561,6 +8975,18 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get skinVariant() { return skinVariant; },
   /* Round 14 hooks */
   get cosmetics() { return JSON.parse(JSON.stringify(cosmetics)); },
+  /* Round 16 hooks */
+  get rank() { return { ...profile.rank, div: RANK_DIVS[rankDivIndex()].name, label: rankLabel() }; },
+  awardRank, checkRankSeason, renderRankPanel,
+  get loadouts() { return JSON.parse(JSON.stringify(loadouts)); },
+  setLoadout(el: ElementId, patch: Partial<Loadout>) { Object.assign(loadouts[el], patch); saveLoadouts(); renderLoadoutPanel(); return { ...loadouts[el] }; },
+  get arenaCustom() { return { ...arenaCustom, presets: arenaPresets.map(p => p ? { ...p } : null), code: arenaPresetCode({ ...arenaCustom, enabled: true }) }; },
+  setArenaCustom(patch: Partial<ArenaCustom>) { Object.assign(arenaCustom, patch); renderArenaEditor(); return { ...arenaCustom }; },
+  parseArenaCode, arenaPresetCode, applyArenaCustom,
+  startDemo, exitDemo, get demoMode() { return demoMode; },
+  get inputFeel() { return { ...inputFeel }; },
+  get fsState() { return { ...fsState, enabled: settings.fsLandscape, fullscreen: !!document.fullscreenElement }; },
+  enterMatchFullscreen, exitMatchFullscreen,
   /* Round 15 hooks */
   spiritUnlocked, showModDraft, damageCrates,
   get runMod() { return { ...runMod }; },
