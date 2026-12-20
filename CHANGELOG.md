@@ -1,5 +1,40 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.6.0 — Round 6 (2026-12-20): lag fixes, sub-bending combos, realistic effects
+- **Lag/stutter (Amine's phone verdict: big lag sometimes) — diagnosis + fixes:**
+  quality always started at max on phones (DPR up to 1.75, full-res bloom,
+  1536px soft shadows) and auto-quality reacted only every 3.2s, dropping one
+  tier; every explosion added a NEW point light (light-count change = shader
+  recompile hitch) and every projectile/ring/spike allocated fresh
+  geometry+material (GC spikes); the audio noise buffer was reallocated per
+  sound; HUD did DOM writes + querySelectorAll ~12x/sec; effects compiled
+  shaders on first use mid-fight.
+  Fixes: touch devices start at balanced quality; dynamic resolution reacting
+  every ~1.1s (resolution first, then tier, recovers with headroom); half-res
+  bloom; shadow map 1024/512, PCF, updates throttled (every 2nd frame at
+  balanced, off at perf); DPR caps 1.6/1.3/1.0; ALL projectiles/rings/spikes/
+  tornadoes/explosions/debris/smoke/lightning pooled with shared
+  geometry/materials; one persistent pooled flash light (constant light
+  count); cached audio noise buffer; HUD writes only on changed values;
+  particle/debris counts scaled by quality; effect shaders pre-compiled
+  during loading; settings: جودة الرسوميات (تلقائي/عالية/متوازنة/أداء) +
+  optional تثبيت 30 إطاراً. Headless SwiftShader runs ~1fps regardless, so
+  frame stats there cannot prove phone performance — Amine's retest decides.
+- **Sub-bending combos** (خفيف ← خفيف ← خاص, forgiving 2s window, 45 energy,
+  9s cooldown, on-screen prompt «خاص الآن = …!», move-list entries, new
+  achievement; AI uses them on hard/master; blockable/dodgeable, diminishing
+  returns on freeze/stun): Earth = تسخير الحديد metal blade volley + cable
+  pull; Water = تسخير الجليد ice prison freeze 1.45s (breaks on damage,
+  block resists); Fire = تسخير البرق charged lightning arc + 0.75s stun
+  (dash/invuln dodges); Air = تسخير الفراغ vacuum sphere pull + drain.
+- **More realistic effects (pooled, quality-scaled):** noise-shader layered
+  flames + smoke wisps + embers; translucent water droplets with foam/splash;
+  refractive-look ice crystals + frost; metallic PBR blades with sparks
+  (environment lighting added); branching lightning arcs + scorch decal;
+  rock debris chunks with gravity/bounce + dust clouds; vacuum distortion
+  rings + spiralling leaves; unified impact flash/ring/debris per element.
+- Service worker v7. Lock-on, buttons, gamepad untouched.
+
 ## v1.5.0 — Round 5 (2026-12-20): versus setup, robust loading, persistence
 - **Explicit versus setup**: opponent selector (random / water / earth / fire / air,
   mirror matches allowed) for duel/training/survival; live matchup line under the
