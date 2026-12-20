@@ -53,12 +53,23 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /* Persistent settings (versioned) */
 interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; ambient: number; lockOn: boolean; bloom: boolean; reduceFlash: boolean; bigHud: boolean; showFps: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean; qualityMode: 'auto' | 'high' | 'balanced' | 'perf'; fpsCap30: boolean;
   /* Round 12 accessibility + minimal fight text (default: text must never cover the opponent) */
-  fightText: 'minimal' | 'full' | 'hidden'; fsLandscape: boolean; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number }
+  fightText: 'minimal' | 'full' | 'hidden'; fsLandscape: boolean; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number;
+  /* Round 18 readability + fighter voice */
+  colorMode: 'normal' | 'deuter' | 'protan' | 'tritan'; highContrast: boolean; bigDmg: boolean; reduceMotion: boolean; voiceVol: number; barkCaptions: boolean }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2 },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2, colorMode: 'normal', highContrast: false, bigDmg: false, reduceMotion: false, voiceVol: 0.8, barkCaptions: true },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
+/* Round 18 colorblind palettes: element identity also rides on shape+name,
+   these swap the hues for deuteranopia/protanopia/tritanopia-safe sets. */
+const EL_PALETTES: Record<Settings['colorMode'], Record<ElementId, string> | null> = {
+  normal: null,
+  deuter: { water: '#56B4E9', earth: '#009E73', fire: '#D55E00', air: '#F0E442', spirit: '#CC79A7' },
+  protan: { water: '#0072B2', earth: '#009E73', fire: '#E69F00', air: '#F0E442', spirit: '#CC79A7' },
+  tritan: { water: '#009E73', earth: '#56B4E9', fire: '#D55E00', air: '#E69F00', spirit: '#CC79A7' },
+};
+const elCss = (el: ElementId) => EL_PALETTES[settings.colorMode]?.[el] ?? ELEMENTS[el].colorCss;
 { // clamp persisted values so corrupt/old storage can never break the UI or controls
   const num = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : dflt);
   settings.btnScale = num(settings.btnScale, 0.8, 1.4, 1.15);
@@ -81,6 +92,12 @@ function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stri
   settings.shakeAmt = num(settings.shakeAmt, 0, 1, 1);
   settings.flashAmt = num(settings.flashAmt, 0, 1, 1);
   if (!settings.layout || typeof settings.layout !== 'object') settings.layout = {};
+  if (!['normal', 'deuter', 'protan', 'tritan'].includes(settings.colorMode)) settings.colorMode = 'normal';
+  settings.highContrast = !!settings.highContrast;
+  settings.bigDmg = !!settings.bigDmg;
+  settings.reduceMotion = !!settings.reduceMotion;
+  settings.voiceVol = num(settings.voiceVol, 0, 1, 0.8);
+  settings.barkCaptions = settings.barkCaptions !== false;
 }
 
 
@@ -315,6 +332,20 @@ class GameAudio {
   }
   private recipe(name: string, c: BaseAudioContext, dest: AudioNode, t: number, o: { pan?: number; vol?: number; big?: boolean }) {
     const v = o.vol ?? 1, p = o.pan ?? 0, big = !!o.big, s = big ? 1.45 : 1;
+    /* Round 18 fighter barks: per-element voice pitch/formant, exertion /
+       hurt / victory contours. Procedural formant synth, no recordings. */
+    if (name.startsWith('bark-')) {
+      const [, el, kind] = name.split('-');
+      const base = el === 'water' ? 196 : el === 'earth' ? 98 : el === 'fire' ? 138 : el === 'air' ? 168 : 150;
+      const form = el === 'water' ? 820 : el === 'earth' ? 430 : el === 'fire' ? 620 : el === 'air' ? 760 : 700;
+      if (kind === 'exert') this.voice(c, dest, t, [{ f0: base * 0.92, f1: base * 1.28, dur: 0.22, formant: form }], 0.2 * v, p);
+      else if (kind === 'hurt') this.voice(c, dest, t, [{ f0: base * 1.22, f1: base * 0.72, dur: 0.26, formant: form * 0.9 }], 0.22 * v, p);
+      else this.voice(c, dest, t, [
+        { f0: base, f1: base * 1.25, dur: 0.24, formant: form },
+        { f0: base * 1.34, f1: base * 1.5, dur: 0.4, formant: form * 1.12 },
+      ], 0.24 * v, p);
+      return;
+    }
     switch (name) {
       /* ---- throws: each element sounds like the real material in flight ---- */
       case 'throwWater': // liquid whoosh + droplets trailing
@@ -653,6 +684,10 @@ class GameAudio {
     this.play(el === 'water' ? 'dashWater' : el === 'earth' ? 'dashEarth' : el === 'fire' ? 'dashFire' : el === 'spirit' ? 'dashAir' : 'dashAir', { pan });
   }
   metal() { this.play('metalClang'); }
+  bark(el: ElementId, kind: 'exert' | 'hurt' | 'victory', pan = 0) {
+    if (settings.voiceVol <= 0.01) return;
+    this.play(`bark-${el}-${kind}`, { pan, vol: settings.voiceVol });
+  }
   lightning() { this.play('thunder'); }
   ice() { this.play('iceCast'); }
   vacuum() { this.play('vacuum'); }
@@ -695,7 +730,7 @@ class GameAudio {
     const presets: Record<string, [number, number, number]> = {
       balance: [380, 0.035, 0], water: [950, 0.075, 0], earth: [290, 0.03, 0],
       fire: [170, 0.055, 0.055], air: [680, 0.05, 0], night: [320, 0.024, 0], spirit: [540, 0.038, 0],
-      library: [240, 0.042, 0], falls: [880, 0.085, 0],
+      library: [240, 0.042, 0], falls: [880, 0.085, 0], redwind: [540, 0.062, 0.018],
     };
     const [freq, gain, rumble] = presets[map] || presets.balance;
     const t = this.ctx.currentTime;
@@ -1637,13 +1672,13 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
 }
 
 /* ================= Arena variants (4 elemental + balance) ================= */
-type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit' | 'library' | 'falls';
-const ALL_MAPS: MapId[] = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls'];
+type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit' | 'library' | 'falls' | 'redwind';
+const ALL_MAPS: MapId[] = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls', 'redwind'];
 /* Arena synergy elements (Round 11 arenas resonate with two/one elements) */
-const MAP_SYNERGY: Partial<Record<MapId, ElementId[]>> = { library: ['earth', 'air'], falls: ['water'], spirit: ['spirit'] };
+const MAP_SYNERGY: Partial<Record<MapId, ElementId[]>> = { library: ['earth', 'air'], falls: ['water'], spirit: ['spirit'], redwind: ['air', 'fire'] };
 const mapSynergy = (map: MapId, el: ElementId) => map === el || (MAP_SYNERGY[map]?.includes(el) ?? false);
 const mapGroups: Record<MapId, THREE.Group> = {
-  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(), library: new THREE.Group(), falls: new THREE.Group(),
+  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(), library: new THREE.Group(), falls: new THREE.Group(), redwind: new THREE.Group(),
 };
 Object.values(mapGroups).forEach(g => { g.visible = false; arena.add(g); });
 const animatedBits: { obj: THREE.Object3D; kind: string; base: number; phase: number }[] = [];
@@ -2035,6 +2070,70 @@ function groundHeightAt(x: number, z: number): number {
   }
   const glow = new THREE.PointLight(0x7ab8ff, 120, 48, 1.8); glow.position.set(0, 5.5, -9); g.add(glow);
 }
+/* --- Red-wind canyon arena (Round 18): sunset strata walls, wind arch
+   landmark, prayer flags, dead trees; air+fire synergy, telegraphed gusts --- */
+{
+  const g = mapGroups.redwind;
+  const strata = [0x8a3b26, 0xa84e2e, 0xc46a3a, 0x9c452c, 0xb85a34].map(c =>
+    new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+  // layered canyon walls ringing the arena (merged static decor, cheap)
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + rand(-0.06, 0.06);
+    const r = ARENA_R + rand(7, 13);
+    const h = rand(7, 17);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(rand(2.6, 4.6), rand(4.2, 6.4), h, 7), strata[i % strata.length]);
+    wall.position.set(Math.cos(a) * r, h / 2 - rand(0.5, 2), Math.sin(a) * r);
+    wall.rotation.y = rand(0, 3); wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rand(2.2, 3.6), rand(2.8, 4.2), rand(1.2, 2.4), 7), strata[(i + 2) % strata.length]);
+    cap.position.set(Math.cos(a) * r, h - rand(0.5, 2) + 0.8, Math.sin(a) * r);
+    cap.rotation.y = rand(0, 3); g.add(cap);
+  }
+  // hero landmark: natural wind arch behind the arena with a glowing ember orb
+  const archMat = new THREE.MeshStandardMaterial({ color: 0x6e2f1e, roughness: 1, flatShading: true });
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.7, 11, 8), archMat);
+  legL.position.set(-5.4, 5.5, -ARENA_R - 10); legL.rotation.z = 0.1; legL.castShadow = true; g.add(legL);
+  const legR = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.7, 11, 8), archMat);
+  legR.position.set(5.4, 5.5, -ARENA_R - 10); legR.rotation.z = -0.1; legR.castShadow = true; g.add(legR);
+  const archTop = new THREE.Mesh(new THREE.TorusGeometry(5.4, 1.25, 9, 22, Math.PI), archMat);
+  archTop.position.set(0, 10.6, -ARENA_R - 10); archTop.castShadow = true; g.add(archTop);
+  const emberOrb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xff7043, emissive: 0xff5722, emissiveIntensity: 1.7, roughness: 0.3 }));
+  emberOrb.position.set(0, 13.4, -ARENA_R - 10); g.add(emberOrb);
+  animatedBits.push({ obj: emberOrb, kind: 'spiritorb', base: 13.4, phase: 1.3 });
+  const archGlow = new THREE.PointLight(0xff8a50, 130, 52, 1.8);
+  archGlow.position.set(0, 8, -ARENA_R - 6); g.add(archGlow);
+  // red sand overlay + scattered boulders (destructible crates/pillars are shared)
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 52),
+    new THREE.MeshStandardMaterial({ color: 0x96502f, roughness: 0.96, emissive: 0x2a1006, emissiveIntensity: 0.28 }));
+  sand.rotation.x = -Math.PI / 2; sand.position.y = 0.035; sand.receiveShadow = true; g.add(sand);
+  for (let i = 0; i < 18; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(ARENA_R + 2.5, ARENA_R + 8);
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.6, 1.9), 0), strata[i % strata.length]);
+    rock.position.set(Math.cos(a) * r, rand(-0.3, 0.6), Math.sin(a) * r);
+    rock.rotation.set(rand(0, 3), rand(0, 3), 0); rock.castShadow = true; g.add(rock);
+  }
+  // dead trees + prayer flags that flutter in the gusts
+  const deadMat = new THREE.MeshStandardMaterial({ color: 0x4a3428, roughness: 1, flatShading: true });
+  const flagCols = [0xff7043, 0xffca28, 0x4fc3f7, 0x9ccc65, 0xfff59d];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.4, r = ARENA_R + rand(3.5, 6);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.2, rand(2.6, 3.8), 6), deadMat);
+    trunk.position.set(x, 1.6, z); trunk.rotation.z = rand(-0.16, 0.16); trunk.castShadow = true; g.add(trunk);
+    for (let k = 0; k < 3; k++) {
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.07, rand(1, 1.7), 5), deadMat);
+      branch.position.set(x + rand(-0.5, 0.5), rand(2.6, 3.6), z + rand(-0.5, 0.5));
+      branch.rotation.set(rand(-0.9, 0.9), 0, rand(-0.9, 0.9)); g.add(branch);
+    }
+    for (let k = 0; k < 4; k++) {
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.4),
+        new THREE.MeshStandardMaterial({ color: flagCols[(i + k) % flagCols.length], side: THREE.DoubleSide, roughness: 0.9 }));
+      flag.position.set(x + (k - 1.5) * 0.62, 3.1 - Math.abs(k - 1.5) * 0.14, z);
+      flag.rotation.y = -a; g.add(flag);
+      animatedBits.push({ obj: flag, kind: 'flag', base: flag.rotation.y, phase: rand(0, 9) });
+    }
+  }
+}
 /* --- Balance arena extras: banners + statues silhouettes --- */
 const bannerTex = canvasTexture((g, sz) => {
   g.fillStyle = '#f0ead8'; g.fillRect(0, 0, sz, sz);
@@ -2076,6 +2175,7 @@ const MAP_INFO: Record<MapId, { ar: string; sky: [number, number, number]; fog: 
   air: { ar: 'معبد السماء', sky: [0x2a5aa8, 0x7ab8e8, 0xfdeec9], fog: 0xa8cbe8, sun: 0xfff2d8, sunI: 2.8, hemiI: 1.1, ambient: 0xffffff, ambientCol: 0xfff3b0, exp: 1.18, fogNear: 40, fogFar: 140, rim: 0xfff2d8, pebble: 0xb8c4cc, tuft: 0x6fae5a, shafts: true },
   library: { ar: 'مكتبة الرمال', sky: [0x3a3a6e, 0xc97a4a, 0xf7cf8a], fog: 0xb08a5a, sun: 0xffd9a0, sunI: 2.65, hemiI: 0.92, ambient: 0xffca7a, ambientCol: 0xe8c184, exp: 1.15, fogNear: 30, fogFar: 108, rim: 0xffca7a, pebble: 0xc9a86a, tuft: 0xa88a4a, shafts: true },
   falls: { ar: 'شلالات القمر', sky: [0x03081c, 0x12294d, 0x2e5a7a], fog: 0x10263e, sun: 0xcfe4ff, sunI: 1.55, hemiI: 0.72, ambient: 0x9fd4ff, ambientCol: 0xb3e5fc, exp: 1.06, fogNear: 24, fogFar: 96, rim: 0x9fd4ff, pebble: 0x4a6a86, tuft: 0x2e6a5e, shafts: true },
+  redwind: { ar: 'وادي الرياح الحمراء', sky: [0x3a2a6e, 0xc25a3a, 0xff9e57], fog: 0x9c5a44, sun: 0xffa060, sunI: 2.75, hemiI: 0.9, ambient: 0xffab7a, ambientCol: 0xe08a5a, exp: 1.16, fogNear: 30, fogFar: 112, rim: 0xffab7a, pebble: 0xa85a38, tuft: 0x8a6b35, shafts: false },
   spirit: { ar: 'عالم الأرواح', sky: [0x071a2e, 0x14586e, 0x7e57c2], fog: 0x123a4d, sun: 0x9ff5e0, sunI: 1.9, hemiI: 0.92, ambient: 0x64ffda, ambientCol: 0x64ffda, exp: 1.1, fogNear: 22, fogFar: 92, rim: 0x64ffda, pebble: 0x2e6a72, tuft: 0x3aa88f, shafts: true },
 };
 function setMap(map: MapId) {
@@ -2114,7 +2214,7 @@ function setMap(map: MapId) {
   ground.visible = map !== 'spirit' && map !== 'air';
   (skyMat.uniforms.sunCol.value as THREE.Color).set(info.sun);
   const eyeCol = (['water', 'earth', 'fire', 'air'] as string[]).includes(map) ? ELEMENTS[map as ElementId].color
-    : map === 'spirit' ? 0x64ffda : map === 'night' ? 0xb388ff : map === 'library' ? 0xffca7a : map === 'falls' ? 0x9fd4ff : 0xffd54f;
+    : map === 'spirit' ? 0x64ffda : map === 'night' ? 0xb388ff : map === 'library' ? 0xffca7a : map === 'falls' ? 0x9fd4ff : map === 'redwind' ? 0xff7043 : 0xffd54f;
   for (const e of statueEyes) {
     const m = e.material as THREE.MeshStandardMaterial;
     m.color.set(eyeCol); m.emissive.set(eyeCol);
@@ -3121,9 +3221,9 @@ let matchTime = 0;
 const matchStats = { dealt: 0, taken: 0, maxCombo: 0, shots: 0, hits: 0, startAt: 0 };
 let ladderStage = 0, survivalWave = 1;
 /* Round 12: story chapter 2 with per-stage modifiers + survival boons */
-let storyChapter: 1 | 2 | 3 = 1;
+let storyChapter: 1 | 2 | 3 | 4 = 1;
 let bossPhase3 = false;
-type StoryMod = 'none' | 'lowgrav' | 'burning' | 'storm' | 'surge';
+type StoryMod = 'none' | 'lowgrav' | 'burning' | 'storm' | 'surge' | 'echo';
 let storyModifier: StoryMod = 'none';
 let gravityScale = 1, hazardTimer = 0, windDir = 1;
 const boons = { dmg: 1, speed: 1, regen: 1, maxHpBonus: 0 };
@@ -3185,19 +3285,30 @@ const STORY_MOD_INFO: Record<StoryMod, { label: string; desc: string }> = {
   burning: { label: 'ساحة محترقة', desc: 'البركان يثور: دوائر نارية تحذيرية تنفجر تحت الأقدام' },
   storm: { label: 'عاصفة الأرواح', desc: 'رياح عاتية تدفع المقاتلين دورياً — ثبّت قدميك' },
   surge: { label: 'فيض العناصر', desc: 'طاقة العناصر تتدفق: شحن أسرع بكثير للطرفين' },
+  echo: { label: 'صدى التوازن', desc: 'صدى المعركة الأخيرة: دوائر روحية تنفجر تحت قدميك — الزعيم يقاتل بذاكرة العناصر' },
 };
 function storyUnlocked2(): boolean {
   return !!profile.story.ch1Done || Object.keys(profile.endings).length > 0 || !!achState.storyDone;
 }
 function storyUnlocked3(): boolean { return !!profile.story.ch2Done; }
+function storyUnlocked4(): boolean { return !!profile.story.ch3Done; }
 function storyStageLabel(): string {
-  return storyChapter === 3 ? (ladderStage >= 3 ? 'الفصل الثالث • الزعيم الحقيقي' : `الفصل الثالث • مرحلة ${ladderStage + 1}/3`) : storyChapter === 2 ? `الفصل الثاني • مرحلة ${ladderStage + 1}/4` : `مرحلة ${ladderStage + 1}/4`;
+  return storyChapter === 4 ? (ladderStage >= 3 ? 'ما بعد التوازن • إعادة الزعيم' : `ما بعد التوازن • مرحلة ${ladderStage + 1}/3`) : storyChapter === 3 ? (ladderStage >= 3 ? 'الفصل الثالث • الزعيم الحقيقي' : `الفصل الثالث • مرحلة ${ladderStage + 1}/3`) : storyChapter === 2 ? `الفصل الثاني • مرحلة ${ladderStage + 1}/4` : `مرحلة ${ladderStage + 1}/4`;
 }
 interface StoryStage { foe: ElementId; map: MapId; diff: Difficulty; mod: StoryMod }
 function storyStageInfo(): StoryStage {
   const others = CORE_ELS.filter(e => e !== playerEl);
   const bossFoe = CORE_ELS.find(e => ELEMENTS[e].beats === playerEl) ?? 'fire'; // spirit player: fire boss
   const st = Math.min(ladderStage, 3);
+  if (storyChapter === 4) {
+    /* Epilogue: spirit guardian, two rematch masters, then the boss again
+       with the new echo modifier in the red-wind canyon finale. */
+    const rot: ElementId[] = ['spirit', others[0], others[2], bossFoe];
+    const maps: MapId[] = ['spirit', 'redwind', 'falls', 'redwind'];
+    const mods: StoryMod[] = ['surge', 'storm', 'surge', 'echo'];
+    const diffs: Difficulty[] = ['master', 'master', 'master', 'master'];
+    return { foe: rot[st], map: maps[st], diff: diffs[st], mod: mods[st] };
+  }
   if (storyChapter === 3) {
     const rot = [others[2], others[0], others[1], bossFoe];
     const maps: MapId[] = ['library', 'falls', 'spirit', 'night'];
@@ -3229,12 +3340,18 @@ function refreshChapterUI() {
   const unlocked3 = storyUnlocked3();
   const b3 = $('chapter3Btn') as HTMLButtonElement | null;
   if (b3) { b3.disabled = !unlocked3; b3.textContent = unlocked3 ? 'الفصل الثالث: الخاتمة' : 'الفصل الثالث (أكمل الفصل الثاني)'; }
+  const unlocked4 = storyUnlocked4();
+  const b4 = $('chapter4Btn') as HTMLButtonElement | null;
+  if (b4) { b4.disabled = !unlocked4; b4.textContent = unlocked4 ? 'الفصل الرابع: ما بعد التوازن' : 'الفصل الرابع (أكمل الخاتمة)'; }
   if (!unlocked && storyChapter === 2) storyChapter = 1;
   if (!unlocked3 && storyChapter === 3) storyChapter = unlocked ? 2 : 1;
+  if (!unlocked4 && storyChapter === 4) storyChapter = unlocked3 ? 3 : unlocked ? 2 : 1;
   document.querySelectorAll('#chapterGroup button').forEach(b =>
     b.classList.toggle('on', (b as HTMLElement).dataset.v === String(storyChapter)));
   const info = storyStageInfo();
-  $('chapterInfo').textContent = storyChapter === 3
+  $('chapterInfo').textContent = storyChapter === 4
+    ? `ما بعد التوازن: حارس الروح وسيدان ثم إعادة الزعيم بمعدّل «صدى التوازن» في وادي الرياح الحمراء • أبعد مرحلة: ${profile.story.ch4Best}/4${profile.story.ch4Done ? ` • لقبك: ${profile.story.ch4Title}` : ''} • ${STORY_MOD_INFO[info.mod].label} — ${STORY_MOD_INFO[info.mod].desc}`
+    : storyChapter === 3
     ? `الخاتمة: ثلاث مراحل ثم الزعيم الحقيقي بطور ثالث عند ربع صحته • أبعد مرحلة: ${profile.story.ch3Best}/4${profile.story.ch3Done ? ' • أكملت الخاتمة!' : ''} • ${STORY_MOD_INFO[info.mod].label} — ${STORY_MOD_INFO[info.mod].desc}`
     : storyChapter === 2
     ? `عودة السادة بمعدّلات خاصة • أبعد مرحلة وصلتها: ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' • أكملت الفصل الثاني!' : ''} • المرحلة ${ladderStage + 1}: ${STORY_MOD_INFO[info.mod].label} — ${STORY_MOD_INFO[info.mod].desc}`
@@ -3242,6 +3359,15 @@ function refreshChapterUI() {
 }
 function updateStoryModifier(dt: number) {
   if (mode !== 'story' || storyChapter === 1 || phase !== 'fight' || !player || !enemy) return;
+  if (storyModifier === 'echo') {
+    hazardTimer -= dt;
+    if (hazardTimer <= 0) {
+      hazardTimer = 5.2;
+      spawnEruption(enemy, player.pos().clone().add(player.vel.clone().multiplyScalar(0.3)), 8.5, 2.7, 1.05, false, 'spirit');
+      announce('صدى التوازن — ابتعد عن الدائرة الروحية!', 750, '#d1c4e9');
+    }
+    return;
+  }
   hazardTimer -= dt;
   if (storyModifier === 'burning' && hazardTimer <= 0) {
     hazardTimer = 2.9;
@@ -3259,7 +3385,25 @@ function updateStoryModifier(dt: number) {
 /* Round 15 lava cracks: fair telegraphed eruptions in the volcano arena
    (both fighters threatened equally; story burning modifier keeps its own) */
 let lavaCrackTimer = 4.2;
+const redGust = { timer: 5.5, warn: 0, active: 0, dir: 1 };
 function updateArenaHazards(dt: number) {
+  if (currentMap === 'redwind' && phase === 'fight' && player && enemy) {
+    if (redGust.active > 0) {
+      redGust.active -= dt;
+      for (const f of [player, enemy]) if (f.grounded && !f.dead) f.vel.x += redGust.dir * dt * 7.5;
+      if (Math.random() < 0.8) spawnParticles(player.chestPos(), 0xd98a5a, 3, 6, 0.6, 0.8, -0.3, 2.6);
+    } else if (redGust.warn > 0) {
+      redGust.warn -= dt;
+      if (redGust.warn <= 0) { redGust.active = 0.85; audio.play('vortex', { vol: 0.55 }); }
+    } else {
+      redGust.timer -= dt;
+      if (redGust.timer <= 0) {
+        redGust.timer = rand(6, 9); redGust.dir = Math.random() < 0.5 ? -1 : 1; redGust.warn = 1.1;
+        announce(redGust.dir > 0 ? 'هبّة رياح حمراء قادمة ←' : '→ هبّة رياح حمراء قادمة', 900, '#ffab7a');
+      }
+    }
+    return;
+  }
   if (currentMap !== 'fire' || phase !== 'fight' || !player || !enemy) return;
   if (mode === 'story' && storyModifier === 'burning') return;
   lavaCrackTimer -= dt;
@@ -3348,7 +3492,7 @@ const profile = Object.assign(
   { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     mastery: { water: 0, earth: 0, fire: 0, air: 0, spirit: 0 } as Record<ElementId, number>,
     endings: {} as Partial<Record<ElementId, string>>,
-    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0,
+    story: { ch1Done: false, ch2Best: 0, ch2Done: false, ch3Best: 0, ch3Done: false, ch4Best: 0, ch4Done: false, ch4Title: '' }, survivalBest: 0, trials: {} as Record<string, boolean>, rushBest: 0, rushBestTime: 0, rushClears: 0,
     rank: { points: 0, season: '', promoTarget: 0, promoWins: 0, promoLosses: 0, best: 0, seasonBest: 0 }, weeklyDone: '', coopWins: 0 },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
@@ -3359,6 +3503,9 @@ if (!profile.story || typeof profile.story !== 'object') profile.story = { ch1Do
 if (typeof profile.survivalBest !== 'number') profile.survivalBest = 0;
 if (typeof profile.story.ch3Best !== 'number') profile.story.ch3Best = 0;
 if (typeof profile.story.ch3Done !== 'boolean') profile.story.ch3Done = false;
+if (typeof profile.story.ch4Best !== 'number') profile.story.ch4Best = 0;
+if (typeof profile.story.ch4Done !== 'boolean') profile.story.ch4Done = false;
+if (typeof profile.story.ch4Title !== 'string') profile.story.ch4Title = '';
 if (!profile.trials || typeof profile.trials !== 'object') profile.trials = {};
 for (const e of ALL_ELS) {
   if (typeof profile.mastery[e] !== 'number' || !isFinite(profile.mastery[e])) profile.mastery[e] = 0;
@@ -3396,6 +3543,82 @@ function awardMastery(el: ElementId, amount: number): string {
   return '';
 }
 function saveProfile() { try { localStorage.setItem('el-profile-v1', JSON.stringify(profile)); } catch { /* private mode */ } }
+/* Round 18 save export/import: all el-* localStorage keys in one checksummed
+   code (EL18-…) or JSON file. Import validates prefix/version/keys/size/
+   checksum and asks before overwriting; reset needs a double confirm. */
+const saveChecksum = (txt: string) => { let h = 0; for (let i = 0; i < txt.length; i++) h = (h * 31 + txt.charCodeAt(i)) >>> 0; return h.toString(36); };
+function exportSaveCode(): string {
+  const data: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('el-')) data[k] = localStorage.getItem(k) ?? '';
+  }
+  const body = JSON.stringify({ v: 18, at: new Date().toISOString(), data });
+  return 'EL18-' + saveChecksum(body) + '-' + btoa(unescape(encodeURIComponent(body)));
+}
+function parseSaveCode(code: string): Record<string, string> | null {
+  try {
+    const m = code.trim().match(/^EL18-([a-z0-9]+)-([A-Za-z0-9+/=]+)$/);
+    if (!m || m[2].length > 2_800_000) return null;
+    const body = decodeURIComponent(escape(atob(m[2])));
+    if (saveChecksum(body) !== m[1]) return null;
+    const parsed = JSON.parse(body) as { v?: number; data?: unknown };
+    if (parsed.v !== 18 || !parsed.data || typeof parsed.data !== 'object') return null;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.data as Record<string, unknown>)) {
+      if (!k.startsWith('el-') || typeof v !== 'string' || v.length > 900_000) return null;
+      out[k] = v;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch { return null; }
+}
+function applySaveData(data: Record<string, string>) {
+  const old: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('el-')) old.push(k); }
+  old.forEach(k => localStorage.removeItem(k));
+  for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+}
+function wireSavePanel() {
+  const box = document.getElementById('saveCode') as HTMLTextAreaElement | null;
+  if (!box) return;
+  $('saveExportBtn').addEventListener('click', async () => {
+    const code = exportSaveCode(); box.value = code; box.select();
+    try { await navigator.clipboard.writeText(code); toast('نُسخ كود الحفظ — احتفظ به في مكان آمن', 3600); }
+    catch { toast('كود الحفظ جاهز في الخانة — انسخه يدوياً', 3600); }
+  });
+  $('saveFileBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ game: 'elemental-legends', code: exportSaveCode() }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'elemental-legends-save.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('نُزّل ملف الحفظ', 3000);
+  });
+  const doImport = (raw: string) => {
+    let code = raw.trim();
+    try { const j = JSON.parse(code) as { code?: string }; if (j.code) code = j.code; } catch { /* plain code */ }
+    const data = parseSaveCode(code);
+    if (!data) { toast('كود حفظ غير صالح — تأكد أنك نسخته كاملاً', 4200); return; }
+    if (!confirm(`استيراد الحفظ سيستبدل تقدمك الحالي (${Object.keys(data).length} عناصر). متابعة؟`)) return;
+    applySaveData(data);
+    toast('تم استيراد الحفظ — إعادة تحميل…', 2400);
+    setTimeout(() => location.reload(), 700);
+  };
+  $('saveImportBtn').addEventListener('click', () => doImport(box.value));
+  const fileIn = document.getElementById('saveFileIn') as HTMLInputElement | null;
+  $('saveFileImportBtn').addEventListener('click', () => fileIn?.click());
+  fileIn?.addEventListener('change', () => {
+    const f = fileIn.files?.[0]; if (!f) return;
+    void f.text().then(doImport);
+    fileIn.value = '';
+  });
+  $('saveResetBtn').addEventListener('click', () => {
+    if (!confirm('حذف كل التقدم؟ المستوى والقصة والإتقان والإعدادات ستختفي.')) return;
+    if (!confirm('تأكيد أخير: هذا الحذف لا يمكن التراجع عنه. احذف كل شيء؟')) return;
+    applySaveData({});
+    toast('حُذف التقدم — إعادة تحميل…', 2400);
+    setTimeout(() => location.reload(), 700);
+  });
+}
 const xpForLevel = (lvl: number) => 120 * (lvl - 1) * (lvl - 1);
 function profileLevel(): number { return clamp(Math.floor(Math.sqrt(Math.max(0, profile.xp) / 120)) + 1, 1, 30); }
 /* Round 15: spirit unlocks by finishing story chapter 1 or reaching level 5 */
@@ -3938,7 +4161,7 @@ function renderStats() {
     [lifeStats.parries, 'صدّة مثالية'],
     [`${Object.keys(profile.endings).length}/5`, 'نهايات قصة شاهدتها'],
     [profile.survivalBest, 'أفضل موجة بقاء'],
-    [`فصل 1 ${profile.story.ch1Done ? '✓' : '…'} • فصل 2 ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' ✓' : ''} • فصل 3 ${profile.story.ch3Best}/4${profile.story.ch3Done ? ' ✓' : ''}`, 'تقدم القصة'],
+    [`فصل 1 ${profile.story.ch1Done ? '✓' : '…'} • فصل 2 ${profile.story.ch2Best}/4${profile.story.ch2Done ? ' ✓' : ''} • فصل 3 ${profile.story.ch3Best}/4${profile.story.ch3Done ? ' ✓' : ''} • فصل 4 ${profile.story.ch4Best}/4${profile.story.ch4Done ? ' ✓ ' + profile.story.ch4Title : ''}`, 'تقدم القصة'],
     [missionStore.streak, 'سلسلة مهام يومية (أيام)'],
     [`${RANK_DIVS[rankDivIndex()].name} • ${profile.rank.points}`, `قسم التصنيف (موسم ${profile.rank.season || rankSeasonId()})`],
     [profile.rank.best, 'أفضل نقاط تصنيف'], 
@@ -3956,7 +4179,7 @@ const ACHIEVEMENTS: { id: string; name: string; desc: string; icon: string }[] =
   { id: 'parryMaster', name: 'سيد الصدّ المثالي', desc: 'نفّذ 10 صدّات مثالية (باري)', icon: ACH_ICON('M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5zm0 4.2L7 7.9V11c0 3.4 2.1 6 5 7.6 2.9-1.6 5-4.2 5-7.6V7.9z', '#81d4fa') },
   { id: 'avatarKO', name: 'غضب الأفاتار', desc: 'اسقط خصمك وأنت في حالة الأفاتار', icon: ACH_ICON('M12 2l2.4 6.9L21 11l-6.6 2.1L12 20l-2.4-6.9L3 11l6.6-2.1z', '#b388ff') },
   { id: 'dailyStreak', name: 'المثابر اليومي', desc: 'أنجز تحدي اليوم 3 أيام متتالية', icon: ACH_ICON('M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.2-2.6 5.7-.9 1-1.4 1.8-1.4 3.3h-6c0-1.5-.5-2.3-1.4-3.3C6.2 13.2 5 11.4 5 9a7 7 0 0 1 7-7zM9 20h6v2H9z', '#ffab40') },
-  { id: 'explorer', name: 'مستكشف الساحات', desc: 'قاتل في الساحات التسع كلها', icon: ACH_ICON('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.9 5.1l-2 6-6 2 2-6zM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', '#64ffda') },
+  { id: 'explorer', name: 'مستكشف الساحات', desc: 'قاتل في الساحات العشر كلها', icon: ACH_ICON('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.9 5.1l-2 6-6 2 2-6zM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', '#64ffda') },
   { id: 'storyDone', name: 'سيد العناصر الأربعة', desc: 'أكمل نمط القصة واهزم الزعيم الأخير', icon: ACH_ICON('M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z', '#ffd54f') },
   { id: 'subBend', name: 'التسخير الفرعي', desc: 'نفّذ كومبو التسخير الفرعي (خفيف، خفيف، خاص): حديد أو جليد أو برق أو فراغ', icon: ACH_ICON('M12 2l2 5.5L20 5l-3.6 4.4L21 12l-4.6 2.6L20 19l-6-2.5L12 22l-2-5.5L4 19l3.6-4.4L3 12l4.6-2.6L4 5l6 2.5z', '#cfd8dc') },
   { id: 'survivor', name: 'الصامد', desc: 'اصمد حتى الموجة الخامسة في نمط البقاء', icon: ACH_ICON('M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z', '#ff7043') },
@@ -3976,7 +4199,7 @@ function unlockAchievement(id: string) {
 }
 function renderAchievements() {
   const got = ACHIEVEMENTS.filter(a => achState[a.id]).length;
-  $('achCount').textContent = `فتحت ${got} من ${ACHIEVEMENTS.length} إنجازات • صدّات مثالية: ${lifeStats.parries}/10 • ساحات زرتها: ${lifeStats.arenas.length}/9 • سلسلة التحدي اليومي: ${lifeStats.dailyStreak} أيام`;
+  $('achCount').textContent = `فتحت ${got} من ${ACHIEVEMENTS.length} إنجازات • صدّات مثالية: ${lifeStats.parries}/10 • ساحات زرتها: ${lifeStats.arenas.length}/10 • سلسلة التحدي اليومي: ${lifeStats.dailyStreak} أيام`;
   $('achGrid').innerHTML = ACHIEVEMENTS.map(a => `
     <div class="ach ${achState[a.id] ? 'got' : 'locked'}">
       <div class="ic">${a.icon}</div>
@@ -4020,7 +4243,8 @@ function damageNumber(worldPos: THREE.Vector3, amount: number, colorCss: string,
   const d = document.createElement('div'); d.className = 'dmg';
   d.textContent = String(Math.round(amount));
   d.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; d.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
-  d.style.color = colorCss; d.style.fontSize = settings.fightText === 'minimal' ? (big ? '14px' : '11px') : (big ? '25px' : '17px');
+  d.style.color = colorCss; d.style.fontSize = settings.bigDmg ? (big ? '30px' : '22px') : settings.fightText === 'minimal' ? (big ? '14px' : '11px') : (big ? '25px' : '17px');
+  if (settings.highContrast) d.style.textShadow = '0 0 3px #000,0 2px 2px #000,0 0 8px #000';
   $('dmgLayer').appendChild(d);
   setTimeout(() => d.remove(), settings.fightText === 'minimal' ? 520 : 880);
 }
@@ -4051,6 +4275,26 @@ function caption(text: string) {
   clearTimeout(captionTimer); captionTimer = window.setTimeout(() => el.classList.remove('show'), 1600);
 }
 function announcer(text: string, sound: string) { caption(text); audio.play(sound); }
+/* Round 18 fighter barks: exertion on heavy/special/ult, hurt on heavy hits,
+   victory on KO. Per-fighter + global cooldowns keep them sparse; captions
+   are their own toggle and reuse the slim caption line (never over the foe). */
+const BARK_TEXT: Record<ElementId, Record<'exert' | 'hurt' | 'victory', string>> = {
+  water: { exert: 'سيدة الماء: خذ هذه الموجة!', hurt: 'سيدة الماء: آه… التيار يجرحني', victory: 'سيدة الماء: الماء يجد طريقه دائماً' },
+  earth: { exert: 'سيد الأرض: اهتزّي يا أرض!', hurt: 'سيد الأرض: صخرة… لا تنكسر بسهولة', victory: 'سيد الأرض: الجبل لا يسقط' },
+  fire: { exert: 'سيد النار: اشتعل!', hurt: 'سيد النار: أخ! ناري لا تنطفئ', victory: 'سيد النار: النار تحسم كل شيء' },
+  air: { exert: 'سيد الهواء: مع الريح!', hurt: 'سيد الهواء: أوف… أمسكتني أخيراً', victory: 'سيد الهواء: الريح لا تُمسك أبداً' },
+  spirit: { exert: 'حارس الروح: …', hurt: 'حارس الروح: الصمت يتألم أيضاً', victory: 'حارس الروح: السلام… أخيراً' },
+};
+const barkCd = new WeakMap<Fighter, number>();
+let barkGlobalAt = 0;
+function bark(f: Fighter, kind: 'exert' | 'hurt' | 'victory', force = false) {
+  if (demoMode || phase !== 'fight' && kind !== 'victory') return;
+  const now = performance.now() / 1000;
+  if (!force && (now - (barkCd.get(f) ?? 0) < 3.2 || now - barkGlobalAt < 1.4)) return;
+  barkCd.set(f, now); barkGlobalAt = now;
+  audio.bark(f.def.id, kind, panOf(f));
+  if (settings.barkCaptions && settings.captions && settings.fightText !== 'hidden') caption(BARK_TEXT[f.def.id][kind]);
+}
 /* Input buffering: taps during cast-lock/stun execute as soon as possible */
 type ActionName = 'light' | 'heavy' | 'ult' | 'jump' | 'dash' | 'special';
 const inputBuffer: { action: ActionName; at: number }[] = [];
@@ -4361,7 +4605,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     if (opts.heavy) target.downTime = Math.max(target.downTime, 0.9); // knockdown: wake-up game opens
     if (!target.busy || opts.heavy) target.play(opts.heavy ? 'knockdown' : 'hit', false, opts.heavy ? 1.18 : 1.42 + Math.random() * 0.16);
     audio.impactEl(attacker.def.id, !!opts.heavy, panOf(target));
-    if (opts.heavy) { audio.play('hitFlesh', { big: true, pan: panOf(target), vol: 0.7 }); audio.play('grunt', { pan: panOf(target), vol: 0.8 }); }
+    if (opts.heavy) { audio.play('hitFlesh', { big: true, pan: panOf(target), vol: 0.7 }); bark(target, 'hurt'); }
     /* Hit-direction flinch: lean away from the blow (side + height read) */
     const fxv = Math.sin(target.facing), fzv = Math.cos(target.facing);
     const fwdDot = knockDir.x * fxv + knockDir.z * fzv;
@@ -4482,7 +4726,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   }
   /* Boss phase 2 at half health */
   if (target.isBoss && !bossPhase2 && target.hp > 0 && target.hp <= target.maxHp * 0.5) enterBossPhase2(target);
-  if (target.isBoss && bossPhase2 && !bossPhase3 && ((mode === 'story' && storyChapter === 3 && ladderStage >= 3) || mode === 'coop')
+  if (target.isBoss && bossPhase2 && !bossPhase3 && ((mode === 'story' && storyChapter >= 3 && ladderStage >= 3) || mode === 'coop')
     && target.hp > 0 && target.hp <= target.maxHp * 0.25) enterBossPhase3(target);
   if (target.isPlayer && !blocked) {
     const dv = $('dmgVignette');
@@ -4624,6 +4868,7 @@ function castHeavy(f: Fighter, foe: Fighter) {
   if (f.isPlayer) trainInfo.lastMove = f.def.heavyName;
   const to = foe.chestPos().sub(f.handPos()); to.y = 0; to.normalize();
   f.facing = Math.atan2(to.x, to.z);
+  if (Math.random() < 0.55) bark(f, 'exert');
   audio.play(f.def.id === 'water' ? 'waveCast' : f.def.id === 'earth' ? 'throwEarth' : f.def.id === 'fire' ? 'throwFire' : f.def.id === 'spirit' ? 'vacuum' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.25);
@@ -4668,6 +4913,7 @@ function castSpecial(f: Fighter, foe: Fighter) {
   if (f.isPlayer) { matchStats.shots++; trainInfo.lastMove = 'مهارة خاصة'; trialEvent('special'); }
   const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
   f.facing = Math.atan2(to.x, to.z);
+  if (Math.random() < 0.6) bark(f, 'exert');
   audio.play(f.def.id === 'water' ? 'iceCast' : f.def.id === 'earth' ? 'armorUp' : f.def.id === 'fire' ? 'meteorFall' : f.def.id === 'spirit' ? 'vacuum' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.3);
@@ -4897,6 +5143,7 @@ function castUltimate(f: Fighter, foe: Fighter) {
     return;
   }
   f.energy = 0; f.avatarState = 6; f.castLock = 1.25; f.invuln = 1.25;
+  bark(f, 'exert', true);
   f.play('cheer', false, 0.85);
   audio.play('ultSurge', { pan: panOf(f) }); flashScreen(0.5); shake = Math.max(shake, 0.65); fovKick = settings.reduceFlash ? 3 : 9;
   if (f.isPlayer) { slowmo = 0.35; slowmoTimer = 0.85; vibrate(90); }
@@ -5022,6 +5269,7 @@ function onKO(loser: Fighter, winner: Fighter) {
     updateHUD(); return;
   }
   loser.dead = true; loser.play('death', false, 0.92);
+  setTimeout(() => { if (!winner.dead) bark(winner, 'victory', true); }, 650);
   if (winner.isPlayer && winner.avatarState > 0) unlockAchievement('avatarKO');
   slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
   flashScreen(0.4); audio.play('koBoom', { pan: panOf(loser) });
@@ -5102,11 +5350,11 @@ function showVS(): Promise<void> {
     const pers = PERSONALITY[enemyEl];
     const side = (sideId: string, emblemId: string, nameId: string, roleId: string, el: ElementId, name: string, role: string) => {
       const s = $(sideId);
-      s.style.setProperty('--vc', ELEMENTS[el].colorCss + '66');
-      s.style.setProperty('--vc2', ELEMENTS[el].colorCss);
+      s.style.setProperty('--vc', elCss(el) + '66');
+      s.style.setProperty('--vc2', elCss(el));
       $(emblemId).innerHTML = ELEMENTS[el].icon;
       $(nameId).textContent = name;
-      $(nameId).style.color = ELEMENTS[el].colorCss;
+      $(nameId).style.color = elCss(el);
       $(roleId).textContent = role;
     };
     side('vsSideP', 'vsEmblemP', 'vsNameP', 'vsRoleP', playerEl,
@@ -5152,7 +5400,7 @@ function startRound() {
   }
   if (mode === 'training') enemy.energy = 0;
   bossPhase2 = false; bossPhase3 = false; bossBarrageTimer = 0; bossCycleTimer = 0;
-  if (enemy.isBoss && mode === 'story') enemy.dmgMult = storyChapter === 3 ? 1.45 : 1.3;
+  if (enemy.isBoss && mode === 'story') enemy.dmgMult = storyChapter === 4 ? 1.58 : storyChapter === 3 ? 1.45 : 1.3;
   timer = mode === 'coop' ? 180 : 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   weatherRoundBoost();
   phase = 'intro'; phaseTimer = 1.7;
@@ -5370,6 +5618,7 @@ function afterRound() {
     missionEvent('storyStage');
     if (storyChapter === 2) { profile.story.ch2Best = Math.max(profile.story.ch2Best, ladderStage + 1); saveProfile(); }
     if (storyChapter === 3) { profile.story.ch3Best = Math.max(profile.story.ch3Best, ladderStage + 1); saveProfile(); }
+    if (storyChapter === 4) { profile.story.ch4Best = Math.max(profile.story.ch4Best, ladderStage + 1); saveProfile(); }
     ladderStage++;
     const xpMsg = [awardXP(40 + Math.min(20, matchStats.maxCombo * 2)), awardMastery(playerEl, 35)].filter(Boolean).join(' • ');
     if (xpMsg) setTimeout(() => toast(xpMsg, 3600), 700);
@@ -5403,7 +5652,14 @@ function afterRound() {
       unlockAchievement('firstWin');
       if (mode === 'story' && ladderStage >= 3) {
         unlockAchievement('storyDone'); missionEvent('storyStage');
-        if (storyChapter === 3) { profile.story.ch3Done = true; profile.story.ch3Best = 4; }
+        if (storyChapter === 4) {
+          if (!profile.story.ch4Done) {
+            profile.story.ch4Title = 'حارس ما بعد التوازن';
+            setTimeout(() => toast([awardXP(200), awardMastery(playerEl, 80)].filter(Boolean).join(' • ') + ' • لقب جديد: حارس ما بعد التوازن', 5200), 1400);
+          }
+          profile.story.ch4Done = true; profile.story.ch4Best = 4;
+        }
+        else if (storyChapter === 3) { profile.story.ch3Done = true; profile.story.ch3Best = 4; }
         else if (storyChapter === 2) { profile.story.ch2Done = true; profile.story.ch2Best = 4; }
         else profile.story.ch1Done = true;
         saveProfile();
@@ -5431,7 +5687,9 @@ function afterRound() {
     $('endTitle').textContent = won ? 'النصر! أنت سيد العنصر' : 'الهزيمة… حاول مجدداً';
     $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
     $('endSub').textContent = mode === 'story' && won
-      ? (storyChapter === 3
+      ? (storyChapter === 4
+        ? `أكملت «ما بعد التوازن»! لقبك: ${profile.story.ch4Title || 'حارس ما بعد التوازن'}${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
+        : storyChapter === 3
         ? `أكملت الخاتمة وهزمت الزعيم الحقيقي في طوره الثالث!${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
         : storyChapter === 2
         ? `أكملت الفصل الثاني! التوازن عاد إلى المعابد الأربعة${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
@@ -5446,7 +5704,7 @@ function afterRound() {
     ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
     refreshSelectMeta();
     if (mode === 'story' && won && ladderStage >= 3) {
-      showEnding(playerEl, () => $('endOverlay').classList.remove('hidden'), storyChapter === 3 ? 'وفي فجر اليوم التالي، لم يعد في الساحات غالبٌ ومغلوب — بل خمسة سادة يجلسون حول نار واحدة، يحكون للأطفال أن العناصر الأربعة لا تُهزم… بل تُصادَق. وهكذا انتهت الأسطورة، وبدأت الحكاية.' : storyChapter === 2 ? 'وبعد أن هدأ فيض العناصر، جلس البطل مع السادة الأربعة على مائدة واحدة لأول مرة منذ قرون — لا غالب ولا مغلوب، بل حكاية تُروى للأجيال: أن التوازن ليس أن تنتصر على العناصر، بل أن تصادقها.' : '');
+      showEnding(playerEl, () => $('endOverlay').classList.remove('hidden'), storyChapter === 4 ? 'وبعد إعادة الزعيم الأخيرة، جلس السادة الخمسة في وادي الرياح الحمراء يشاهدون الغروب. قال سيد العناصر: «التوازن ليس نهاية الحكاية… بل أن تعرف متى تضع سيفك». ومنذ ذلك اليوم صار اسمك يُروى بلقب واحد: حارس ما بعد التوازن.' : storyChapter === 3 ? 'وفي فجر اليوم التالي، لم يعد في الساحات غالبٌ ومغلوب — بل خمسة سادة يجلسون حول نار واحدة، يحكون للأطفال أن العناصر الأربعة لا تُهزم… بل تُصادَق. وهكذا انتهت الأسطورة، وبدأت الحكاية.' : storyChapter === 2 ? 'وبعد أن هدأ فيض العناصر، جلس البطل مع السادة الأربعة على مائدة واحدة لأول مرة منذ قرون — لا غالب ولا مغلوب، بل حكاية تُروى للأجيال: أن التوازن ليس أن تنتصر على العناصر، بل أن تصادقها.' : '');
     } else {
       $('endOverlay').classList.remove('hidden');
     }
@@ -5458,6 +5716,23 @@ function afterRound() {
 let bossCine = false;
 function storyLines(): { who: string; el: ElementId | null; text: string }[] {
   const foe = ELEMENTS[enemyEl], me = ELEMENTS[playerEl];
+  if (storyChapter === 4) {
+    if (ladderStage >= 3) return [
+      { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'عدتَ يا حارس التوازن. هذه ليست معركة على عرش… بل اختبار أخير: صدى معركتنا سيقاتل معي، فهل تهزم ذاكرتك أيضاً؟' },
+      { who: me.title, el: playerEl, text: 'أنا لا أقاتل الماضي يا سيدي. أنا أشكره… ثم أتجاوزه. هيّا، آخر رقصة في وادي الرياح الحمراء!' },
+    ];
+    const foe4: Record<ElementId, string> = {
+      water: 'بعد التوازن صار المدّ هادئاً… لكنه يشتاق لرقصة أخيرة معك.',
+      earth: 'الجبل لا ينسى من صعده. تعال، لنقيس ثباتنا مرة أخرى بلا حقد.',
+      fire: 'النار بعد التوازن دافئة لا حارقة… لكنها ما زالت تحب اللعب!',
+      air: 'الرياح الحمراء تحمل ضحكاتنا القديمة. امسكني إن استطعت، كالعادة!',
+      spirit: 'أنا الحارس الصامت. التوازن اكتمل… فماذا يبقى للحارس؟ أن يختبر قلبك مرة أخيرة.',
+    };
+    return [
+      { who: foe.title, el: enemyEl, text: foe4[enemyEl] },
+      { who: me.title, el: playerEl, text: 'ما بعد التوازن ليس سلاماً نائماً… بل صداقة تُصان باللعب الشريف. هيّا!' },
+    ];
+  }
   if (storyChapter === 3) {
     if (ladderStage >= 3) return [
       { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'وصلتَ إلى نهاية الحكاية يا بطل. لكن اعلم: حين تنقص صحتي إلى الربع، سأخلع قناع التوازن… وأقاتلك بالعناصر الأربعة في ضربة واحدة.' },
@@ -5494,6 +5769,7 @@ function storyLines(): { who: string; el: ElementId | null; text: string }[] {
       burning: 'البركان غاضب اليوم، والأرض نفسها تقاتل معنا. راقب الدوائر النارية!',
       storm: 'عاصفة الأرواح تهبّ على الساحة… ثبّت قدميك وإلا حملتك الريح.',
       surge: 'فيض العناصر يملأ الهواء — طاقتنا ستشتعل بسرعة!',
+      echo: 'صدى معركتنا الأخيرة ما زال يقاتل… انتبه للدوائر الروحية!',
     };
     return [
       { who: foe.title, el: enemyEl, text: foe2[enemyEl] },
@@ -5535,7 +5811,7 @@ function showStoryDialogue(): Promise<void> {
     const render = () => {
       const line = lines[i];
       $('storyName').textContent = line.who;
-      $('storyStage').textContent = ladderStage >= 3 ? (storyChapter === 3 ? 'الفصل الثالث • الزعيم الحقيقي' : storyChapter === 2 ? 'الفصل الثاني • المواجهة الأخيرة' : 'المواجهة الأخيرة') : `${storyStageLabel()}${storyChapter >= 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`;
+      $('storyStage').textContent = ladderStage >= 3 ? (storyChapter === 4 ? 'ما بعد التوازن • إعادة الزعيم' : storyChapter === 3 ? 'الفصل الثالث • الزعيم الحقيقي' : storyChapter === 2 ? 'الفصل الثاني • المواجهة الأخيرة' : 'المواجهة الأخيرة') : `${storyStageLabel()}${storyChapter >= 2 ? ' • ' + STORY_MOD_INFO[storyModifier].label : ''}`;
       $('storyPortrait').innerHTML = line.el ? ELEMENTS[line.el].icon : '';
       card.style.setProperty('--sc', line.el ? ELEMENTS[line.el].colorCss : '#ffd54f');
       $('storyText').textContent = line.text;
@@ -5785,20 +6061,20 @@ async function startMatchInner() {
     ...(mode === 'coop' && ally ? [ally.load(0, cosmetics[allyEl])] : [])]);
   warmUpEffects();
   enemy.isBoss = mode === 'coop' || (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0) || (mode === 'bossrush' && RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].boss);
-  enemy.dmgMult = mode === 'coop' ? 1.12 : mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
+  enemy.dmgMult = mode === 'coop' ? 1.12 : mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 4 ? 1.32 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
   if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
   if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier} • ${seasonalActive ? SEASONAL[seasonalActive].name + ': ' + SEASONAL[seasonalActive].desc : ''}`, 4200), 900);
-  if (mode === 'story' && storyChapter >= 2) setTimeout(() => toast(`${storyChapter === 3 ? 'الفصل الثالث' : 'الفصل الثاني'} • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
+  if (mode === 'story' && storyChapter >= 2) setTimeout(() => toast(`${storyChapter === 4 ? 'ما بعد التوازن' : storyChapter === 3 ? 'الفصل الثالث' : 'الفصل الثاني'} • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
   if (mode === 'survival' && survivalWave % 5 === 0) setTimeout(() => toast(`موجة زعيم! اهزم ${ELEMENTS[enemyEl].title} بمرحلتيه`, 3200), 900);
-  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'coop' ? 2.7 : mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'coop' ? 2.7 : mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 4 ? 1.38 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
   replay.bestCount = 0; replay.bestFrames = [];
   matchStats.startAt = performance.now() / 1000;
   $('portP').innerHTML = ELEMENTS[playerEl].icon;
   $('portE').innerHTML = ELEMENTS[enemyEl].icon;
-  ($('hudP') as HTMLElement).style.setProperty('--pc', ELEMENTS[playerEl].colorCss);
-  ($('hudE') as HTMLElement).style.setProperty('--pc', ELEMENTS[enemyEl].colorCss);
+  ($('hudP') as HTMLElement).style.setProperty('--pc', elCss(playerEl));
+  ($('hudE') as HTMLElement).style.setProperty('--pc', elCss(enemyEl));
   $('nameP').innerHTML = shapeTag(playerEl) + (mode === 'versus' || mode === 'coop' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`);
   $('nameE').innerHTML = shapeTag(enemyEl) + (mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
     : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
@@ -5816,7 +6092,7 @@ async function startMatchInner() {
   winsP = 0; winsE = 0; round = 1;
   if (!lifeStats.arenas.includes(currentMap)) {
     lifeStats.arenas.push(currentMap); saveLifeStats();
-    if (lifeStats.arenas.length >= 9) unlockAchievement('explorer');
+    if (lifeStats.arenas.length >= 10) unlockAchievement('explorer');
   }
   $('skillHint').textContent = mode === 'online'
     ? 'أونلاين 1 ضد 1 — الكاميرا مقفلة على صديقك • خفيف+خفيف+خاص = تسخير فرعي'
@@ -7376,7 +7652,7 @@ function refreshMatchup() {
     : mode === 'versus'
     ? (opponentChoice === 'random' ? 'اللاعب 2 (عنصر عشوائي)' : `اللاعب 2 • ${ELEMENTS[opponentChoice].title}${opponentChoice === playerEl ? ' (مرآة!)' : ''}`)
     : mode === 'online' ? (online.oppEl ? `صديقك • ${ELEMENTS[online.oppEl].title}` : 'صديقك عبر الإنترنت')
-    : mode === 'story' ? (storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
+    : mode === 'story' ? (storyChapter === 4 ? `ما بعد التوازن • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : storyChapter === 3 ? `الفصل الثالث: الخاتمة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : storyChapter === 2 ? `الفصل الثاني: عودة السادة • ${STORY_MOD_INFO[storyStageInfo().mod].label}` : 'سادة العناصر بالترتيب… والزعيم الأخير')
     : mode === 'trials' ? 'دمية واقفة • نفّذ التسلسل قبل انتهاء الوقت'
     : mode === 'tourney' ? (tourney && tourney.champion >= 0 ? `البطل: ${tourney.entrants[tourney.champion].name}` : tourney ? `بطولة ${tourney.size} مشاركين — أكمل من الجدول` : 'بطولة إقصائية 4 أو 8 مشاركين')
     : mode === 'bossrush' ? `السادة الخمسة ثم سيد العناصر${profile.rushBest ? ` • أفضل مرحلة ${profile.rushBest}/6` : ''}`
@@ -7393,7 +7669,7 @@ function refreshMatchup() {
   const arenaTxt = auto ? '' : ` • ${selectedMap === 'random' ? 'ساحة عشوائية' : MAP_INFO[selectedMap].ar}`;
   const diffTxt = auto ? '' : mode === 'coop' ? ' • تعاون محلي' : mode === 'versus' ? ' • لاعبان محلياً' : mode === 'online' ? ' • أونلاين 1 ضد 1' : ` • ${DIFF[userDifficulty].label}`;
   $('matchup').innerHTML =
-    `<span style="color:${me.colorCss}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
+    `<span style="color:${elCss(playerEl)}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
 }
 function refreshSelectMeta() {
   refreshMatchup();
@@ -7437,8 +7713,8 @@ function buildCards() {
     const locked = def.id === 'spirit' && !spiritUnlocked();
     const card = document.createElement('div');
     card.className = 'card' + (def.id === playerEl ? ' sel' : '') + (locked ? ' locked' : '');
-    card.style.setProperty('--c', def.colorCss);
-    card.innerHTML = `<div class="emblem">${def.icon}</div><h3 style="color:${def.colorCss}">${shapeTag(def.id)}${def.title}</h3>
+    card.style.setProperty('--c', elCss(def.id));
+    card.innerHTML = `<div class="emblem">${def.icon}</div><h3 style="color:${elCss(def.id)}">${shapeTag(def.id)}${def.title}</h3>
       <div class="role">${def.role}<br/>${def.lightName} • ${def.heavyName}</div>
       <div class="stat"><span>سرعة</span><div class="bar"><i style="width:${def.speed / 6.5 * 100}%"></i></div></div>
       <div class="stat"><span>قوة</span><div class="bar"><i style="width:${def.power / 1.25 * 100}%"></i></div></div>
@@ -7671,6 +7947,7 @@ function animate() {
       else if (currentMap === 'night') spawnParticles(wx.clone().setY(rand(0.4, 3.4)), weather.level > 0.74 ? 0xa8d8ff : 0xfff59d, weather.level > 0.74 ? Math.round(weather.level * 9) : 2, 0.8, 2.4, weather.level > 0.74 ? -7 : 0.5, weather.level > 0.74 ? -12 : -0.1, 1.6);
       else if (currentMap === 'library') spawnParticles(wx.clone().setY(rand(0.3, 4.5)), 0xe8c184, Math.round(2 + weather.level * 9), 3.4 + weather.level * 2.4, 1.9, 0.7, -0.5, 1.7);
       else if (currentMap === 'falls') spawnParticles(wx, 0xb3e5fc, Math.round(2 + weather.level * 9), 0.4, 0.9, -6.4 - weather.level * 3, -11, 2.6);
+      else if (currentMap === 'redwind') spawnParticles(wx.clone().setY(rand(0.3, 4)), 0xd98a5a, Math.round(3 + weather.level * 10), 4.2 + weather.level * 3, 1.7, 0.6, -0.4, 2);
     }
   }
 
@@ -7696,7 +7973,7 @@ function animate() {
     } else {
       if (previewFighter) {
         previewFighter.group.rotation.y += dt * 0.55;
-        if (turntable.visible) { turntable.rotation.y -= dt * 0.85; turntable.position.y = Math.sin(t * 1.6) * 0.05; }
+        if (turntable.visible && !settings.reduceMotion) { turntable.rotation.y -= dt * 0.85; turntable.position.y = Math.sin(t * 1.6) * 0.05; }
         previewFighter.updateVisual(t, dt);
         if (Math.random() < 0.5) spawnParticles(previewFighter.chestPos(), previewFighter.def.color, 2, 1.1, 0.9, 2.2, 0.6, 1.5);
       }
@@ -7828,7 +8105,7 @@ function animate() {
     }
     /* Round intro sweep + KO push-in (cinematic, respects reduce-flash) */
     let introSweep = 0;
-    if (phase === 'intro' && !settings.reduceFlash) introSweep = clamp(phaseTimer / 1.7, 0, 1);
+    if (phase === 'intro' && !settings.reduceFlash && !settings.reduceMotion) introSweep = clamp(phaseTimer / 1.7, 0, 1);
     if (phase === 'roundEnd' && (player.dead || enemy.dead)) {
       const winner = player.dead ? enemy : player;
       focus.lerp(winner.pos().clone().add(new THREE.Vector3(0, 1.45, 0)), 0.55);
@@ -7863,7 +8140,7 @@ function animate() {
     }
     shake = Math.max(0, shake - rawDt * 2.6);
     if (shake > 0.01) {
-      camera.position.x += rand(-1, 1) * shake * 0.16 * settings.shakeAmt;
+      camera.position.x += rand(-1, 1) * shake * 0.16 * settings.shakeAmt * (settings.reduceMotion ? 0.25 : 1);
       camera.position.y += rand(-1, 1) * shake * 0.13 * settings.shakeAmt;
     }
     camera.lookAt(camTarget);
@@ -8997,6 +9274,19 @@ function applySettings() {
   $('setCaptions').classList.toggle('on', settings.captions);
   $('setBlockHold').classList.toggle('on', settings.blockHold);
   $('setShapes').classList.toggle('on', settings.shapes);
+  /* Round 18 readability + voice */
+  document.body.classList.toggle('highContrast', settings.highContrast);
+  document.body.classList.toggle('reduceMotion', settings.reduceMotion);
+  const cm = document.getElementById('setColorMode');
+  if (cm) cm.textContent = { normal: 'عادية', deuter: 'ديوتيرانوبيا', protan: 'بروتانوبيا', tritan: 'تريتانوبيا' }[settings.colorMode];
+  document.getElementById('setHighContrast')?.classList.toggle('on', settings.highContrast);
+  document.getElementById('setBigDmg')?.classList.toggle('on', settings.bigDmg);
+  document.getElementById('setReduceMotion')?.classList.toggle('on', settings.reduceMotion);
+  document.getElementById('setBarkCaptions')?.classList.toggle('on', settings.barkCaptions);
+  const vv = document.getElementById('setVoiceVol') as HTMLInputElement | null;
+  if (vv) vv.value = String(Math.round(settings.voiceVol * 100));
+  const vval = document.getElementById('valVoiceVol');
+  if (vval) vval.textContent = Math.round(settings.voiceVol * 100) + '%';
   ($('setShake') as HTMLInputElement).value = String(Math.round(settings.shakeAmt * 100));
   $('valShake').textContent = Math.round(settings.shakeAmt * 100) + '%';
   ($('setFlash') as HTMLInputElement).value = String(Math.round(settings.flashAmt * 100));
@@ -9037,6 +9327,17 @@ function wireSettings() {
   $('setCaptions').addEventListener('click', () => { settings.captions = !settings.captions; applySettings(); saveSettings(); if (settings.captions) caption('المذيع: الترجمة مفعّلة'); });
   $('setBlockHold').addEventListener('click', () => { settings.blockHold = !settings.blockHold; blockHeld = false; if (player) player.blocking = false; applySettings(); saveSettings(); });
   $('setShapes').addEventListener('click', () => { settings.shapes = !settings.shapes; applySettings(); saveSettings(); refreshSelectMeta(); });
+  $('setColorMode')?.addEventListener('click', () => {
+    const order: Settings['colorMode'][] = ['normal', 'deuter', 'protan', 'tritan'];
+    settings.colorMode = order[(order.indexOf(settings.colorMode) + 1) % order.length];
+    applySettings(); saveSettings(); buildCards(); refreshMatchup();
+    toast(`ألوان العناصر: ${$('setColorMode').textContent} — الأشكال والأسماء تبقى دليلك أيضاً`, 3200);
+  });
+  $('setHighContrast')?.addEventListener('click', () => { settings.highContrast = !settings.highContrast; applySettings(); saveSettings(); });
+  $('setBigDmg')?.addEventListener('click', () => { settings.bigDmg = !settings.bigDmg; applySettings(); saveSettings(); });
+  $('setReduceMotion')?.addEventListener('click', () => { settings.reduceMotion = !settings.reduceMotion; applySettings(); saveSettings(); });
+  $('setBarkCaptions')?.addEventListener('click', () => { settings.barkCaptions = !settings.barkCaptions; applySettings(); saveSettings(); if (settings.barkCaptions && player) bark(player, 'exert', true); });
+  slider('setVoiceVol', v => { settings.voiceVol = v; audio.ensure(); });
   slider('setShake', v => { settings.shakeAmt = v; });
   slider('setFlash', v => { settings.flashAmt = v; });
   $('setPadDead').addEventListener('input', e => { settings.padDeadzone = parseInt((e.target as HTMLInputElement).value, 10) / 100; applySettings(); saveSettings(); });
@@ -9152,6 +9453,7 @@ $('tourneyReset').addEventListener('click', () => {
 buildCards();
 refreshSelectMeta();
 wireSettings();
+wireSavePanel();
 wireTutorial();
 wireShareAch();
 $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
@@ -9169,7 +9471,7 @@ $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
 }
 pillGroup('diffGroup', v => { userDifficulty = v as Difficulty; difficulty = userDifficulty; setupStore.save(); refreshMatchup(); });
 pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; if (mode !== 'online') setupStore.save(); refreshMatchup(); });
-pillGroup('chapterGroup', v => { storyChapter = v === '3' && storyUnlocked3() ? 3 : v === '2' && storyUnlocked2() ? 2 : 1; ladderStage = 0; refreshMatchup(); });
+pillGroup('chapterGroup', v => { storyChapter = v === '4' && storyUnlocked4() ? 4 : v === '3' && storyUnlocked3() ? 3 : v === '2' && storyUnlocked2() ? 2 : 1; ladderStage = 0; refreshMatchup(); });
 pillGroup('dummyGroup', v => {
   train.dummy = v as typeof train.dummy;
   if (enemy && train.dummy !== 'block') enemy.blocking = false;
@@ -9205,7 +9507,7 @@ pillGroup('skinGroup', v => {
     difficulty = userDifficulty;
   }
   if (['duel', 'versus', 'story', 'survival', 'training', 'daily', 'trials', 'tourney', 'bossrush'].includes(saved.mode)) mode = saved.mode as typeof mode;
-  if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls', 'random'].includes(saved.selectedMap)) {
+  if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls', 'redwind', 'random'].includes(saved.selectedMap)) {
     selectedMap = saved.selectedMap as MapId | 'random';
     if (selectedMap !== 'random') setMap(selectedMap);
   }
@@ -9273,10 +9575,10 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get survivalWave() { return survivalWave; },
   setSurvivalWave(n: number) { survivalWave = n; },
   get storyChapter() { return storyChapter; },
-  setStoryChapter(n: 1 | 2 | 3) { storyChapter = n; ladderStage = 0; refreshMatchup(); },
+  setStoryChapter(n: 1 | 2 | 3 | 4) { storyChapter = n; ladderStage = 0; refreshMatchup(); },
   get storyModifier() { return storyModifier; },
   get gravityScale() { return gravityScale; },
-  storyStageInfo, refreshChapterUI, storyUnlocked2, storyUnlocked3, seasonalToday, renderSeasonal,
+  storyStageInfo, refreshChapterUI, storyUnlocked2, storyUnlocked3, storyUnlocked4, seasonalToday, renderSeasonal,
   get seasonalActive() { return seasonalActive; }, setSeasonal(id: SeasonalId | null) { seasonalActive = id; seasonalTimer = 0.1; },
   get bossPhase3() { return bossPhase3; },
   get missions() { return { daily: dailyMissions(), weekly: weeklyMission(), store: missionStore }; },
@@ -9350,6 +9652,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get weather() { return { ...weather, map: currentMap, accumVisible: accumDiscs.filter(d => d.visible).length }; },
   setWeather(level: number) { weather.level = weather.target = clamp(level, 0, 1); weather.timer = 999; weather.boltTimer = 0.05; return weather.level; },
   shareCard: () => drawShareCard().toDataURL('image/png').length,
+  /* Round 18 hooks */
+  exportSaveCode, parseSaveCode, applySaveData, bark, elCss,
+  get redGust() { return { ...redGust }; },
   /* Round 17 hooks */
   get coop() { return { allyEl, allyHp: ally?.hp ?? -1, allyDead: ally?.dead ?? true, down: coop.downWho === player ? 'player' : coop.downWho === ally ? 'ally' : null, bleed: coop.bleed, channel: coop.channel, revives: coop.revives, bossHp: enemy?.hp ?? -1, bossMax: enemy?.maxHp ?? -1, phase2: bossPhase2, phase3: bossPhase3, wins: profile.coopWins }; },
   get weekly() { const w = weeklyEvent(); return { ...w, done: profile.weeklyDone === w.id, countdown: weeklyCountdown() }; },
