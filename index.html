@@ -505,6 +505,16 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
 body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!important}
 
 /* ---------- Round 14: customization / custom AI / tournament ---------- */
+.rankBar{height:9px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden;margin:4px 0 7px}
+.rankBar>div{height:100%;border-radius:99px;transition:width .5s}
+.rankDivs{display:flex;gap:4px;flex-wrap:wrap}
+.rankDivs span{flex:1;min-width:64px;text-align:center;font-size:12px;font-weight:900;padding:4px 2px;border-radius:10px;border:1px solid rgba(255,255,255,.14);color:#cfd8dc}
+.rankDivs span small{display:block;font-size:10px;opacity:.75}
+.rankDivs span.on{border-color:var(--rc);color:var(--rc);background:rgba(255,255,255,.07)}
+.rankNote{font-size:12px;font-weight:700;color:#ffe0b2;margin-top:6px;line-height:1.7}
+#demoBar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:60;border:1.5px solid rgba(255,213,79,.7);background:rgba(8,11,26,.72);color:#ffe9c4;font-family:inherit;font-weight:900;font-size:14px;padding:9px 26px;border-radius:99px;cursor:pointer;backdrop-filter:blur(6px)}
+#heroDemo{pointer-events:auto}
+.tbtn.pressed{transform:scale(.9)!important;filter:brightness(1.55)}
 .r14Panel{width:100%;background:rgba(8,11,26,.55);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:8px 12px}
 .r14Panel .r14Head{font-weight:900;font-size:14px;margin-bottom:5px;color:#ffe9c4}
 .r14Row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0;font-size:13px}
@@ -578,6 +588,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
   <div id="heroChips"><span>9 ساحات أسطورية</span><span>بطولة محلية</span><span>تخصيص المقاتل</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
+  <button id="heroDemo" class="ghostBtn" style="margin-top:10px">عرض تجريبي — ذكاء ضد ذكاء</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
   <div id="heroMissions"></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
@@ -590,6 +601,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <div id="winsLine"></div>
   <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
   <div id="seasonalLine"></div>
+  <div class="r14Panel" id="rankPanel" style="margin-bottom:8px"></div>
   <div id="missionsPanel"><div class="mHead"><span>مهام اليوم والتحدي الأسبوعي</span><span class="mStreak" id="missionStreak"></span></div><div id="missionsList"></div></div>
   <div id="cards"></div>
   <div id="advantage">دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء</div>
@@ -629,6 +641,8 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
     <span class="optlabel">الهالة والزي</span>
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button><button data-v="8" id="skin8">زي الفجر</button><button data-v="9" id="skin9">زي الأسطورة</button></div>
 
+    <div class="r14Panel" id="loadoutPanel" style="margin-bottom:8px"></div>
+    <div class="r14Panel" id="arenaEditorPanel" style="margin-bottom:8px"></div>
     <div class="r14Panel" id="customPanel">
       <div class="r14Head">تخصيص المقاتل — <span id="customElName"></span></div>
       <div class="r14Row"><span class="lab">لون الشعر</span><span id="hairSwatches"></span></div>
@@ -728,6 +742,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; خفيف+خفيف+خاص = تسخير فرعي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
 
+<button id="demoBar" class="hidden">عرض تجريبي — اضغط للخروج</button>
 <div id="touch" class="hidden">
   <div id="joyBase"><div id="joyKnob"></div></div>
   <button class="tbtn" id="btnLight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20 L16 8"/><path d="M14 4l6 6-3 1-4-4z" fill="currentColor" stroke="none"/></svg><small>خفيف</small></button>
@@ -790,6 +805,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
     <div class="setRow"><span>جودة الرسوميات</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
     <div id="qualityDesc" style="font-size:13px;opacity:.75;padding:2px 2px 10px;line-height:1.7"></div>
     <div class="setRow"><span>تثبيت 30 إطاراً (ثبات أكثر)</span><button class="toggle" id="setFpsCap" aria-label="تثبيت الإطارات"></button></div>
+    <div class="setRow"><span>ملء الشاشة الأفقي عند بدء المباراة</span><button class="toggle" id="setFsLandscape" aria-label="ملء الشاشة الأفقي"></button></div>
     <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
     <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
     <div class="setRow"><span>اهتزاز يد التحكم</span><button class="toggle on" id="setPadVib" aria-label="اهتزاز يد التحكم"></button></div>
