@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= Config ================= */
-const GAME_VERSION = '3.1.0'; // Round 21
+const GAME_VERSION = '3.2.0'; // Round 22
 const BOOT_AT = performance.now();
 type ElementId = 'water' | 'earth' | 'fire' | 'air' | 'spirit';
 /* Round 15: fifth playable element «الروح» (unlockable). CORE_ELS are the
@@ -59,9 +59,10 @@ interface Settings { btnScale: number; btnOpacity: number; camSens: number; musi
   /* Round 18 readability + fighter voice */
   colorMode: 'normal' | 'deuter' | 'protan' | 'tritan'; highContrast: boolean; bigDmg: boolean; reduceMotion: boolean; voiceVol: number; barkCaptions: boolean;
   /* Round 19 battery/thermal saver preset */ batterySaver: boolean;
-  /* Round 21 haptics depth */ hapticAmt: number }
+  /* Round 21 haptics depth */ hapticAmt: number;
+  /* Round 22 language: Arabic default, English toggle (per profile) */ lang: 'ar' | 'en' }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2, colorMode: 'normal', highContrast: false, bigDmg: false, reduceMotion: false, voiceVol: 0.8, barkCaptions: true, batterySaver: false, hapticAmt: 1 },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2, colorMode: 'normal', highContrast: false, bigDmg: false, reduceMotion: false, voiceVol: 0.8, barkCaptions: true, batterySaver: false, hapticAmt: 1, lang: 'ar' },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
@@ -104,6 +105,7 @@ const elCss = (el: ElementId) => EL_PALETTES[settings.colorMode]?.[el] ?? ELEMEN
   settings.barkCaptions = settings.barkCaptions !== false;
   settings.batterySaver = !!settings.batterySaver;
   settings.hapticAmt = num(settings.hapticAmt, 0, 1, 1);
+  if (settings.lang !== 'en') settings.lang = 'ar';
 }
 
 
@@ -3495,6 +3497,7 @@ function updateTower(dt: number) {
 let lavaCrackTimer = 4.2;
 const redGust = { timer: 5.5, warn: 0, active: 0, dir: 1 };
 function updateArenaHazards(dt: number) {
+  if (arenaCustom.enabled && arenaCustom.hazard === 'off' && (mode === 'duel' || mode === 'versus' || mode === 'training')) return;
   if (currentMap === 'redwind' && phase === 'fight' && player && enemy) {
     if (redGust.active > 0) {
       redGust.active -= dt;
@@ -3651,6 +3654,258 @@ function awardMastery(el: ElementId, amount: number): string {
   return '';
 }
 function saveProfile() { try { localStorage.setItem('el-profile-v1', JSON.stringify(profile)); } catch { /* private mode */ } }
+
+/* ================= Round 22: rival, shrine, style rank, hazards, EN =================
+   Rival: a named local AI who remembers your habits across matches.
+   Style: D->SSS creativity grade inside combos. Language: Arabic default,
+   English toggle translating the UI surfaces (dictionary over text nodes;
+   long story/lore prose stays Arabic — disclosed). */
+interface RivalStore { name: string; el: ElementId; level: number; wins: number; losses: number;
+  habits: Record<string, number>; lastWeek: string; met: number }
+const RIVAL_NAMES: Record<ElementId, string> = { water: 'ليان موجة الظل', earth: 'كاين قلب الجبل', fire: 'زارا لهب الغضب', air: 'رين عاصفة الصمت', spirit: 'نورا حارسة الصدى' };
+const rival: RivalStore = (() => {
+  const dflt: RivalStore = { name: '', el: 'water', level: 1, wins: 0, losses: 0, habits: {}, lastWeek: '', met: 0 };
+  try { const raw = JSON.parse(localStorage.getItem('el-rival-v1') || '{}'); return { ...dflt, ...raw, habits: raw.habits || {} }; }
+  catch { return dflt; }
+})();
+if (!ALL_ELS.includes(rival.el)) rival.el = 'water';
+rival.level = clamp(Math.round(rival.level) || 1, 1, 30);
+if (!rival.name) { // first rival counters your favourite element
+  const fav = (Object.keys(profile.fav) as ElementId[]).sort((a, b) => (profile.fav[b] || 0) - (profile.fav[a] || 0))[0] || 'fire';
+  rival.el = CORE_ELS.find(e => ELEMENTS[e].beats === fav) ?? 'water';
+  rival.name = RIVAL_NAMES[rival.el];
+}
+function saveRival() { try { localStorage.setItem('el-rival-v1', JSON.stringify(rival)); } catch { /* private mode */ } }
+let rivalMatch = false;
+const rivalSession: Record<string, number> = {};
+const RIVAL_HABIT_AR: Record<string, string> = { light: 'الضربات الخفيفة', projectile: 'المقذوفات', block: 'الصدّ الطويل', dash: 'الاندفاع المتكرر', heavy: 'الضربات القوية', special: 'المهارات الخاصة', sub: 'التسخير الفرعي' };
+function rivalTopHabit(): [string, number] {
+  const e = Object.entries(rival.habits).sort((a, b) => b[1] - a[1])[0];
+  return e ? [e[0], e[1]] : ['light', 0];
+}
+function rivalTaunt(): string {
+  const [habit, n] = rivalTopHabit();
+  if (rival.met === 0) return `أنا ${rival.name}. سأدرس أسلوبك… ثم أكسره.`;
+  if (n >= 6) return `مازلت تعتمد على ${RIVAL_HABIT_AR[habit] || habit}؟ حفظتها عن ظهر قلب.`;
+  if (rival.wins > rival.losses) return 'عدتَ مجدداً؟ النتيجة لن تتغير.';
+  if (rival.losses > rival.wins) return 'هزمتني من قبل… لكني تعلّمت من كل ضربة.';
+  return 'تعادلنا حتى الآن. اليوم ينكسر التعادل.';
+}
+function rivalWeeklyReady(): boolean { return rival.lastWeek !== weekKey(); }
+function renderRivalPanel() {
+  const el = document.getElementById('rivalPanel'); if (!el) return;
+  const [habit, n] = rivalTopHabit();
+  el.innerHTML = `<div class="r14Head">منافسك اللدود — <span style="color:${elCss(rival.el)}">${rival.name}</span> • ${ELEMENTS[rival.el].title} • مستوى ${rival.level}</div>`
+    + `<div class="rivalTaunt">«${rivalTaunt()}»</div>`
+    + `<div class="r14Row"><span>سجلّكما: فزتَ ${rival.losses} • فاز ${rival.wins} • لقاءات ${rival.met}</span>`
+    + (n >= 3 ? `<span style="opacity:.85">يتذكّر اعتمادك على ${RIVAL_HABIT_AR[habit] || habit}</span>` : '<span style="opacity:.85">لم يحفظ أسلوبك بعد — العب وسيتعلّم</span>')
+    + `<button class="onBtn main" id="rivalFightBtn">${rivalWeeklyReady() ? 'مباراة المنافس الأسبوعية' : 'واجه المنافس مجدداً'}</button>`
+    + `<span style="opacity:.8">${rivalWeeklyReady() ? 'مكافأة أسبوعية عند الفوز' : 'المكافأة الأسبوعية أُخذت — العودة للثأر مفتوحة'}</span></div>`;
+  document.getElementById('rivalFightBtn')?.addEventListener('click', () => startRivalMatch());
+}
+function startRivalMatch() {
+  audio.ensure(); audio.play('uiConfirm'); void enterMatchFullscreen();
+  mode = 'duel'; rivalMatch = true; opponentChoice = rival.el;
+  userDifficulty = rival.level >= 6 ? 'master' : rival.level >= 3 ? 'hard' : 'normal';
+  syncModeGroup(); setupStore.save(); refreshMatchup();
+  toast(`${rival.name}: «${rivalTaunt()}»`, 3600);
+  void startMatch();
+}
+function rivalLearn(won: boolean): string {
+  if (demoMode || mode === 'versus' || mode === 'online' || mode === 'training' || mode === 'trials' || mode === 'coop') return '';
+  for (const k of Object.keys(rivalSession)) rival.habits[k] = Math.min(40, (rival.habits[k] || 0) * 0.92 + rivalSession[k]);
+  for (const k of ['light', 'projectile', 'block', 'dash']) {
+    const v = (habits as unknown as Record<string, number>)[k] || 0;
+    if (v > 0) rival.habits[k] = Math.min(40, (rival.habits[k] || 0) * 0.92 + v);
+  }
+  let msg = '';
+  if (rivalMatch) {
+    rival.met++;
+    if (won) {
+      rival.losses++;
+      const weekly = rivalWeeklyReady();
+      if (weekly) rival.lastWeek = weekKey();
+      rival.level = clamp(rival.level + 1, 1, 30); // rival grows after defeat
+      const xp = weekly ? 180 + rival.level * 10 : 60;
+      msg = [awardXP(xp), awardMastery(playerEl, weekly ? 70 : 25)].filter(Boolean).join(' • ');
+      msg = `هزمتَ ${rival.name}! +${xp} XP${weekly ? ' (مكافأة أسبوعية)' : ''} — صار مستوى ${rival.level} وسيعود أقوى${msg ? ' • ' + msg : ''}`;
+    } else {
+      rival.wins++;
+      msg = `${rival.name} فاز هذه المرة… «${rivalTaunt()}»`;
+    }
+    rivalMatch = false;
+  }
+  saveRival(); renderRivalPanel();
+  return msg;
+}
+/* ---- Style rank: creativity inside a combo (variety / reaction / air / wall) ---- */
+const styleState = { score: 0, best: 0, moves: new Set<string>(), grade: 'D', bestGrade: 'D' };
+const STYLE_GRADES: [number, string, string][] = [[0,'D','#b0bec5'],[18,'C','#a5d6a7'],[38,'B','#81d4fa'],[62,'A','#ffd54f'],[92,'S','#ffab40'],[130,'SS','#ff7043'],[175,'SSS','#e040fb']];
+function styleGradeOf(score: number): string { let g = 'D'; for (const [at, name] of STYLE_GRADES) if (score >= at) g = name; return g; }
+function styleResetMatch() { styleState.score = 0; styleState.best = 0; styleState.moves.clear(); styleState.grade = 'D'; styleState.bestGrade = 'D'; }
+function styleHit(src: string, heavy: boolean, target: Fighter, reacted: boolean, counter: boolean) {
+  const key = src + (heavy ? ':h' : ':l');
+  const variety = !styleState.moves.has(key);
+  styleState.moves.add(key);
+  let pts = 4 + (variety ? 7 : 0) + (heavy ? 3 : 0) + (reacted ? 16 : 0) + (counter ? 8 : 0);
+  if (!target.grounded) pts += 6; // air juggle
+  const r = Math.hypot(target.pos().x, target.pos().z);
+  if (r > ARENA_R - 2.2) pts += 8; // wall/edge pressure
+  styleState.score += pts;
+  styleState.best = Math.max(styleState.best, styleState.score);
+  styleState.grade = styleGradeOf(styleState.score);
+  styleState.bestGrade = styleGradeOf(styleState.best);
+  const el = document.getElementById('styleRank');
+  if (el) { el.textContent = `أسلوب ${styleState.grade}`; el.style.color = STYLE_GRADES.find(g => g[1] === styleState.grade)?.[2] || '#fff'; }
+}
+function styleComboEnd() { styleState.score = 0; styleState.moves.clear(); styleState.grade = 'D'; }
+function styleXpBonus(): number { return { D: 0, C: 5, B: 10, A: 18, S: 28, SS: 42, SSS: 60 }[styleState.bestGrade] || 0; }
+/* ---- Elemental shrine hub (light interactive menu scene) ---- */
+const SHRINE_LORE: Record<ElementId, string> = {
+  water: 'الماء يصبر ثم يجرف. سيدة الماء تعلّمك أن الدفاع الهادئ يفتح باب الهجوم، وأن الجليد يولد من صبر الماء.',
+  earth: 'الأرض لا تتراجع. سيد الأرض يعلّمك الثبات والضربة الثقيلة، وأن الحديد يستجيب لمن يقف كالجبل.',
+  fire: 'النار تتنفس وتشتعل. سيد النار يعلّمك الضغط المتواصل، وأن البرق هو نار السماء لمن أتقنها.',
+  air: 'الهواء لا يُمسك. سيد الهواء يعلّمك الخداع والحركة، وأن الفراغ يبتلع من يظن نفسه آمناً.',
+  spirit: 'الروح توازن الكل. حارس الروح يطهّر الحالات ويعبر خلف الخصم كصدى لا يُرى.',
+};
+let shrineEl: ElementId = 'water';
+function renderShrine() {
+  const box = document.getElementById('shrineStatues'); const info = document.getElementById('shrineInfo');
+  if (!box || !info) return;
+  box.innerHTML = ALL_ELS.map(e => `<button class="shrineStatue ${e === shrineEl ? 'on' : ''}" data-shrine="${e}" style="--sc:${elCss(e)}" aria-label="${ELEMENTS[e].ar}">
+    <span class="shrineHalo"></span><span class="shrineIcon">${ELEMENTS[e].icon}</span>
+    <span class="shrineFigure"><i class="sfHead"></i><i class="sfBody"></i></span>
+    <span class="shrinePedestal"></span><b>${ELEMENTS[e].title}</b><small>إتقان ${masteryLevelOf(profile.mastery[e] || 0)} • ${masteryTitle(e)}</small></button>`).join('');
+  const done = trialDefs(shrineEl).filter(t => profile.trials[t.id]).length;
+  info.innerHTML = `<h3 style="color:${elCss(shrineEl)}">${ELEMENTS[shrineEl].title} — ${ELEMENTS[shrineEl].role}</h3>`
+    + `<p>${SHRINE_LORE[shrineEl]}</p>`
+    + `<p style="opacity:.85">الإتقان: مستوى ${masteryLevelOf(profile.mastery[shrineEl] || 0)} (${masteryTitle(shrineEl)}) • تجارب كومبو: ${done}/6${shrineEl === 'spirit' && !spiritUnlocked() ? ' • الروح مقفلة: أنهِ فصل القصة الأول أو بلغ المستوى 5' : ''}</p>`
+    + `<div class="r14Row" style="justify-content:center"><button class="onBtn main" id="shrineTrials">تجارب كومبو ${ELEMENTS[shrineEl].ar}</button>`
+    + `<button class="onBtn" id="shrineDuel">قاتل بهذا العنصر</button></div>`;
+  box.querySelectorAll('[data-shrine]').forEach(b => b.addEventListener('click', () => {
+    shrineEl = (b as HTMLElement).dataset.shrine as ElementId; audio.ensure(); audio.play('uiClick'); renderShrine();
+  }));
+  document.getElementById('shrineTrials')?.addEventListener('click', () => {
+    if (shrineEl === 'spirit' && !spiritUnlocked()) { toast('الروح مقفلة بعد — أنهِ فصل القصة الأول أو بلغ المستوى 5', 3200); return; }
+    playerEl = shrineEl; mode = 'trials'; $('shrineOverlay').classList.add('hidden');
+    syncModeGroup(); buildCards(); refreshMatchup(); setupStore.save();
+    document.getElementById('trialPanel')?.scrollIntoView({ block: 'center' });
+  });
+  document.getElementById('shrineDuel')?.addEventListener('click', () => {
+    if (shrineEl === 'spirit' && !spiritUnlocked()) { toast('الروح مقفلة بعد — أنهِ فصل القصة الأول أو بلغ المستوى 5', 3200); return; }
+    playerEl = shrineEl; mode = 'duel'; $('shrineOverlay').classList.add('hidden');
+    syncModeGroup(); buildCards(); refreshMatchup(); setupStore.save();
+  });
+  applyLang();
+}
+function openShrine() { audio.ensure(); audio.play('uiClick'); shrineEl = playerEl; renderShrine(); $('shrineOverlay').classList.remove('hidden'); }
+/* ---- Custom arena hazards (editor presets + intensity, fair telegraphs) ---- */
+let customHazardTimer = 4;
+function updateCustomHazards(dt: number) {
+  if (phase !== 'fight' || !player || !enemy || demoMode) return;
+  if (!arenaCustom.enabled || arenaCustom.hazard === 'auto' || arenaCustom.hazard === 'off') return;
+  if (!(mode === 'duel' || mode === 'versus' || mode === 'training')) return;
+  const amt = clamp(arenaCustom.hazardAmt || 1, 0.3, 2);
+  customHazardTimer -= dt * amt;
+  if (customHazardTimer > 0) return;
+  customHazardTimer = rand(4.4, 5.8);
+  const kind = arenaCustom.hazard;
+  if (kind === 'gust') {
+    windDir = Math.random() < 0.5 ? -1 : 1;
+    announce(windDir > 0 ? 'هبّة ساحة قادمة ←' : '→ هبّة ساحة قادمة', 900, '#b3e5fc');
+    setTimeout(() => { if (phase !== 'fight') return; audio.play('vortex', { vol: 0.5 });
+      for (const f of [player, enemy]) if (f && f.grounded && !f.dead) f.vel.x += windDir * 4.4 * amt; }, 1000);
+  } else {
+    for (const victim of [player, enemy]) {
+      if (victim.dead) continue;
+      const owner = victim === player ? enemy : player;
+      const spot = victim.pos().clone().add(victim.vel.clone().multiplyScalar(0.3));
+      spot.x += rand(-1.6, 1.6); spot.z += rand(-1.6, 1.6);
+      spawnEruption(owner, spot, (kind === 'lava' ? 8.5 : 7) * amt, 2.55, 1.15, kind === 'storm', kind === 'storm' ? 'air' : 'fire');
+    }
+    announce(kind === 'lava' ? 'حمم الساحة — ابتعد عن الدوائر!' : kind === 'storm' ? 'عاصفة الساحة — ابتعد عن الدوائر!' : 'جمر الساحة — ابتعد عن الدوائر!', 750, '#ffab40');
+  }
+}
+/* ---- English toggle: dictionary over UI text nodes (Arabic default) ---- */
+const EN_DICT: Record<string, string> = {
+  'أسطورة العناصر': 'Elemental Legends', 'العب': 'Play', 'لعب سريع': 'Quick Play', 'معبد العناصر': 'Elemental Shrine',
+  'عرض تجريبي — ذكاء ضد ذكاء': 'Demo — AI vs AI', 'اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم': 'Pick your element and fight — phone, computer or gamepad',
+  '10 ساحات أسطورية': '10 legendary arenas', 'خمسة عناصر': 'Five elements', 'قصة من 4 فصول': '4-chapter story', 'برج العناصر': 'Element Tower',
+  'بطولة محلية': 'Local tournament', 'تعاون ضد زعيم': 'Co-op boss', 'لاعبان على نفس الجهاز': '2P same device', 'أونلاين 1 ضد 1': 'Online 1v1',
+  'تسخير فرعي واندماج': 'Sub-bending & fusion', 'يد تحكم مدعومة': 'Gamepad supported', 'مجانية في المتصفح': 'Free in browser',
+  'اختر عنصرك… وقاتل سيد العنصر المضاد': 'Choose your element… face the opposing master',
+  'دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء': 'Advantage cycle (+25% dmg): Water > Fire > Air > Earth > Water',
+  'الصعوبة': 'Difficulty', 'النمط': 'Mode', 'الخصم': 'Opponent', 'الساحة': 'Arena', 'الهالة والزي': 'Aura & outfit',
+  'سهل': 'Easy', 'عادي': 'Normal', 'صعب': 'Hard', 'سيد': 'Master', 'سيد العناصر': 'Element Master',
+  'قتال': 'Fight', 'قصة': 'Story', 'تحديات': 'Challenges', 'أونلاين': 'Online', 'تدريب': 'Training',
+  'مبارزة': 'Duel', 'لاعبان': '2 Players', 'بطولة': 'Tournament',
+  'تحدي اليوم': 'Daily Challenge', 'حدث الأسبوع': 'Weekly Event', 'بقاء': 'Survival', 'سباق الزعماء': 'Boss Rush',
+  'تجارب كومبو': 'Combo Trials', 'عشوائي': 'Random', 'الماء': 'Water', 'الأرض': 'Earth', 'النار': 'Fire', 'الهواء': 'Air', 'الروح': 'Spirit',
+  'التوازن': 'Balance', 'الليل': 'Night', 'الأرواح': 'Spirits', 'مكتبة الرمال': 'Sand Library', 'شلالات القمر': 'Moon Falls', 'وادي الرياح الحمراء': 'Red Wind Canyon',
+  'الأصلية': 'Original', 'ذهبية': 'Golden', 'قوس قزح': 'Rainbow', 'ملكية': 'Royal', 'ليلية': 'Night', 'أرواح': 'Spirit', 'نجمية': 'Starlight', 'إتقان': 'Mastery', 'زي الفجر': 'Dawn outfit', 'زي الأسطورة': 'Legend outfit', 'الشتوية': 'Winter',
+  'مهام اليوم والتحدي الأسبوعي': 'Daily missions & weekly challenge',
+  'ابدأ القتال': 'Start Fight', 'إعدادات': 'Settings', 'الإعدادات': 'Settings', 'إغلاق': 'Close', 'إحصائياتي': 'My Stats',
+  'قائمة الحركات': 'Move List', 'الإنجازات': 'Achievements', 'عن اللعبة': 'About', 'مشاركة': 'Share',
+  'حجم الأزرار': 'Button size', 'شفافية الأزرار': 'Button opacity', 'حساسية الكاميرا': 'Camera sensitivity', 'الموسيقى': 'Music',
+  'المؤثرات الصوتية': 'Sound effects', 'قفل على العدو (الكاميرا تواجهه)': 'Lock-on (camera faces enemy)', 'توهّج سينمائي (Bloom)': 'Cinematic glow (Bloom)',
+  'تقليل الومضات': 'Reduce flashes', 'نصوص القتال (حتى لا تغطي الخصم)': 'Fight text (never covers opponent)', 'مصغّرة': 'Minimal', 'كاملة': 'Full', 'مخفية': 'Hidden',
+  'ترجمة صوت المذيع': 'Announcer captions', 'الصدّ بالضغط المطوّل (بدل التبديل)': 'Hold to block (instead of toggle)',
+  'اهتزاز الشاشة': 'Screen shake', 'شدة الومضات': 'Flash intensity', 'مؤشرات العناصر بالأشكال والأسماء': 'Element shapes & names',
+  'ألوان العناصر (عمى الألوان)': 'Element colors (colorblind)', 'عادية': 'Normal', 'تباين عالٍ للواجهة': 'High-contrast UI',
+  'أرقام ضرر أكبر': 'Bigger damage numbers', 'تقليل الحركة (كاميرا واهتزاز أهدأ)': 'Reduce motion', 'أصوات المقاتلين': 'Fighter voices',
+  'ترجمة أصوات المقاتلين': 'Fighter voice captions', 'نص HUD أكبر': 'Bigger HUD text', 'عداد FPS': 'FPS counter',
+  'جودة الرسوميات': 'Graphics quality', 'تلقائي': 'Auto', 'عالية': 'High', 'متوازنة': 'Balanced', 'أداء': 'Performance',
+  'تثبيت 30 إطاراً (ثبات أكثر)': 'Cap 30 FPS (steadier)', 'ملء الشاشة الأفقي عند بدء المباراة': 'Fullscreen landscape on match start',
+  'يد التحكم': 'Gamepad', 'غير موصولة': 'Not connected', 'منطقة ميتة للعصا': 'Stick deadzone', 'اهتزاز يد التحكم': 'Gamepad rumble',
+  'اللغة': 'Language', 'العربية': 'Arabic', 'English': 'English',
+  'تخصيص مواضع الأزرار': 'Customize button layout', 'النصر!': 'Victory!', 'الهزيمة': 'Defeat',
+  'ضرر ألحقته': 'Damage dealt', 'أطول كومبو': 'Best combo', 'دقة الضربات': 'Accuracy', 'وقت القتال': 'Fight time', 'درجة الأسلوب': 'Style grade',
+  'ضربة متتالية!': 'hit combo!', 'انقر للتخطي': 'Tap to skip', 'التالي': 'Next', 'تخطي': 'Skip',
+  'فصل القصة': 'Story chapter', 'الفصل الأول: سادة العناصر': 'Chapter 1: Element Masters', 'الفصل الثاني: العودة': 'Chapter 2: The Return',
+  'الفصل الثالث: الخاتمة': 'Chapter 3: The Finale', 'الفصل الرابع: ما بعد التوازن': 'Chapter 4: After Balance',
+  'أنشئ غرفة': 'Create room', 'ادخل': 'Join', 'نسخ الكود': 'Copy code', 'تجريبي': 'Beta',
+  'تخصيص المقاتل —': 'Fighter customization —', 'لون الشعر': 'Hair color', 'لمسة الزي': 'Outfit accent', 'الإكسسوار': 'Accessory', 'قوة الهالة': 'Aura strength',
+  'الأصلي': 'Original', 'مخفي': 'Hidden', 'ذهبي': 'Golden', 'متوهج': 'Glowing',
+  'محرّر الساحة الخفيف (مبارزة + لاعبان + تدريب)': 'Arena editor lite (duel + 2P + training)',
+  'التفعيل': 'Enabled', 'مفعّل': 'On', 'معطّل': 'Off', 'الأعمدة': 'Pillars', 'البركة': 'Pool', 'الصناديق': 'Crates',
+  'نعم': 'Yes', 'لا': 'No', 'الطقس': 'Weather', 'هادئ': 'Calm', 'عاصفة': 'Storm', 'الوقت': 'Time', 'نهار': 'Day', 'غروب': 'Sunset', 'ليل': 'Night',
+  'المخاطر': 'Hazards', 'تلقائية': 'Auto', 'بلا مخاطر': 'None', 'حمم': 'Lava', 'جمر': 'Ember', 'هبّات': 'Gusts', 'شدة المخاطر': 'Hazard intensity',
+  'حفظات': 'Presets', 'انسخ كود المشاركة': 'Copy share code', 'طبّق الكود': 'Apply code',
+  'اختر الساحة الأساسية من أزرار الساحات فوق ثم عدّلها هنا': 'Pick the base arena above, then edit it here',
+  'معبد العناصر الخمسة': 'Shrine of the Five Elements', 'المس تمثالاً لتعرف حكمته وإتقانك وتجاربه': 'Tap a statue for its lore, your mastery and trials',
+  'منافسك اللدود': 'Your Rival', 'مباراة المنافس الأسبوعية': 'Weekly rival match', 'واجه المنافس مجدداً': 'Face your rival again',
+  'مكافأة أسبوعية عند الفوز': 'Weekly reward on victory', 'المكافأة الأسبوعية أُخذت — العودة للثأر مفتوحة': 'Weekly reward claimed — rematch open',
+  'لم يحفظ أسلوبك بعد — العب وسيتعلّم': 'Has not learned your style yet — play and he will',
+};
+const origText = new WeakMap<Text, string>();
+function applyLang() {
+  const en = settings.lang === 'en';
+  document.documentElement.lang = en ? 'en' : 'ar';
+  document.documentElement.dir = en ? 'ltr' : 'rtl';
+  document.body.classList.toggle('lang-en', en);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    const t = node as Text;
+    if (!origText.has(t)) origText.set(t, t.data);
+    const orig = origText.get(t) || '';
+    const key = orig.trim();
+    if (!key) continue;
+    if (en && EN_DICT[key]) t.data = orig.replace(key, EN_DICT[key]);
+    else if (!en && t.data !== orig) t.data = orig;
+    else if (en && !EN_DICT[key] && t.data !== orig && /[\u0600-\u06FF]/.test(orig)) t.data = orig;
+  }
+  document.querySelectorAll('[placeholder]').forEach(el => {
+    const inp = el as HTMLInputElement;
+    const orig = inp.dataset.origPh || inp.placeholder;
+    inp.dataset.origPh = orig;
+    inp.placeholder = en && EN_DICT[orig] ? EN_DICT[orig] : orig;
+  });
+  const lb = document.getElementById('setLang');
+  if (lb) lb.textContent = en ? 'English' : 'العربية';
+}
+function setLang(lang: 'ar' | 'en') { settings.lang = lang; saveSettings(); applyLang(); refreshMatchup(); return settings.lang; }
+
 /* Round 18 save export/import: all el-* localStorage keys in one checksummed
    code (EL18-…) or JSON file. Import validates prefix/version/keys/size/
    checksum and asks before overwriting; reset needs a double confirm. */
@@ -3769,7 +4024,7 @@ function recordMatchEnd(won: boolean): string {
   profile.bestCombo = Math.max(profile.bestCombo, matchStats.maxCombo);
   profile.fav[playerEl] = (profile.fav[playerEl] || 0) + 1;
   const base = mode === 'survival' ? survivalWave * 9 : won ? 60 : 25;
-  const bonus = Math.min(30, matchStats.maxCombo * 2) + (mode === 'daily' && won ? 70 : 0); // +40 daily +30 seasonal
+  const bonus = Math.min(30, matchStats.maxCombo * 2) + (mode === 'daily' && won ? 70 : 0) + styleXpBonus(); // +40 daily +30 seasonal + style grade
   const xpMsg = awardXP(base + bonus);
   const mMsg = awardMastery(playerEl, (won ? 45 : 20) + Math.min(20, matchStats.maxCombo * 2));
   if (won && mode !== 'versus') { missionEvent('winAny'); missionEvent('winEl', 1, playerEl); if (mode === 'daily') missionEvent('dailyWin'); }
@@ -3785,7 +4040,8 @@ function recordMatchEnd(won: boolean): string {
     weeklyMsg = `أنجزت حدث الأسبوع! +150 XP${weeklyMsg ? ' • ' + weeklyMsg : ''}`;
     renderWeeklyPanel();
   }
-  return [xpMsg, mMsg, rankMsg, weeklyMsg].filter(Boolean).join(' • ');
+  const rivalMsg = rivalLearn(won);
+  return [xpMsg, mMsg, rankMsg, weeklyMsg, rivalMsg].filter(Boolean).join(' • ');
 }
 
 /* ================= Round 16: local ranked ladder «سلم التصنيف» =================
@@ -3923,14 +4179,14 @@ function renderLoadoutPanel() {
 /* ================= Round 16: arena editor lite =================
    Base arena + toggles (pillars / pool / weather / time-of-day / crates),
    3 saved presets + shareable code. Applies in versus + training. */
-interface ArenaCustom { enabled: boolean; base: MapId; pillars: boolean; pool: boolean; crates: boolean; weather: 'auto' | 'calm' | 'storm'; tod: 'auto' | 'day' | 'sunset' | 'night' }
-const arenaCustom: ArenaCustom = { enabled: false, base: 'balance', pillars: true, pool: true, crates: true, weather: 'auto', tod: 'auto' };
+interface ArenaCustom { enabled: boolean; base: MapId; pillars: boolean; pool: boolean; crates: boolean; weather: 'auto' | 'calm' | 'storm'; tod: 'auto' | 'day' | 'sunset' | 'night'; hazard: 'auto' | 'off' | 'lava' | 'ember' | 'gust' | 'storm'; hazardAmt: number }
+const arenaCustom: ArenaCustom = { enabled: false, base: 'balance', pillars: true, pool: true, crates: true, weather: 'auto', tod: 'auto', hazard: 'auto', hazardAmt: 1 };
 const arenaPresets: (ArenaCustom | null)[] = (() => {
   try { const raw = JSON.parse(localStorage.getItem('el-arena-presets-v1') || '[]'); return [0, 1, 2].map(i => raw[i] ? { ...arenaCustom, ...raw[i] } : null); }
   catch { return [null, null, null]; }
 })();
 function saveArenaPresets() { try { localStorage.setItem('el-arena-presets-v1', JSON.stringify(arenaPresets)); } catch { /* ignore */ } }
-const arenaCustomActive = () => arenaCustom.enabled && (mode === 'versus' || mode === 'training');
+const arenaCustomActive = () => arenaCustom.enabled && (mode === 'versus' || mode === 'training' || mode === 'duel');
 function arenaPresetCode(c: ArenaCustom): string {
   return 'EL16-' + btoa(JSON.stringify(c)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -3941,7 +4197,9 @@ function parseArenaCode(code: string): ArenaCustom | null {
     if (!ALL_MAPS.includes(o.base)) return null;
     return { enabled: true, base: o.base, pillars: o.pillars !== false, pool: o.pool !== false, crates: o.crates !== false,
       weather: ['auto', 'calm', 'storm'].includes(o.weather) ? o.weather : 'auto',
-      tod: ['auto', 'day', 'sunset', 'night'].includes(o.tod) ? o.tod : 'auto' };
+      tod: ['auto', 'day', 'sunset', 'night'].includes(o.tod) ? o.tod : 'auto',
+      hazard: ['auto', 'off', 'lava', 'ember', 'gust', 'storm'].includes(o.hazard) ? o.hazard : 'auto',
+      hazardAmt: typeof o.hazardAmt === 'number' && isFinite(o.hazardAmt) ? clamp(o.hazardAmt, 0.3, 2) : 1 };
   } catch { return null; }
 }
 function applyArenaCustom() {
@@ -3969,13 +4227,15 @@ function renderArenaEditor() {
   const c = arenaCustom;
   const tog = (key: string, v: string, label: string, on: boolean) =>
     `<button data-ed="${key}:${v}" class="${on ? 'on' : ''}">${label}</button>`;
-  el.innerHTML = `<div class="r14Head">محرّر الساحة الخفيف (لاعبان + تدريب) — الأساس: ${MAP_INFO[c.base].ar}</div>`
+  el.innerHTML = `<div class="r14Head">محرّر الساحة الخفيف (مبارزة + لاعبان + تدريب) — الأساس: ${MAP_INFO[c.base].ar}</div>`
     + `<div class="r14Row"><span class="lab">التفعيل</span><div class="pillgroup">${tog('enabled', '1', 'مفعّل', c.enabled)}${tog('enabled', '0', 'معطّل', !c.enabled)}</div>`
     + `<span class="lab" style="min-width:auto">الأعمدة</span><div class="pillgroup">${tog('pillars', '1', 'نعم', c.pillars)}${tog('pillars', '0', 'لا', !c.pillars)}</div>`
     + `<span class="lab" style="min-width:auto">البركة</span><div class="pillgroup">${tog('pool', '1', 'نعم', c.pool)}${tog('pool', '0', 'لا', !c.pool)}</div>`
     + `<span class="lab" style="min-width:auto">الصناديق</span><div class="pillgroup">${tog('crates', '1', 'نعم', c.crates)}${tog('crates', '0', 'لا', !c.crates)}</div></div>`
     + `<div class="r14Row"><span class="lab">الطقس</span><div class="pillgroup">${tog('weather', 'auto', 'تلقائي', c.weather === 'auto')}${tog('weather', 'calm', 'هادئ', c.weather === 'calm')}${tog('weather', 'storm', 'عاصفة', c.weather === 'storm')}</div>`
     + `<span class="lab" style="min-width:auto">الوقت</span><div class="pillgroup">${tog('tod', 'auto', 'تلقائي', c.tod === 'auto')}${tog('tod', 'day', 'نهار', c.tod === 'day')}${tog('tod', 'sunset', 'غروب', c.tod === 'sunset')}${tog('tod', 'night', 'ليل', c.tod === 'night')}</div></div>`
+    + `<div class="r14Row"><span class="lab">المخاطر</span><div class="pillgroup">${tog('hazard', 'auto', 'تلقائية', c.hazard === 'auto')}${tog('hazard', 'off', 'بلا مخاطر', c.hazard === 'off')}${tog('hazard', 'lava', 'حمم', c.hazard === 'lava')}${tog('hazard', 'ember', 'جمر', c.hazard === 'ember')}${tog('hazard', 'gust', 'هبّات', c.hazard === 'gust')}${tog('hazard', 'storm', 'عاصفة', c.hazard === 'storm')}</div></div>`
+    + `<div class="r14Row"><span class="lab">شدة المخاطر</span><input type="range" id="hazardAmtRange" min="30" max="200" step="10" value="${Math.round((c.hazardAmt || 1) * 100)}"><span class="val" id="hazardAmtVal">${Math.round((c.hazardAmt || 1) * 100)}%</span></div>`
     + `<div class="r14Row"><span class="lab">حفظات</span>${[0, 1, 2].map(i =>
       `<button class="onBtn" data-preset-save="${i}">احفظ ${i + 1}</button><button class="onBtn" data-preset-load="${i}" ${arenaPresets[i] ? '' : 'disabled'}>حمّل ${i + 1}</button>`).join('')}</div>`
     + `<div class="r14Row"><button class="onBtn" id="arenaCodeCopy">انسخ كود المشاركة</button>`
@@ -3985,6 +4245,7 @@ function renderArenaEditor() {
     const [k, v] = ((b as HTMLElement).dataset.ed || '').split(':');
     if (k === 'weather') arenaCustom.weather = v as ArenaCustom['weather'];
     else if (k === 'tod') arenaCustom.tod = v as ArenaCustom['tod'];
+    else if (k === 'hazard') arenaCustom.hazard = v as ArenaCustom['hazard'];
     else (arenaCustom as unknown as Record<string, boolean>)[k] = v === '1';
     if (selectedMap !== 'random') arenaCustom.base = selectedMap;
     renderArenaEditor(); refreshMatchup(); audio.ensure(); audio.play('uiClick');
@@ -4002,6 +4263,10 @@ function renderArenaEditor() {
     document.querySelectorAll('#arenaGroup button').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.v === p.base));
     renderArenaEditor(); refreshMatchup(); toast(`حُمّلت الحفظة ${i + 1}: ${MAP_INFO[p.base].ar} معدّلة`, 2400);
   }));
+  document.getElementById('hazardAmtRange')?.addEventListener('input', e => {
+    arenaCustom.hazardAmt = parseInt((e.target as HTMLInputElement).value, 10) / 100;
+    const v = document.getElementById('hazardAmtVal'); if (v) v.textContent = Math.round(arenaCustom.hazardAmt * 100) + '%';
+  });
   $('arenaCodeCopy')?.addEventListener('click', () => {
     if (selectedMap !== 'random') arenaCustom.base = selectedMap;
     const code = arenaPresetCode({ ...arenaCustom, enabled: true });
@@ -4819,8 +5084,10 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     hitstop = Math.max(hitstop, 0.06);
   }
   /* Elemental reactions (Round 8): status interplay with caps/diminishing returns */
+  let reacted = false;
   if (!blocked) {
     const react = (msg: string, color: string) => {
+      reacted = true;
       announce(msg, 850, color);
       if (attacker.isPlayer) { profile.reactions++; saveProfile(); missionEvent('reaction'); trialEvent('reaction'); }
     };
@@ -4901,6 +5168,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (mode === 'training' && attacker.isPlayer) {
     trainInfo.lastHit = dmg; trainInfo.comboTotal = attacker.comboDamage; refreshTrainBar();
   }
+  if (isPlayerSide(attacker) && !blocked) styleHit(src, !!opts.heavy, target, reacted, wasCasting);
   if (attacker.isPlayer) { matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount); if (attacker.comboCount >= 10) unlockAchievement('combo10'); if (attacker.comboCount >= 5) missionEvent('combo', attacker.comboCount, playerEl, true); }
   if ((isPlayerSide(attacker) || mode === 'versus') && attacker.comboCount >= 2) {
     $('comboN').textContent = String(attacker.comboCount);
@@ -5047,6 +5315,7 @@ function castLight(f: Fighter, foe: Fighter) {
   spawnParticles(f.handPos(), f.def.color, 14, 2.2, 0.4, 1.6, -1);
 }
 function castHeavy(f: Fighter, foe: Fighter) {
+  if (f.isPlayer) rivalSession.heavy = (rivalSession.heavy || 0) + 1;
   if (f.cooldowns.heavy > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < 18) {
     if (f.isPlayer && f.energy < 18 && f.cooldowns.heavy <= 0) announce('تحتاج طاقة!', 600, '#ffccbc');
     return;
@@ -5090,6 +5359,7 @@ function castHeavy(f: Fighter, foe: Fighter) {
   updateHUD();
 }
 function castSpecial(f: Fighter, foe: Fighter) {
+  if (f.isPlayer) rivalSession.special = (rivalSession.special || 0) + 1;
   // Light, Light, Special = sub-bending combo
   if (f.chainCount >= 2 && f.chainTimer > 0 && f.cooldowns.sub <= 0) { castSubBending(f, foe); return; }
   if (f.cooldowns.special > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < (f.loadSpec === 'B' ? 24 : 30)) {
@@ -5194,6 +5464,7 @@ function showComboPrompt(f: Fighter) {
   (showComboPrompt as unknown as { t: number }).t = window.setTimeout(() => el.classList.remove('show'), 2200);
 }
 function castSubBending(f: Fighter, foe: Fighter): boolean {
+  if (f.isPlayer) rivalSession.sub = (rivalSession.sub || 0) + 1;
   if (f.cooldowns.sub > 0 || f.stun > 0 || f.frozenTime > 0 || f.dead || f.castLock > 0 || f.energy < (f.loadSub === 'B' ? 38 : SUB_COST)) {
     if (f.isPlayer && f.cooldowns.sub > 0) announce('التسخير الفرعي يحتاج وقتاً للشحن!', 700, '#ffccbc');
     else if (f.isPlayer && f.energy < (f.loadSub === 'B' ? 38 : SUB_COST)) announce(`التسخير الفرعي يحتاج ${f.loadSub === 'B' ? 38 : SUB_COST} طاقة!`, 700, '#ffccbc');
@@ -5693,6 +5964,7 @@ function fillEndStats() {
     [matchStats.maxCombo, 'أطول كومبو'],
     [acc + '%', 'دقة الضربات'],
     [`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'وقت القتال'],
+    [styleState.bestGrade, 'درجة الأسلوب'],
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
 }
 /* Survival boons (Round 12): choose 1 of 3 between waves, roguelite style */
@@ -6330,6 +6602,8 @@ async function startMatchInner() {
   } else {
     enemyEl = others[Math.floor(Math.random() * others.length)];
   }
+  if (rivalMatch && mode === 'duel') { enemyEl = rival.el; difficulty = rival.level >= 6 ? 'master' : rival.level >= 3 ? 'hard' : 'normal'; }
+  else if (mode !== 'duel') rivalMatch = false;
   rematchSame = false;
   lastEnemyEl = enemyEl;
   try {
@@ -6395,6 +6669,7 @@ async function startMatchInner() {
     player.maxHp = Math.round(ELEMENTS[playerEl].hp * 0.75);
   player.hp = player.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
+  styleResetMatch(); for (const k of Object.keys(rivalSession)) delete rivalSession[k]; customHazardTimer = 4;
   replay.bestCount = 0; replay.bestFrames = [];
   matchStats.startAt = performance.now() / 1000;
   $('portP').innerHTML = ELEMENTS[playerEl].icon;
@@ -6410,6 +6685,7 @@ async function startMatchInner() {
     : mode === 'story' ? `${ELEMENTS[enemyEl].title} • ${storyStageLabel()}`
     : mode === 'bossrush' ? `${RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].label} • مرحلة ${rushStage}/${RUSH_STAGES.length}`
     : mode === 'tower' ? `${towerInfo(towerFloor).boss ? 'زعيم البرج' : 'حارس البرج'} • ${ELEMENTS[enemyEl].title} • طابق ${towerFloor}`
+    : rivalMatch ? `${rival.name} • منافسك مستوى ${rival.level}`
     : mode === 'weekly' ? `${ELEMENTS[enemyEl].title} • حدث الأسبوع`
     : mode === 'survival' ? `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`
     : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`);
@@ -6855,6 +7131,13 @@ function updateAI(dt: number) {
     }
     /* Adaptation (hard/master): read the player's habits and answer them */
     let blockBonus = 0, dashBonus = 0, pressureBonus = 0;
+    if (rivalMatch) { // rival remembers across matches, not just this one
+      const [rh, rn] = rivalTopHabit();
+      if (rn >= 5 && (rh === 'light' || rh === 'dash')) blockBonus += 0.3;
+      if (rn >= 5 && rh === 'projectile') dashBonus += 0.35;
+      if (rn >= 5 && rh === 'block') pressureBonus += 0.32;
+      if (rn >= 5 && (rh === 'heavy' || rh === 'special' || rh === 'sub')) blockBonus += 0.22;
+    }
     if (smart) {
       if (habits.light > 3.2) blockBonus = 0.34; // light spam -> block/parry more
       if (habits.projectile > 3.2) dashBonus = 0.4; // projectile spam -> dash through
@@ -7428,7 +7711,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   f.invuln = Math.max(0, f.invuln - dt);
   f.castLock = Math.max(0, f.castLock - dt);
   f.avatarState = Math.max(0, f.avatarState - dt);
-  if (f.comboTimer > 0) { f.comboTimer -= dt; if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; if (isPlayerSide(f) || mode === 'versus') $('combo').classList.remove('show'); } }
+  if (f.comboTimer > 0) { f.comboTimer -= dt; if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; if (isPlayerSide(f)) styleComboEnd(); if (isPlayerSide(f) || mode === 'versus') $('combo').classList.remove('show'); } }
   // regen
   const synergy = mapSynergy(currentMap, f.def.id) ? 1.7 : 1;
   if (phase === 'fight' && !f.dead) {
@@ -8083,6 +8366,7 @@ function maybeShowWhatsNew() {
   try { if (!localStorage.getItem('el-seen-v30')) $('whatsNewOverlay').classList.remove('hidden'); } catch { /* private mode */ }
 }
 function refreshMatchup() {
+  renderRivalPanel();
   renderRankPanel(); renderLoadoutPanel(); renderArenaEditor(); renderQuickRow();
   renderWeeklyPanel(); renderCoopPanel(); renderReplayPanel(); renderTowerPanel();
   refreshChapterUI();
@@ -8123,6 +8407,7 @@ function refreshMatchup() {
   const diffTxt = auto ? '' : mode === 'coop' ? ' • تعاون محلي' : mode === 'versus' ? ' • لاعبان محلياً' : mode === 'online' ? ' • أونلاين 1 ضد 1' : ` • ${DIFF[userDifficulty].label}`;
   $('matchup').innerHTML =
     `<span style="color:${elCss(playerEl)}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
+  applyLang();
 }
 function refreshSelectMeta() {
   refreshMatchup();
@@ -8505,6 +8790,7 @@ function animate() {
       updateStoryModifier(dt);
       updateTower(dt);
       updateArenaHazards(dt);
+      updateCustomHazards(dt);
       updatePillars(dt);
       updateSeasonal(dt);
       updateWeather(dt);
@@ -9732,6 +10018,7 @@ function applySettings() {
   $('setFpsCap').classList.toggle('on', settings.fpsCap30);
   document.getElementById('setBattery')?.classList.toggle('on', settings.batterySaver);
   $('setFsLandscape')?.classList.toggle('on', settings.fsLandscape);
+  const lb2 = document.getElementById('setLang'); if (lb2) lb2.textContent = settings.lang === 'en' ? 'English' : 'العربية';
   const hv = document.getElementById('setHaptic') as HTMLInputElement | null;
   if (hv) hv.value = String(Math.round(settings.hapticAmt * 100));
   const hval = document.getElementById('valHaptic');
@@ -10379,6 +10666,12 @@ function wireRound21() {
   }, 4000);
 }
 wireRound21();
+/* Round 22 wiring: shrine + language toggle (persisted per profile via settings) */
+document.getElementById('shrineBtn')?.addEventListener('click', openShrine);
+document.getElementById('shrineClose')?.addEventListener('click', () => { audio.play('uiBack'); $('shrineOverlay').classList.add('hidden'); });
+document.getElementById('setLang')?.addEventListener('click', () => { setLang(settings.lang === 'en' ? 'ar' : 'en'); audio.ensure(); audio.play('uiClick'); });
+renderRivalPanel();
+applyLang();
 
 /* Debug / screenshot hooks */
 (window as unknown as Record<string, unknown>).__game = {
@@ -10520,6 +10813,12 @@ wireRound21();
   setWinter(patch: Partial<WinterStore>) { Object.assign(winterStore, patch); saveWinter(); winterCheckReward(); renderWinterPanel(); return { ...winterStore }; },
   get recentOpps() { return loadRecentOpps(); },
   recordRecentOpp, onlinePrecheck, haptic,
+  /* Round 22 hooks */
+  get rival() { return { ...rival, habits: { ...rival.habits }, taunt: rivalTaunt(), weeklyReady: rivalWeeklyReady(), rivalMatch }; },
+  renderRivalPanel, startRivalMatch, rivalLearn, openShrine, renderShrine,
+  get style() { return { score: styleState.score, best: styleState.best, grade: styleState.grade, bestGrade: styleState.bestGrade, xpBonus: styleXpBonus() }; },
+  styleHitTest() { if (player && enemy) { styleHit('water', false, enemy, true, false); styleHit('fire', true, enemy, false, true); styleHit('metal', false, enemy, true, false); } return { ...styleState, moves: [...styleState.moves] }; },
+  setLang, applyLang, get lang() { return settings.lang; },
   version: GAME_VERSION, bootMs: Math.round(performance.now() - BOOT_AT), renderQuickRow, maybeShowWhatsNew,
   /* Round 12 performance audit hook: renderer.info after a rendered frame */
   perf() {
