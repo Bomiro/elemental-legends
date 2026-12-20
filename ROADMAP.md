@@ -234,3 +234,16 @@ verdict), no real leaderboard (backend decision), bundle ~293 KB gzip
 (controls/lag/quality/text/sound/fullscreen/online two-phone) decide
 fixes; then animation variety, arena hero-prop variety, online
 reconnect. 2v2 and leaderboard stay gated as above.
+
+## Round 21 — shipped v3.1.0 (2026-12-20)
+Three local profiles (snapshot-isolated slots, rename/export/import/
+delete, hero switch), training frame-data lab (Arabic startup/active/
+recovery/damage/energy, dummy record/playback of your inputs, hitbox/
+hurtbox view), winter seasonal event Dec–Jan (snow arenas toggle,
+missions, countdown, kept «الشتوية» outfit+aura reward), online lobby
+quality (recent opponents + rejoin, last-room reuse, staged ICE
+pre-check; spectator link honestly skipped — one-connection protocol),
+haptic patterns per hit weight/block/parry/KO/ultimate + intensity
+slider. Still gated: 2v2 (controls verdict), real online leaderboard
+(backend decision), real two-phone online test, Amine's verdicts on
+lag/quality/text/sound/fullscreen.
