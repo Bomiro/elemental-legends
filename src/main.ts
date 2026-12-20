@@ -36,9 +36,9 @@ const $ = (id: string) => document.getElementById(id)!;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /* Persistent settings (versioned) */
-interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; lockOn: boolean; bloom: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean }
+interface Settings { btnScale: number; btnOpacity: number; camSens: number; music: number; sfx: number; ambient: number; lockOn: boolean; bloom: boolean; reduceFlash: boolean; bigHud: boolean; showFps: boolean; padDeadzone: number; padVibrate: boolean; layout: Record<string, { x: number; y: number }>; tutorialSeen: boolean }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.7, sfx: 1, lockOn: true, bloom: true, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.7, sfx: 1, ambient: 0.8, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
@@ -46,6 +46,7 @@ function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stri
 /* ================= Audio (procedural) ================= */
 class GameAudio {
   ctx: AudioContext | null = null; master: GainNode | null = null; musicGain: GainNode | null = null; muted = false; ambientOn = false;
+  ambientFilter: BiquadFilterNode | null = null; ambientGain: GainNode | null = null; rumbleGain: GainNode | null = null; arenaMap = 'balance';
   ensure() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
     try {
@@ -77,9 +78,22 @@ class GameAudio {
     const lfo = c.createOscillator(); lfo.frequency.value = 0.13;
     const lg = c.createGain(); lg.gain.value = 0.02; lfo.connect(lg); lg.connect(g.gain);
     src.connect(f); f.connect(g); g.connect(this.master); src.start(); lfo.start();
+    this.ambientFilter = f; this.ambientGain = g;
+    const rum = c.createOscillator(); rum.type = 'sine'; rum.frequency.value = 43;
+    const rg = c.createGain(); rg.gain.value = 0; rum.connect(rg); rg.connect(this.master); rum.start();
+    this.rumbleGain = rg;
+    this.setArena(this.arenaMap);
     const chirp = () => {
       if (!this.ctx || !this.master) return;
-      if (!this.muted && Math.random() < 0.7) {
+      if (!this.muted && this.arenaMap === 'spirit' && Math.random() < 0.85) {
+        // spirit chimes: soft pentatonic bells
+        const notes = [880, 1046.5, 1174.7, 1318.5, 1568];
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = notes[Math.floor(Math.random() * notes.length)];
+        const og = c.createGain(); const t = c.currentTime;
+        og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.045 * settings.ambient, t + 0.02);
+        og.gain.exponentialRampToValueAtTime(0.0008, t + 1.6);
+        o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 1.7);
+      } else if (!this.muted && Math.random() < 0.7) {
         const o = c.createOscillator(); const og = c.createGain(); const t = c.currentTime;
         o.frequency.setValueAtTime(rand(2400, 3400), t); o.frequency.exponentialRampToValueAtTime(rand(1800, 2400), t + 0.14);
         og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.025, t + 0.03); og.gain.linearRampToValueAtTime(0, t + 0.18);
@@ -88,6 +102,19 @@ class GameAudio {
       setTimeout(chirp, rand(3500, 9000));
     };
     setTimeout(chirp, 2500);
+  }
+  setArena(map: string) {
+    this.arenaMap = map;
+    if (!this.ctx || !this.ambientFilter || !this.ambientGain) return;
+    const presets: Record<string, [number, number, number]> = {
+      balance: [380, 0.035, 0], water: [950, 0.075, 0], earth: [290, 0.03, 0],
+      fire: [170, 0.055, 0.055], air: [680, 0.05, 0], night: [320, 0.024, 0], spirit: [540, 0.038, 0],
+    };
+    const [freq, gain, rumble] = presets[map] || presets.balance;
+    const t = this.ctx.currentTime;
+    this.ambientFilter.frequency.setTargetAtTime(freq, t, 0.6);
+    this.ambientGain.gain.setTargetAtTime(gain * settings.ambient, t, 0.6);
+    if (this.rumbleGain) this.rumbleGain.gain.setTargetAtTime(rumble * settings.ambient, t, 0.6);
   }
   whoosh(el: ElementId, big = false) {
     if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
@@ -425,6 +452,7 @@ const crystals: THREE.Mesh[] = [];
     crystals.push(c); arena.add(c);
   } }
 /* Guardian statues + hanging lanterns (shared set dressing) */
+const statueEyes: THREE.Mesh[] = [];
 {
   const robeMat = new THREE.MeshStandardMaterial({ color: 0x6a6257, roughness: 0.95 });
   for (let i = 0; i < 4; i++) {
@@ -437,6 +465,11 @@ const crystals: THREE.Mesh[] = [];
     const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), robeMat);
     shoulders.position.y = 3.95; shoulders.scale.set(1.25, 0.62, 0.8); st.add(shoulders);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), robeMat); head.position.y = 4.55; st.add(head);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xffd54f, emissiveIntensity: 1.6, roughness: 0.2 });
+    for (const ex of [-0.14, 0.14]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), eyeMat);
+      eye.position.set(ex, 4.6, 0.36); st.add(eye); statueEyes.push(eye);
+    }
     const hood = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.13, 8, 20), darkStone);
     hood.position.set(0, 4.58, -0.05); hood.rotation.x = 0.35; st.add(hood);
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 4.4, 7), trunkMat);
@@ -645,6 +678,54 @@ function loadModel(el: ElementId, onProgress?: (f: number) => void): Promise<Loa
   }
   return p;
 }
+/* Procedural cloth: woven fabric + element trim pattern (near-white map, tinted by outfit color) */
+const clothTex: Record<ElementId, THREE.CanvasTexture> = (() => {
+  const make = (trim: string, motif: (g: CanvasRenderingContext2D, x: number, y: number, r: number) => void) => {
+    const t = canvasTexture((g, sz) => {
+      g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, sz, sz);
+      const cell = sz / 32;
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        g.fillStyle = (x + y) % 2 ? 'rgba(120,120,120,.20)' : 'rgba(255,255,255,.22)';
+        g.fillRect(x * cell, y * cell, cell, cell);
+      }
+      g.strokeStyle = 'rgba(90,90,90,.28)'; g.lineWidth = 1;
+      for (let i = 0; i <= 32; i += 2) {
+        g.beginPath(); g.moveTo(i * cell, 0); g.lineTo(i * cell, sz); g.stroke();
+        g.beginPath(); g.moveTo(0, i * cell); g.lineTo(sz, i * cell); g.stroke();
+      }
+      // trim bands with motifs
+      for (const yy of [sz * 0.16, sz * 0.66]) {
+        g.fillStyle = trim; g.fillRect(0, yy, sz, sz * 0.035); g.fillRect(0, yy + sz * 0.13, sz, sz * 0.035);
+        g.fillStyle = 'rgba(70,70,70,.55)';
+        for (let i = 0; i < 6; i++) motif(g, (i + 0.5) * sz / 6, yy + sz * 0.082, sz * 0.038);
+      }
+      for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(80,80,80,${rand(0.03, 0.1)})`; g.fillRect(rand(0, sz), rand(0, sz), rand(1, 3), 1); }
+    }, 256);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+    return t;
+  };
+  const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill();
+  };
+  const drop = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+    g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x + r, y + r * 0.4, x, y + r);
+    g.quadraticCurveTo(x - r, y + r * 0.4, x, y - r); g.fill();
+  };
+  const flame = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+    g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x + r * 0.9, y, x + r * 0.35, y + r);
+    g.quadraticCurveTo(x, y + r * 0.55, x - r * 0.35, y + r); g.quadraticCurveTo(x - r * 0.9, y, x, y - r); g.fill();
+  };
+  const swirl = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+    g.lineWidth = r * 0.42; g.strokeStyle = 'rgba(70,70,70,.55)';
+    g.beginPath(); g.arc(x, y, r * 0.72, 0.4, Math.PI * 1.75); g.stroke();
+  };
+  return {
+    water: make('rgba(255,255,255,.95)', drop),
+    earth: make('rgba(255,236,180,.95)', diamond),
+    fire: make('rgba(255,220,160,.95)', flame),
+    air: make('rgba(255,255,255,.95)', swirl),
+  };
+})();
 function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number) {
   root.traverse(o => {
     const mesh = o as THREE.Mesh;
@@ -656,7 +737,7 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
       const name = (c.name || '').toLowerCase();
       for (const [key, col] of def.recolor) {
         if (name.includes(key)) {
-          c.map = null;
+          c.map = clothTex[def.id]; c.bumpMap = clothTex[def.id]; c.bumpScale = 0.6;
           c.color.set(col).lerp(new THREE.Color(0xffffff), 0.12);
           c.emissive = new THREE.Color(col); c.emissiveIntensity = 0.14;
           if (skinVariant === 1) { c.emissive = new THREE.Color(0x664d00); c.emissiveIntensity = 0.55; }
@@ -667,8 +748,8 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
         }
       }
       const lname = name;
-      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.57; c.envMapIntensity = 0.55; }
-      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.38; c.envMapIntensity = 0.8; }
+      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.52; c.envMapIntensity = 0.62; }
+      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.32; c.envMapIntensity = 0.9; }
       else if (/eye/.test(lname)) { c.roughness = 0.12; c.emissive = new THREE.Color(0x11131c); c.emissiveIntensity = 0.6; }
       else { c.roughness = Math.min(c.roughness ?? 0.85, 0.88); }
       return c;
@@ -716,6 +797,10 @@ function groundHeightAt(x: number, z: number): number {
   [[-12.5, -9], [12.5, 9], [-12.5, 9.5], [12.5, -9.5]].forEach(([x, z]) => {
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.1, 26), poolMat);
     pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.06, z); g.add(pool);
+    const glowDisc = new THREE.Mesh(new THREE.CircleGeometry(2.7, 26),
+      new THREE.MeshBasicMaterial({ map: spriteTex, color: 0xffca7a, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glowDisc.rotation.x = -Math.PI / 2; glowDisc.position.set(x + 0.7, 0.1, z - 0.5); g.add(glowDisc);
+    animatedBits.push({ obj: glowDisc, kind: 'poolglow', base: 0.32, phase: rand(0, 9) });
     const ringEdge = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.14, 8, 36), iceMat);
     ringEdge.rotation.x = Math.PI / 2; ringEdge.position.set(x, 0.1, z); g.add(ringEdge);
   });
@@ -916,6 +1001,18 @@ function groundHeightAt(x: number, z: number): number {
   const glow = new THREE.PointLight(0x26c6da, 130, 48, 1.8); glow.position.set(0, 5, -8); g.add(glow);
 }
 /* --- Balance arena extras: banners + statues silhouettes --- */
+const bannerTex = canvasTexture((g, sz) => {
+  g.fillStyle = '#f0ead8'; g.fillRect(0, 0, sz, sz);
+  g.fillStyle = 'rgba(90,70,40,.18)';
+  for (let i = 0; i < 24; i++) g.fillRect(0, i * sz / 24, sz, 2);
+  g.strokeStyle = 'rgba(70,52,28,.75)'; g.lineWidth = sz * 0.03; g.strokeRect(sz * 0.06, sz * 0.04, sz * 0.88, sz * 0.92);
+  const cx = sz / 2, cy = sz * 0.4, r = sz * 0.24;
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.lineWidth = sz * 0.035; g.stroke();
+  g.beginPath(); g.moveTo(cx, cy - r * 0.72); g.lineTo(cx + r * 0.72, cy); g.lineTo(cx, cy + r * 0.72); g.lineTo(cx - r * 0.72, cy);
+  g.closePath(); g.fillStyle = 'rgba(70,52,28,.8)'; g.fill();
+  g.fillStyle = 'rgba(70,52,28,.85)';
+  for (let i = 0; i < 3; i++) { const y = sz * (0.72 + i * 0.09); g.fillRect(sz * 0.22, y, sz * 0.56, sz * 0.028); }
+}, 256);
 {
   const g = mapGroups.balance;
   const bannerCols = [0x1565c0, 0x33691e, 0xb71c1c, 0xf9a825];
@@ -925,9 +1022,9 @@ function groundHeightAt(x: number, z: number): number {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 7.4, 8), trunkMat);
     pole.position.set(x, 3.7, z); g.add(pole);
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3.6),
-      new THREE.MeshStandardMaterial({ color: bannerCols[i], side: THREE.DoubleSide, roughness: 0.85 }));
+      new THREE.MeshStandardMaterial({ color: bannerCols[i], map: bannerTex, side: THREE.DoubleSide, roughness: 0.85 }));
     banner.position.set(x, 5.2, z); banner.rotation.y = -a + Math.PI / 2; banner.castShadow = true; g.add(banner);
-    animatedBits.push({ obj: banner, kind: 'flag', base: banner.rotation.y, phase: i * 2.1 });
+    animatedBits.push({ obj: banner, kind: 'banner', base: banner.rotation.y, phase: i * 2.1 });
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12),
       new THREE.MeshStandardMaterial({ color: bannerCols[i], emissive: bannerCols[i], emissiveIntensity: 0.9, roughness: 0.3 }));
     orb.position.set(x, 7.65, z); g.add(orb);
@@ -963,6 +1060,13 @@ function setMap(map: MapId) {
   treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air' || map === 'night';
   ground.visible = map !== 'spirit' && map !== 'air';
   (skyMat.uniforms.sunCol.value as THREE.Color).set(info.sun);
+  const eyeCol = (['water', 'earth', 'fire', 'air'] as string[]).includes(map) ? ELEMENTS[map as ElementId].color
+    : map === 'spirit' ? 0x64ffda : map === 'night' ? 0xb388ff : 0xffd54f;
+  for (const e of statueEyes) {
+    const m = e.material as THREE.MeshStandardMaterial;
+    m.color.set(eyeCol); m.emissive.set(eyeCol);
+  }
+  audio.setArena(map);
 }
 setMap('balance');
 function updateArenaBits(t: number, dt: number) {
@@ -979,6 +1083,8 @@ function updateArenaBits(t: number, dt: number) {
       case 'portal': b.obj.position.y = b.base + Math.sin(t * 0.7) * 0.5; b.obj.rotation.z += dt * 0.16; break;
       case 'portalcore': (b.obj as THREE.Mesh).material && (((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = b.base + Math.sin(t * 1.8 + b.phase) * 0.12); break;
       case 'spiritorb': b.obj.position.y = b.base + Math.sin(t * 1.3 + b.phase) * 0.85; b.obj.position.x += Math.sin(t * 0.6 + b.phase) * dt * 0.7; break;
+      case 'banner': b.obj.rotation.y = b.base + Math.sin(t * 2.1 + b.phase) * 0.3; b.obj.rotation.z = Math.sin(t * 2.7 + b.phase) * 0.055; b.obj.scale.x = 1 + Math.sin(t * 3.4 + b.phase) * 0.05; break;
+      case 'poolglow': ((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = b.base + Math.sin(t * 1.7 + b.phase) * 0.13; break;
       case 'lavaTime': { const u = (b.obj as unknown as { uniforms?: { uTime: { value: number } } }).uniforms; if (u) u.uTime.value = t; break; }
     }
   }
@@ -989,6 +1095,7 @@ function updateArenaBits(t: number, dt: number) {
     if (tc.light) tc.light.intensity = (currentMap === 'fire' ? 95 : 55) + Math.sin(t * 9 + tc.pos.x * 2) * 9 + tc.flare * 130;
   }
   crystals.forEach((c, i) => { c.rotation.y += dt * 0.5; c.position.y += Math.sin(t * 1.6 + i) * dt * 0.14; });
+  for (const e of statueEyes) (e.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.35 + Math.sin(t * 2.2) * 0.55;
   pondUniforms.uTime.value = t;
   (skyMat.uniforms.uTime as { value: number }).value = t;
 }
@@ -1298,6 +1405,40 @@ const progress = {
   wins: parseInt(localStorage.getItem('el-wins') || '0', 10) || 0,
   save() { localStorage.setItem('el-wins', String(this.wins)); },
 };
+/* ================= Achievements ================= */
+const ACH_ICON = (path: string, color: string) => `<svg viewBox="0 0 24 24" fill="${color}"><path d="${path}"/></svg>`;
+const ACHIEVEMENTS: { id: string; name: string; desc: string; icon: string }[] = [
+  { id: 'firstWin', name: 'أول انتصار', desc: 'اربح أول مباراة لك', icon: ACH_ICON('M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z', '#ffd54f') },
+  { id: 'combo10', name: 'سلسلة العشرة', desc: 'حقق كومبو من 10 ضربات متتالية', icon: ACH_ICON('M13 2L4.5 13.5H11L9.5 22 19 10h-6.5z', '#ffea00') },
+  { id: 'parryMaster', name: 'سيد الصدّ المثالي', desc: 'نفّذ 10 صدّات مثالية (باري)', icon: ACH_ICON('M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5zm0 4.2L7 7.9V11c0 3.4 2.1 6 5 7.6 2.9-1.6 5-4.2 5-7.6V7.9z', '#81d4fa') },
+  { id: 'avatarKO', name: 'غضب الأفاتار', desc: 'اسقط خصمك وأنت في حالة الأفاتار', icon: ACH_ICON('M12 2l2.4 6.9L21 11l-6.6 2.1L12 20l-2.4-6.9L3 11l6.6-2.1z', '#b388ff') },
+  { id: 'dailyStreak', name: 'المثابر اليومي', desc: 'أنجز تحدي اليوم 3 أيام متتالية', icon: ACH_ICON('M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.2-2.6 5.7-.9 1-1.4 1.8-1.4 3.3h-6c0-1.5-.5-2.3-1.4-3.3C6.2 13.2 5 11.4 5 9a7 7 0 0 1 7-7zM9 20h6v2H9z', '#ffab40') },
+  { id: 'explorer', name: 'مستكشف الساحات', desc: 'قاتل في الساحات السبع كلها', icon: ACH_ICON('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.9 5.1l-2 6-6 2 2-6zM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', '#64ffda') },
+  { id: 'storyDone', name: 'سيد العناصر الأربعة', desc: 'أكمل نمط القصة واهزم الزعيم الأخير', icon: ACH_ICON('M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z', '#ffd54f') },
+  { id: 'survivor', name: 'الصامد', desc: 'اصمد حتى الموجة الخامسة في نمط البقاء', icon: ACH_ICON('M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z', '#ff7043') },
+];
+const achState: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem('el-achievements') || '{}'); } catch { return {}; } })();
+const lifeStats = Object.assign(
+  { parries: 0, arenas: [] as string[], dailyStreak: 0, lastDaily: '' },
+  (() => { try { return JSON.parse(localStorage.getItem('el-stats') || '{}'); } catch { return {}; } })(),
+);
+function saveLifeStats() { try { localStorage.setItem('el-stats', JSON.stringify(lifeStats)); } catch { /* ignore */ } }
+function unlockAchievement(id: string) {
+  if (achState[id]) return;
+  const def = ACHIEVEMENTS.find(a => a.id === id); if (!def) return;
+  achState[id] = new Date().toISOString().slice(0, 10);
+  try { localStorage.setItem('el-achievements', JSON.stringify(achState)); } catch { /* ignore */ }
+  setTimeout(() => { toast(`إنجاز جديد: ${def.name} — ${def.desc}`, 4200); audio.sting(true); }, 650);
+}
+function renderAchievements() {
+  const got = ACHIEVEMENTS.filter(a => achState[a.id]).length;
+  $('achCount').textContent = `فتحت ${got} من ${ACHIEVEMENTS.length} إنجازات • صدّات مثالية: ${lifeStats.parries}/10 • ساحات زرتها: ${lifeStats.arenas.length}/7 • سلسلة التحدي اليومي: ${lifeStats.dailyStreak} أيام`;
+  $('achGrid').innerHTML = ACHIEVEMENTS.map(a => `
+    <div class="ach ${achState[a.id] ? 'got' : 'locked'}">
+      <div class="ic">${a.icon}</div>
+      <div><b>${a.name}</b><span>${a.desc}</span>${achState[a.id] ? `<span class="when">فُتح في ${achState[a.id]}</span>` : '<span>لم يُفتح بعد</span>'}</div>
+    </div>`).join('');
+}
 const DIFF = {
   easy: { react: 0.85, aggression: 0.42, block: 0.12, dmg: 0.72, skill: 0.4, speed: 0.86, label: 'سهل' },
   normal: { react: 0.55, aggression: 0.62, block: 0.26, dmg: 0.92, skill: 0.65, speed: 0.97, label: 'عادي' },
@@ -1313,6 +1454,7 @@ function announce(text: string, ms = 1100, color = '#fff') {
   announceTimer = window.setTimeout(() => el.classList.remove('show'), ms);
 }
 function flashScreen(opacity = 0.55) {
+  if (settings.reduceFlash) opacity *= 0.12;
   const f = $('flash'); f.style.transition = 'none'; f.style.opacity = String(opacity);
   requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
 }
@@ -1383,7 +1525,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     audio.block(); announce(target.isPlayer ? 'صدّ مثالي!' : 'صدّ الخصم!', 650, '#b3e5fc');
     attacker.stun = Math.max(attacker.stun, 0.85);
     attacker.play('hit'); target.energy = clamp(target.energy + 14, 0, 100);
-    if (target.isPlayer) vibrate(35);
+    if (target.isPlayer) { vibrate(35); lifeStats.parries++; saveLifeStats(); if (lifeStats.parries >= 10) unlockAchievement('parryMaster'); }
     return;
   }
   let dmg = rawDmg * attacker.def.power * advantageMult(attacker, target);
@@ -1413,7 +1555,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   else if (!target.grounded && !blocked) { target.vy = Math.max(target.vy, 3.4); } // air juggle
   // combo
   attacker.comboCount++; attacker.comboTimer = 2.2;
-  if (attacker.isPlayer) matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount);
+  if (attacker.isPlayer) { matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount); if (attacker.comboCount >= 10) unlockAchievement('combo10'); }
   if (attacker.isPlayer && attacker.comboCount >= 2) {
     $('comboN').textContent = String(attacker.comboCount);
     const cb = $('combo'); cb.classList.add('show');
@@ -1698,6 +1840,7 @@ function updateHUD() {
 function onKO(loser: Fighter, winner: Fighter) {
   if (phase !== 'fight') return;
   loser.dead = true; loser.play('death', false, 0.92);
+  if (winner.isPlayer && winner.avatarState > 0) unlockAchievement('avatarKO');
   slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
   flashScreen(0.4); audio.thud(true); audio.whoosh(winner.def.id, true);
   spawnRing(loser.pos(), winner.def.color, 9, 1, 0.25);
@@ -1782,6 +1925,7 @@ function afterRound() {
     return;
   }
   if (winsP >= 2 || winsE >= 2) {
+    if (mode === 'survival' && survivalWave >= 5) unlockAchievement('survivor');
     phase = 'matchEnd';
     const won = winsP >= 2;
     if (player) player.play(won ? 'cheer' : 'stance', won);
@@ -1791,6 +1935,8 @@ function afterRound() {
     let unlockMsg = '';
     if (won) {
       progress.wins++; progress.save();
+      unlockAchievement('firstWin');
+      if (mode === 'story' && ladderStage >= 3) unlockAchievement('storyDone');
       if (progress.wins === 1) unlockMsg = 'فتحت: هالة ذهبية!';
       if (progress.wins === 3) unlockMsg = 'فتحت: صعوبة «سيد العناصر»!';
       if (progress.wins === 5) unlockMsg = 'فتحت: هالة قوس قزح!';
@@ -1799,7 +1945,14 @@ function afterRound() {
       if (progress.wins === 16) unlockMsg = 'فتحت: زي الأرواح!';
       if (mode === 'daily') {
         const today = new Date().toDateString();
-        if (localStorage.getItem('el-daily-win') !== today) { localStorage.setItem('el-daily-win', today); unlockMsg = (unlockMsg ? unlockMsg + ' • ' : '') + 'أنجزت تحدي اليوم!'; }
+        if (localStorage.getItem('el-daily-win') !== today) {
+          localStorage.setItem('el-daily-win', today);
+          const yesterday = new Date(Date.now() - 86400000).toDateString();
+          lifeStats.dailyStreak = lifeStats.lastDaily === yesterday ? lifeStats.dailyStreak + 1 : 1;
+          lifeStats.lastDaily = today; saveLifeStats();
+          if (lifeStats.dailyStreak >= 3) unlockAchievement('dailyStreak');
+          unlockMsg = (unlockMsg ? unlockMsg + ' • ' : '') + `أنجزت تحدي اليوم! سلسلة ${lifeStats.dailyStreak} أيام`;
+        }
       }
     }
     $('endTitle').textContent = won ? 'النصر! أنت سيد العنصر' : 'الهزيمة… حاول مجدداً';
@@ -1807,7 +1960,7 @@ function afterRound() {
     $('endSub').textContent = mode === 'story' && won
       ? `أكملت القصة وهزمت سيد العناصر الأربعة!${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
       : mode === 'survival'
-        ? `صمدت حتى الموجة ${survivalWave} • مجموع انتصاراتك: ${progress.wins}`
+        ? `صمدت حتى الموجة ${survivalWave}${survivalWave >= 5 ? ' — إنجاز «الصامد»!' : ''} • مجموع انتصاراتك: ${progress.wins}`
         : `${player?.def.title} ${winsP} — ${winsE} ${enemy?.def.title} • ${MAP_INFO[currentMap].ar}${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`;
     fillEndStats();
     ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
@@ -1816,6 +1969,60 @@ function afterRound() {
   } else {
     round++; startRound();
   }
+}
+/* ================= Story presentation ================= */
+let bossCine = false;
+function storyLines(): { who: string; el: ElementId | null; text: string }[] {
+  const foe = ELEMENTS[enemyEl], me = ELEMENTS[playerEl];
+  if (ladderStage >= 3) return [
+    { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'أخيراً… مقاتل جمع شجاعة العناصر كلها ووقف أمامي. أنا من وازن الماء والأرض والنار والهواء قبل أن تولد ممالكهم.' },
+    { who: me.title, el: playerEl, text: 'لم آتِ لأسرق التوازن، بل لأثبت أن العناصر تُتقَن بالقلب لا بالخوف. قاتلني بكل ما عندك!' },
+    { who: 'سيد العناصر الأربعة', el: enemyEl, text: 'إذن أرِني… هل تستحق لقب سيد العناصر؟' },
+  ];
+  const foeLines: Record<ElementId, string> = {
+    water: 'الماء لا يصطدم بالصخر… بل يدور حوله حتى يفتّته. هل ستقاوم التيار أم تغرق فيه؟',
+    earth: 'الأرض لا تتراجع خطوة واحدة. كل ضربة منك ستجد جبلاً ينتظرها.',
+    fire: 'النار لا تعرف الانتظار! اقترب إن جرؤت، وستذوق لهيباً لا يرحم.',
+    air: 'الهواء لا يُمسَك ولا يُحصَر. ستضرب الفراغ… حتى يضربك الإعصار.',
+  };
+  const myLines: Record<ElementId, string> = {
+    water: 'سأكون الموجة التي لا تُصدّ. هيّا، أرِني قوتك!',
+    earth: 'قدماي ثابتتان كالجبل، وقلبي لا يتزحزح. تقدّم!',
+    fire: 'لهيبي جاهز، ولن أنطفئ قبل أن أراك تسقط!',
+    air: 'ستطارد الريح اليوم… ولن تمسك بها أبداً!',
+  };
+  return [
+    { who: foe.title, el: enemyEl, text: foeLines[enemyEl] },
+    { who: me.title, el: playerEl, text: myLines[playerEl] },
+  ];
+}
+function showStoryDialogue(): Promise<void> {
+  return new Promise(resolve => {
+    const lines = storyLines();
+    let i = 0;
+    const overlay = $('storyOverlay'), card = $('storyCard');
+    overlay.classList.remove('hidden');
+    bossCine = ladderStage >= 3;
+    const render = () => {
+      const line = lines[i];
+      $('storyName').textContent = line.who;
+      $('storyStage').textContent = ladderStage >= 3 ? 'المواجهة الأخيرة' : `المرحلة ${ladderStage + 1} من 4`;
+      $('storyPortrait').innerHTML = line.el ? ELEMENTS[line.el].icon : '';
+      card.style.setProperty('--sc', line.el ? ELEMENTS[line.el].colorCss : '#ffd54f');
+      $('storyText').textContent = line.text;
+      ($('storyNext') as HTMLButtonElement).textContent = i >= lines.length - 1 ? 'ابدأ القتال!' : 'التالي';
+    };
+    const done = () => {
+      overlay.classList.add('hidden'); bossCine = false;
+      $('storyNext').removeEventListener('click', next);
+      $('storySkip').removeEventListener('click', done);
+      resolve();
+    };
+    const next = () => { audio.ensure(); i++; if (i >= lines.length) done(); else render(); };
+    $('storyNext').addEventListener('click', next);
+    $('storySkip').addEventListener('click', done);
+    render();
+  });
 }
 async function startMatch() {
   audio.ensure();
@@ -1889,6 +2096,10 @@ async function startMatch() {
   $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? '▲ أفضلية +25%' : '';
   if (map === playerEl) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
   winsP = 0; winsE = 0; round = 1;
+  if (!lifeStats.arenas.includes(currentMap)) {
+    lifeStats.arenas.push(currentMap); saveLifeStats();
+    if (lifeStats.arenas.length >= 7) unlockAchievement('explorer');
+  }
   $('select').classList.add('hidden');
   $('endOverlay').classList.add('hidden');
   document.body.classList.add('fighting');
@@ -1896,7 +2107,13 @@ async function startMatch() {
   $('touch').classList.remove('hidden');
   $('loading').classList.add('hidden');
   $('startBtn').removeAttribute('disabled');
-  announce(MAP_INFO[map].ar, 1400, '#ffe0b2');
+  announce(MAP_INFO[currentMap].ar, 1400, '#ffe0b2');
+  if (mode === 'story') {
+    player.reset(-6.5, 0, Math.PI / 2);
+    enemy.reset(6.5, 0, -Math.PI / 2);
+    phase = 'intro'; phaseTimer = 9999;
+    await showStoryDialogue();
+  }
   startRound();
   maybeShowTutorial();
 }
@@ -2380,7 +2597,17 @@ function explodeAt(pos: THREE.Vector3, pr: Projectile) {
 
 /* ================= Select screen ================= */
 function refreshSelectMeta() {
-  $('winsLine').textContent = progress.wins > 0 ? `انتصاراتك: ${progress.wins}${progress.wins < 1 ? '' : ''}` : '';
+  $('winsLine').textContent = progress.wins > 0 ? `انتصاراتك: ${progress.wins}` : '';
+  const milestones: [number, string][] = [[1, 'الهالة الذهبية'], [3, 'صعوبة سيد العناصر'], [5, 'هالة قوس قزح'], [8, 'الزي الملكي'], [12, 'الزي الليلي'], [16, 'زي الأرواح']];
+  const nextM = milestones.find(([n]) => progress.wins < n);
+  if (nextM) {
+    const prev = [...milestones].reverse().find(([n]) => progress.wins >= n)?.[0] ?? 0;
+    $('unlockText').textContent = `الفتح التالي: ${nextM[1]} عند ${nextM[0]} انتصارات (${progress.wins}/${nextM[0]})`;
+    $('unlockBar').style.width = `${clamp((progress.wins - prev) / (nextM[0] - prev) * 100, 4, 100)}%`;
+  } else {
+    $('unlockText').textContent = 'فتحت كل الأزياء والهالات — أنت سيد العناصر!';
+    $('unlockBar').style.width = '100%';
+  }
   const master = $('masterBtn') as HTMLButtonElement;
   master.disabled = progress.wins < 3;
   master.textContent = progress.wins < 3 ? `سيد (3 انتصارات)` : 'سيد العناصر';
@@ -2475,6 +2702,7 @@ function animate() {
   fpsAcc += rawDt; fpsN++; fpsTimer += rawDt;
   if (fpsTimer > 3.2) {
     const avgFps = fpsN / Math.max(fpsAcc, 0.001);
+    if (settings.showFps) $('fpsCounter').textContent = `FPS ${Math.round(avgFps)} • Q${quality}`;
     if (avgFps < 34 && quality > 0) { quality--; applyQuality(); }
     fpsAcc = 0; fpsN = 0; fpsTimer = 0;
   }
@@ -2609,6 +2837,11 @@ function animate() {
       camera.position.y += rand(-1, 1) * shake * 0.13;
     }
     camera.lookAt(camTarget);
+    if (bossCine) {
+      const a = performance.now() / 1000 * 0.32;
+      camera.position.set(enemy.pos().x + Math.sin(a) * 6.4, 2.5 + Math.sin(a * 0.7) * 0.7, enemy.pos().z + Math.cos(a) * 6.4);
+      camera.lookAt(enemy.pos().x, 1.7, enemy.pos().z);
+    }
     fovKick = Math.max(0, fovKick - rawDt * 26);
     const targetFov = (camera.aspect < 0.85 ? 67 : 55) + fovKick + (player.dashTime > 0 ? 5 : 0);
     if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 0.22; camera.updateProjectionMatrix(); }
@@ -2844,6 +3077,14 @@ function applySettings() {
   $('valPadDead').textContent = Math.round(settings.padDeadzone * 100) + '%';
   $('setPadVib').classList.toggle('on', settings.padVibrate);
   $('setBloom').classList.toggle('on', settings.bloom);
+  ($('setAmbient') as HTMLInputElement).value = String(Math.round(settings.ambient * 100));
+  $('valAmbient').textContent = Math.round(settings.ambient * 100) + '%';
+  $('setReduceFlash').classList.toggle('on', settings.reduceFlash);
+  $('setBigHud').classList.toggle('on', settings.bigHud);
+  $('setFps').classList.toggle('on', settings.showFps);
+  document.body.classList.toggle('bigHud', settings.bigHud);
+  document.body.classList.toggle('reduceFlash', settings.reduceFlash);
+  $('fpsCounter').classList.toggle('hidden', !settings.showFps);
 }
 function wireSettings() {
   const slider = (id: string, fn: (v: number) => void) => {
@@ -2856,6 +3097,10 @@ function wireSettings() {
   slider('setSfx', v => { settings.sfx = v; audio.ensure(); });
   $('setLockOn').addEventListener('click', () => { settings.lockOn = !settings.lockOn; applySettings(); saveSettings(); });
   $('setBloom').addEventListener('click', () => { settings.bloom = !settings.bloom; applySettings(); saveSettings(); });
+  slider('setAmbient', v => { settings.ambient = v; audio.ensure(); audio.setArena(currentMap); });
+  $('setReduceFlash').addEventListener('click', () => { settings.reduceFlash = !settings.reduceFlash; applySettings(); saveSettings(); });
+  $('setBigHud').addEventListener('click', () => { settings.bigHud = !settings.bigHud; applySettings(); saveSettings(); });
+  $('setFps').addEventListener('click', () => { settings.showFps = !settings.showFps; applySettings(); saveSettings(); });
   $('setPadDead').addEventListener('input', e => { settings.padDeadzone = parseInt((e.target as HTMLInputElement).value, 10) / 100; applySettings(); saveSettings(); });
   $('setPadVib').addEventListener('click', () => { settings.padVibrate = !settings.padVibrate; applySettings(); saveSettings(); if (settings.padVibrate) padRumble(90); });
   const open = () => { audio.ensure(); $('settingsOverlay').classList.remove('hidden'); };
@@ -2896,11 +3141,43 @@ function wireSettings() {
   applySettings();
 }
 
+/* ================= Share / install / achievements UI ================= */
+async function shareGame() {
+  const url = 'https://elemental-legends.vercel.app/';
+  const data = { title: 'أسطورة العناصر | Elemental Legends', text: 'قاتل بمهارات الماء والأرض والنار والهواء في لعبة ثلاثية الأبعاد مجانية بالمتصفح!', url };
+  try {
+    if (navigator.share) { await navigator.share(data); return; }
+    throw new Error('no share api');
+  } catch {
+    try { await navigator.clipboard.writeText(url); toast('تم نسخ رابط اللعبة — الصقه وشاركه!'); }
+    catch { toast(url, 6000); }
+  }
+}
+let installPrompt: { prompt: () => Promise<void> } | null = null;
+function wireShareAch() {
+  $('shareBtn').addEventListener('click', () => void shareGame());
+  $('shareBtn2').addEventListener('click', () => void shareGame());
+  const openAch = () => { renderAchievements(); $('achOverlay').classList.remove('hidden'); };
+  $('achBtn').addEventListener('click', openAch);
+  $('achBtn2').addEventListener('click', openAch);
+  $('achClose').addEventListener('click', () => $('achOverlay').classList.add('hidden'));
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e as unknown as { prompt: () => Promise<void> };
+    $('installBtn').classList.remove('hidden');
+  });
+  $('installBtn').addEventListener('click', () => {
+    if (installPrompt) { void installPrompt.prompt(); installPrompt = null; $('installBtn').classList.add('hidden'); }
+  });
+  $('updateBanner').addEventListener('click', () => location.reload());
+}
+
 /* ================= Init ================= */
 buildCards();
 refreshSelectMeta();
 wireSettings();
 wireTutorial();
+wireShareAch();
 $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
 {
   const tips = [
@@ -2928,7 +3205,19 @@ animate();
 void showPreview(playerEl);
 /* Offline-lite cache: models/fonts/assets cache-first (versioned), page network-first */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => undefined); });
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            $('updateBanner').classList.remove('hidden');
+          }
+        });
+      });
+    }).catch(() => undefined);
+  });
 }
 
 /* Debug / screenshot hooks */
@@ -2952,4 +3241,8 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   setTimeScale(v: number) { debugTimeScale = v; },
   get ladderStage() { return ladderStage; },
   get survivalWave() { return survivalWave; },
+  unlockAchievement, renderAchievements,
+  get achievements() { return achState; },
+  get lifeStats() { return lifeStats; },
+  shareGame,
 };
