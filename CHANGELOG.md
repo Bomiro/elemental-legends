@@ -1,5 +1,47 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.7.0 — Round 7 (2026-12-20): hero header, realistic per-action SFX, fight text out of the way
+- **Complete website header (Amine's order):** cinematic entry hero over the
+  LIVE arena — your fighter and the opposing master face off in stance with a
+  slow camera drift, NO HUD and NO control buttons in the background; drawn
+  four-elements emblem (slow-rotating ring, respects reduce-flash/reduced
+  motion), big «أسطورة العناصر / ELEMENTAL LEGENDS» title, Arabic description
+  of the elemental world, feature chips, one big «العب» tap into the existing
+  select flow (Enter/Space/gamepad too; settings gear stays reachable; foe
+  model loads in the background so the header appears fast; returning to
+  select after a match skips the hero). Desktop + portrait verified.
+- **Head/meta to match:** Arabic world description in meta/OG/Twitter,
+  og:locale/site_name/image size+alt; OG image regenerated from a clean hero
+  gameplay shot (1200×630, no buttons/HUD, emblem+title+description);
+  favicon/PWA icons regenerated from the same emblem; manifest description
+  updated. Service worker v8.
+- **Realistic per-action SFX (procedural WebAudio, no samples):** every
+  effect now sounds like its material — water ball = liquid whoosh +
+  droplets, splash impact, wave surge; rock throw rumble + gravel, stone
+  slam + crumble, eruption, armor plates clacking; fireball whoosh +
+  crackle, explosion boom, meteor scream; wind blade gust, vortex, vacuum
+  suction; ice crystal cast/freeze/shatter; metal blade zing, clang, cable
+  whip snap; lightning charge crackle → thunder crack + rumble; per-element
+  dash/block tints, parry ring, flesh hit, grab/throw, jump/land,
+  Avatar-State surge, KO boom, UI click/select/confirm, round-start drums +
+  horn, win/lose stingers. Layered filtered pinkish noise (cached buffer,
+  v1.6 no-realloc kept), resonant sweeps, crackle/droplet/partial generators,
+  stereo pan by fighter side, voice cap, compressor limiter, existing
+  SFX/music/ambient sliders + mute respected, unlock on first gesture.
+  Verified headless: recipe trigger log in a real fight + OfflineAudioContext
+  renders of 30 recipes (all non-silent, peaks 0.03–0.38, no clipping);
+  gains rebalanced from those peaks. Cannot be heard headless — Amine's ears
+  are the verdict; synth imitates, it is not recorded samples.
+- **Fight text never covers the opponent (Amine's note):** in-fight
+  announcements (move names, parry, warnings) moved from huge center-screen
+  to a small semi-transparent pill in the top strip under the health bars;
+  sub-bending prompt «خاص الآن = …» same safe strip; combo counter smaller
+  top-right pill; achievement toast to the left margin under the sys buttons;
+  damage numbers smaller/faster; update banner to top-right. Center-screen
+  big text only pre-fight/round-end (round label, قاتل!, KO, map name).
+  Portrait + landscape screenshot proof with all overlays active.
+- Lock-on, FF buttons + drag layout, gamepad, v1.6 perf fixes untouched.
+
 ## v1.6.0 — Round 6 (2026-12-20): lag fixes, sub-bending combos, realistic effects
 - **Lag/stutter (Amine's phone verdict: big lag sometimes) — diagnosis + fixes:**
   quality always started at max on phones (DPR up to 1.75, full-res bloom,
