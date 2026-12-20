@@ -1,5 +1,36 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.5.0 — Round 5 (2026-12-20): versus setup, robust loading, persistence
+- **Explicit versus setup**: opponent selector (random / water / earth / fire / air,
+  mirror matches allowed) for duel/training/survival; live matchup line under the
+  options («سيد النار ضد سيدة الماء • أفضلية الخصم +25% • معبد التوازن • صعب»);
+  opponent/difficulty/arena groups dim in story/daily where the mode decides.
+- **Setup persistence**: element, opponent, difficulty, mode, arena and skin are
+  saved (el-setup-v1) and restored on reload, validated (locked master/skins fall
+  back safely). Story/daily no longer overwrite the player's chosen difficulty —
+  effective difficulty is per-match, the pill keeps the player's pick.
+- **Rematch = same matchup**: «مباراة أخرى» keeps the same opponent instead of
+  silently re-rolling a random one (story «الخصم التالي» unchanged).
+- **Robust model loading**: 3 attempts with backoff + Arabic retry status, real
+  combined progress bar, 60s timeout, failed loads are evicted from cache (before:
+  a rejected promise was cached forever and every retry instantly failed), and a
+  failure screen with «حاول مجدداً» / «رجوع للاختيار» (before: first-load failure
+  left the loading screen stuck forever; match-load failure auto-hid after 2.2s).
+- **Service worker v6 bugfix**: immutable-asset fetch failures now return a clean
+  504 instead of a rejected respondWith that left the model loader hanging with
+  no error and no retry (found + verified headless with aborted model requests).
+- **Robustness**: concurrent startMatch guard (double-tap/gamepad), pause blocked
+  during story dialogue (it orphaned the dialogue promise), auto-pause when the
+  tab is hidden mid-fight, settings values clamped on load, localStorage writes
+  guarded (private mode), arena-synergy HUD label now uses the actual arena in
+  story/daily, select-screen flex-shrink fix (start button was squeezed to 20px
+  in portrait).
+- **Verification**: build clean; headless smoke — chosen opponent honoured
+  (fire vs water), matchup line correct, setup restored after reload, story does
+  not clobber user difficulty, model-failure screen + retry recovery, portrait +
+  desktop select screenshots, zero console errors. Lock-on/buttons/gamepad
+  untouched (Amine's phone retest still pending; no 2v2).
+
 ## v1.4.0 — Round 4 (2026-12-20): cloth, story presentation, achievements, PWA/share
 - **Cloth/fabric**: procedural woven textures with per-element trim motifs (water drop,
   earth diamond, fire flame, air swirl) + bump detail on outfits; skin/hair material polish;
