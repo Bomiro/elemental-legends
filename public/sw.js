@@ -1,5 +1,5 @@
-/* Elemental Legends service worker — offline shell + lite cache (v5) */
-const CACHE = 'elemental-legends-v5';
+/* Elemental Legends service worker — offline shell + lite cache (v6) */
+const CACHE = 'elemental-legends-v6';
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -24,9 +24,15 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(CACHE).then(async cache => {
       const hit = await cache.match(e.request);
       if (hit) return hit;
-      const res = await fetch(e.request);
-      if (res.ok) cache.put(e.request, res.clone());
-      return res;
+      try {
+        const res = await fetch(e.request);
+        if (res.ok) cache.put(e.request, res.clone());
+        return res;
+      } catch {
+        // a rejected respondWith left the model loader hanging forever (no error, no retry);
+        // a clean 504 lets the game's retry/backoff + retry button work
+        return new Response('', { status: 504, statusText: 'offline' });
+      }
     }));
     return;
   }
