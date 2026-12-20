@@ -54,6 +54,7 @@ class GameAudio {
       this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.muted ? 0 : 0.5 * settings.music;
       this.musicGain.connect(this.ctx.destination);
       this.startAmbient();
+      this.startMusic();
     } catch { /* no audio */ }
   }
   setMuted(m: boolean) { this.muted = m; this.applyVolumes(); }
@@ -140,6 +141,72 @@ class GameAudio {
     });
   }
   jump() { this.whoosh('air'); }
+  musicOn = false; musicStep = 0; musicTimer: ReturnType<typeof setInterval> | null = null;
+  intensity = 0; // 0 menu, 1 fight, 2 climax
+  startMusic() {
+    if (!this.ctx || !this.musicGain || this.musicOn) return;
+    this.musicOn = true;
+    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
+    const melody = [0, -1, 2, -1, 4, -1, 3, 2, 0, -1, 2, -1, 5, 4, 3, -1,
+                    0, -1, 2, -1, 4, -1, 6, 5, 4, 3, 2, -1, 1, -1, 0, -1];
+    const stepDur = 60 / 112 / 2; // 8th notes at 112bpm
+    const tick = () => {
+      if (!this.ctx || !this.musicGain) return;
+      const c = this.ctx, t = c.currentTime + 0.03;
+      const step = this.musicStep % 32;
+      const note = melody[step];
+      if (note >= 0 && !this.muted) {
+        const o = c.createOscillator(); o.type = 'triangle';
+        o.frequency.value = scale[note] * (this.intensity >= 2 && step % 8 === 6 ? 2 : 1);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.intensity >= 1 ? 0.16 : 0.1, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1900;
+        o.connect(f); f.connect(g); g.connect(this.musicGain);
+        o.start(t); o.stop(t + 0.45);
+      }
+      // drum: deep hit on beats, extra in climax
+      if (!this.muted && (step % 8 === 0 || step % 8 === 4 || (this.intensity >= 2 && step % 4 === 2))) {
+        const o = c.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(step % 8 === 0 ? 92 : 74, t);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
+        const g = c.createGain();
+        g.gain.setValueAtTime(this.intensity >= 1 ? 0.5 : 0.3, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + 0.3);
+      }
+      // shaker
+      if (!this.muted && this.intensity >= 1 && step % 2 === 1) {
+        const src = c.createBufferSource(); src.buffer = this.noiseBuf();
+        const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6500;
+        const g = c.createGain(); g.gain.setValueAtTime(0.045, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        src.connect(f); f.connect(g); g.connect(this.musicGain); src.start(t); src.stop(t + 0.09);
+      }
+      // bass drone every bar
+      if (!this.muted && step % 16 === 0) {
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 110;
+        const g = c.createGain(); g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.12, t + 0.3); g.gain.linearRampToValueAtTime(0.001, t + stepDur * 15);
+        o.connect(g); g.connect(this.musicGain); o.start(t); o.stop(t + stepDur * 16);
+      }
+      this.musicStep++;
+    };
+    tick();
+    this.musicTimer = setInterval(tick, stepDur * 1000);
+  }
+  drumSting() {
+    if (!this.ctx || !this.master) return; const c = this.ctx;
+    [0, 0.16, 0.38].forEach((off, i) => {
+      const t = c.currentTime + off;
+      const o = c.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(i === 2 ? 130 : 88, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
+      const g = c.createGain(); g.gain.setValueAtTime(0.65, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      o.connect(g); g.connect(this.master!); o.start(t); o.stop(t + 0.42);
+    });
+  }
 }
 const audio = new GameAudio();
 
@@ -506,6 +573,7 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
           c.color.set(col).lerp(new THREE.Color(0xffffff), 0.12);
           c.emissive = new THREE.Color(col); c.emissiveIntensity = 0.14;
           if (skinVariant === 1) { c.emissive = new THREE.Color(0x664d00); c.emissiveIntensity = 0.55; }
+          if (skinVariant === 3) { c.color.set(0x4a148c).lerp(new THREE.Color(0xffd54f), 0.22); c.emissive = new THREE.Color(0x6a1b9a); c.emissiveIntensity = 0.5; }
           break;
         }
       }
@@ -520,9 +588,9 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
 }
 
 /* ================= Arena variants (4 elemental + balance) ================= */
-type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air';
+type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night';
 const mapGroups: Record<MapId, THREE.Group> = {
-  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(),
+  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(),
 };
 Object.values(mapGroups).forEach(g => { g.visible = false; arena.add(g); });
 const animatedBits: { obj: THREE.Object3D; kind: string; base: number; phase: number }[] = [];
@@ -736,23 +804,26 @@ const MAP_INFO: Record<MapId, { ar: string; sky: [number, number, number]; fog: 
   water: { ar: 'معبد الماء والجليد', sky: [0x1a3a6e, 0x3d7ab8, 0xa8d8f0], fog: 0x5a86b8, sun: 0xd8ecff, sunI: 2.2, hemiI: 1.05, ambient: 0x9fd4ff, ambientCol: 0xbfe9ff },
   earth: { ar: 'وادي الأرض الحجري', sky: [0x3a4a7a, 0xc98a5a, 0xf2c184], fog: 0x9a7a58, sun: 0xffcf9a, sunI: 2.7, hemiI: 0.9, ambient: 0xd8b083, ambientCol: 0xe6c79a },
   fire: { ar: 'ساحة البركان', sky: [0x14081e, 0x571f2e, 0xb23a17], fog: 0x3a1c20, sun: 0xff8a50, sunI: 1.9, hemiI: 0.62, ambient: 0xff7a30, ambientCol: 0xff9040 },
+  night: { ar: 'معبد الليل', sky: [0x04061a, 0x14204d, 0x2c3e6e], fog: 0x0c1430, sun: 0xbdd2ff, sunI: 1.45, hemiI: 0.66, ambient: 0x9fd4ff, ambientCol: 0xbfe9ff },
   air: { ar: 'معبد السماء', sky: [0x2a5aa8, 0x7ab8e8, 0xfdeec9], fog: 0xa8cbe8, sun: 0xfff2d8, sunI: 2.8, hemiI: 1.1, ambient: 0xffffff, ambientCol: 0xfff3b0 },
 };
 function setMap(map: MapId) {
   currentMap = map;
-  (Object.keys(mapGroups) as MapId[]).forEach(k => { mapGroups[k].visible = k === map; });
+  (Object.keys(mapGroups) as MapId[]).forEach(k => { mapGroups[k].visible = k === map || (map === 'night' && k === 'balance'); });
   const info = MAP_INFO[map];
   (skyMat.uniforms.top.value as THREE.Color).set(info.sky[0]);
   (skyMat.uniforms.mid.value as THREE.Color).set(info.sky[1]);
   (skyMat.uniforms.bot.value as THREE.Color).set(info.sky[2]);
   scene.fog!.color.set(info.fog);
   sun.color.set(info.sun); sun.intensity = info.sunI; hemi.intensity = info.hemiI;
-  sunDisc.visible = map !== 'fire';
-  (stars.material as THREE.PointsMaterial).opacity = map === 'fire' ? 0.85 : 0.3;
-  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'fire' ? 1.1 : 0.3));
-  torches.forEach(t => { if (t.light) t.light.intensity = map === 'fire' ? 95 : 55; });
+  sunDisc.visible = map === 'night';
+  (sunDisc.material as THREE.MeshBasicMaterial).color.set(map === 'night' ? 0xe8efff : 0xffd9a0);
+  sunDisc.scale.setScalar(map === 'night' ? 0.55 : 1);
+  (stars.material as THREE.PointsMaterial).opacity = map === 'night' ? 1 : map === 'fire' ? 0.85 : 0.3;
+  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'night' ? 1.9 : map === 'fire' ? 1.1 : 0.3));
+  torches.forEach(t => { if (t.light) t.light.intensity = map === 'night' ? 120 : map === 'fire' ? 95 : 55; });
   pond.visible = pond2.visible = map === 'balance' || map === 'water';
-  treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air';
+  treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air' || map === 'night';
   (skyMat.uniforms.sunCol.value as THREE.Color).set(info.sun);
 }
 setMap('balance');
@@ -798,7 +869,8 @@ class Fighter {
   hp: number; maxHp: number; energy = 25; stamina = 100;
   vel = new THREE.Vector3(); vy = 0; grounded = true; jumps = 0; lastGroundedAt = 0;
   facing = 0; // yaw
-  cooldowns = { light: 0, heavy: 0, dash: 0, ult: 0 };
+  cooldowns = { light: 0, heavy: 0, dash: 0, ult: 0, special: 0 };
+  armorTime = 0; slowTime = 0; chainCount = 0; chainTimer = 0; isBoss = false; dmgMult = 1;
   blocking = false; blockStart = -9; stun = 0; invuln = 0; dashTime = 0; dashDir = new THREE.Vector3();
   dead = false; avatarState = 0; castLock = 0; comboCount = 0; comboTimer = 0;
   aura: THREE.Mesh; shield: THREE.Mesh; orbiters: THREE.Group; eyeGlow: THREE.Group;
@@ -924,7 +996,8 @@ class Fighter {
     this.group.position.set(x, 0, z); this.facing = facing; this.group.rotation.y = facing;
     this.vel.set(0, 0, 0); this.vy = 0; this.dead = false; this.stun = 0; this.invuln = 0;
     this.blocking = false; this.avatarState = 0; this.castLock = 0; this.comboCount = 0;
-    this.cooldowns = { light: 0, heavy: 0, dash: 0, ult: 0 };
+    this.cooldowns = { light: 0, heavy: 0, dash: 0, ult: 0, special: 0 };
+    this.armorTime = 0; this.slowTime = 0; this.chainCount = 0; this.chainTimer = 0;
     this.orbiters.visible = false; this.eyeGlow.visible = false; this.shield.visible = false;
     this.oneShotUntil = 0; this.play('stance', true);
   }
@@ -935,8 +1008,9 @@ class Fighter {
     (this.aura.material as THREE.MeshBasicMaterial).color.set(this.skinVariant === 2 && this.isPlayer
       ? new THREE.Color().setHSL((t * 0.25) % 1, 0.9, 0.6).getHex() : this.auraColor);
     (this.aura.material as THREE.MeshBasicMaterial).opacity = this.avatarState > 0 ? 0.75 : 0.34;
-    this.shield.visible = this.blocking && !this.dead;
-    if (this.shield.visible) { this.shield.rotation.y += dt * 2.4; const s = 1 + Math.sin(t * 7) * 0.045; this.shield.scale.set(s, s * 1.12, s); }
+    this.shield.visible = (this.blocking || this.armorTime > 0) && !this.dead;
+    (this.shield.material as THREE.MeshBasicMaterial).opacity = this.armorTime > 0 ? 0.17 : 0.15;
+    if (this.shield.visible) { this.shield.rotation.y += dt * 2.4; const s = 0.92 + Math.sin(t * 7) * 0.035; this.shield.scale.set(s, s * 1.1, s); }
     this.orbiters.visible = this.avatarState > 0;
     this.eyeGlow.visible = this.avatarState > 0;
     if (this.avatarState > 0) {
@@ -991,34 +1065,34 @@ function makeProjectileMesh(el: ElementId, big: boolean): THREE.Group {
   g.add(glow);
   return g;
 }
-function spawnProjectile(owner: Fighter, dir: THREE.Vector3, opts: { dmg: number; speed: number; knock: number; big?: boolean; kind?: string; radius?: number; pull?: boolean; from?: THREE.Vector3 }) {
-  const mesh = makeProjectileMesh(owner.def.id, !!opts.big);
+function spawnProjectile(owner: Fighter, dir: THREE.Vector3, opts: { dmg: number; speed: number; knock: number; big?: boolean; kind?: string; radius?: number; pull?: boolean; from?: THREE.Vector3; elOverride?: ElementId }) {
+  const mesh = makeProjectileMesh(opts.elOverride || owner.def.id, !!opts.big);
   const from = opts.from || owner.handPos();
   mesh.position.copy(from);
   mesh.lookAt(from.clone().add(dir));
   scene.add(mesh);
   projectiles.push({
-    mesh, vel: dir.clone().normalize().multiplyScalar(opts.speed), owner, el: owner.def.id,
+    mesh, vel: dir.clone().normalize().multiplyScalar(opts.speed), owner, el: opts.elOverride || owner.def.id,
     dmg: opts.dmg, knock: opts.knock, life: 3.2, radius: opts.radius ?? (opts.big ? 0.85 : 0.55),
     kind: opts.kind || 'light', tick: 0, pull: !!opts.pull,
   });
 }
 /* Delayed eruptions / AoE telegraphs */
-interface Eruption { pos: THREE.Vector3; t: number; dur: number; owner: Fighter; dmg: number; radius: number; ring: THREE.Mesh }
+interface Eruption { pos: THREE.Vector3; t: number; dur: number; owner: Fighter; dmg: number; radius: number; ring: THREE.Mesh; slow?: boolean }
 const eruptions: Eruption[] = [];
-function spawnEruption(owner: Fighter, pos: THREE.Vector3, dmg: number, radius = 2.6, dur = 0.55) {
+function spawnEruption(owner: Fighter, pos: THREE.Vector3, dmg: number, radius = 2.6, dur = 0.55, slow = false) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.82, radius, 36),
     new THREE.MeshBasicMaterial({ color: owner.def.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, 0.12, pos.z); scene.add(ring);
-  eruptions.push({ pos: pos.clone(), t: 0, dur, owner, dmg, radius, ring });
+  eruptions.push({ pos: pos.clone(), t: 0, dur, owner, dmg, radius, ring, slow });
 }
 /* Tornado visual attached to projectile kind */
 function makeTornado(): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i < 5; i++) {
-    const r = 0.55 + i * 0.34;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.13, 8, 26),
-      new THREE.MeshBasicMaterial({ color: 0xfff9c4, transparent: true, opacity: 0.5 - i * 0.06, depthWrite: false }));
+    const r = 0.42 + i * 0.26;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.085, 8, 26),
+      new THREE.MeshBasicMaterial({ color: 0xfff9c4, transparent: true, opacity: 0.34 - i * 0.04, depthWrite: false }));
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.4 + i * 0.62; g.add(ring);
   }
   return g;
@@ -1031,7 +1105,7 @@ let prevPhase: Phase = 'fight';
 let playerEl: ElementId = 'fire';
 let enemyEl: ElementId = 'water';
 let difficulty: 'easy' | 'normal' | 'hard' | 'master' = 'normal';
-let mode: 'duel' | 'training' = 'duel';
+let mode: 'duel' | 'training' | 'story' | 'survival' = 'duel';
 let selectedMap: MapId | 'random' = 'balance';
 let skinVariant = 0;
 let player: Fighter | null = null;
@@ -1042,6 +1116,8 @@ let hitstop = 0, shake = 0, slowmo = 1, slowmoTimer = 0, fovKick = 0;
 let camYaw = 0, camPitch = 0.34, camDist = 8.6;
 let camOffsetYaw = 0, camOffsetPitch = 0, lastCamDragAt = -9;
 let matchTime = 0;
+const matchStats = { dealt: 0, taken: 0, maxCombo: 0, shots: 0, hits: 0, startAt: 0 };
+let ladderStage = 0, survivalWave = 1;
 const progress = {
   wins: parseInt(localStorage.getItem('el-wins') || '0', 10) || 0,
   save() { localStorage.setItem('el-wins', String(this.wins)); },
@@ -1121,7 +1197,7 @@ lockMarker.visible = false; scene.add(lockMarker);
 function advantageMult(attacker: Fighter, defender: Fighter): number {
   return attacker.def.beats === defender.def.id ? 1.25 : 1;
 }
-function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir: THREE.Vector3, knockPower: number, opts: { heavy?: boolean; launch?: boolean } = {}) {
+function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir: THREE.Vector3, knockPower: number, opts: { heavy?: boolean; launch?: boolean; slow?: boolean } = {}) {
   if (target.dead || phase !== 'fight') return;
   const now = performance.now() / 1000;
   // Parry: block pressed within 0.22s
@@ -1146,8 +1222,12 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     if (!target.busy || opts.heavy) target.play(opts.heavy ? 'knockdown' : 'hit', false, opts.heavy ? 1.25 : 1.5);
     audio.thud(!!opts.heavy);
   }
-  if (!attacker.isPlayer) dmg *= DIFF[difficulty].dmg * (mode === 'training' ? 0 : 1);
+  if (!attacker.isPlayer) dmg *= DIFF[difficulty].dmg * attacker.dmgMult * (mode === 'training' ? 0 : 1);
+  if (target.armorTime > 0 && !blocked) dmg *= 0.45;
+  if (opts.slow) target.slowTime = Math.max(target.slowTime, 2.2);
   target.hp = Math.max(0, target.hp - dmg);
+  if (attacker.isPlayer) { matchStats.dealt += dmg; matchStats.hits++; }
+  if (target.isPlayer) matchStats.taken += dmg;
   target.energy = clamp(target.energy + dmg * 0.55, 0, 100);
   attacker.energy = clamp(attacker.energy + dmg * 0.75, 0, 100);
   // knockback / juggle launch
@@ -1157,6 +1237,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   else if (!target.grounded && !blocked) { target.vy = Math.max(target.vy, 3.4); } // air juggle
   // combo
   attacker.comboCount++; attacker.comboTimer = 2.2;
+  if (attacker.isPlayer) matchStats.maxCombo = Math.max(matchStats.maxCombo, attacker.comboCount);
   if (attacker.isPlayer && attacker.comboCount >= 2) {
     $('comboN').textContent = String(attacker.comboCount);
     const cb = $('combo'); cb.classList.add('show');
@@ -1212,6 +1293,34 @@ function castLight(f: Fighter, foe: Fighter) {
   if (f.cooldowns.light > 0 || f.stun > 0 || f.dead || f.castLock > 0) return;
   f.cooldowns.light = f.def.id === 'air' ? 0.42 : f.def.id === 'earth' ? 0.72 : 0.55;
   f.castLock = 0.24;
+  if (f.isPlayer) matchStats.shots++;
+  f.chainCount = f.chainTimer > 0 ? f.chainCount + 1 : 1;
+  f.chainTimer = 1.15;
+  const finisher = f.chainCount >= 3;
+  if (finisher) f.chainCount = 0;
+  const distToFoe = f.pos().distanceTo(foe.pos());
+  // close range: melee chain, 3rd hit = grab & throw
+  if (distToFoe < 2.45 && !foe.dead) {
+    const dir = foe.pos().clone().sub(f.pos()).setY(0).normalize();
+    f.facing = Math.atan2(dir.x, dir.z);
+    audio.whoosh(f.def.id, finisher);
+    if (finisher) {
+      f.play('throw', false, 1.35);
+      announce(f.isPlayer ? 'إمساك ورمي!' : 'أمسك بك!', 800, '#ffd54f');
+      setTimeout(() => {
+        if (phase === 'fight' && !foe.dead && f.pos().distanceTo(foe.pos()) < 3.1)
+          dealDamage(foe, f, 11.5, dir, 9.5, { heavy: true, launch: true });
+      }, 190);
+    } else {
+      f.play(f.chainCount === 2 ? 'kick' : 'punch', false, 1.8);
+      setTimeout(() => {
+        if (phase === 'fight' && !foe.dead && f.pos().distanceTo(foe.pos()) < 2.9)
+          dealDamage(foe, f, 7.2, dir, 3.6);
+      }, 150);
+    }
+    spawnParticles(f.handPos(), f.def.color, 12, 2, 0.35, 1.4, -1);
+    return;
+  }
   const to = foe.chestPos().sub(f.handPos());
   const dist = to.length(); to.normalize();
   // lead the target slightly
@@ -1221,7 +1330,11 @@ function castLight(f: Fighter, foe: Fighter) {
   audio.whoosh(f.def.id);
   const speed = { water: 27, earth: 21, fire: 24, air: 32 }[f.def.id];
   const dmg = { water: 7.5, earth: 10.5, fire: 9, air: 6.5 }[f.def.id];
-  spawnProjectile(f, to, { dmg, speed, knock: f.def.id === 'earth' ? 4.6 : 2.6 });
+  if (finisher) {
+    announce(f.isPlayer ? 'ضربة ختامية!' : 'ضربة ختامية من الخصم!', 750, f.def.colorCss);
+    audio.whoosh(f.def.id, true);
+  }
+  spawnProjectile(f, to, { dmg: finisher ? dmg * 1.75 : dmg, speed: finisher ? speed * 1.12 : speed, knock: finisher ? 7.5 : f.def.id === 'earth' ? 4.6 : 2.6, big: finisher });
   spawnParticles(f.handPos(), f.def.color, 14, 2.2, 0.4, 1.6, -1);
 }
 function castHeavy(f: Fighter, foe: Fighter) {
@@ -1257,7 +1370,76 @@ function castHeavy(f: Fighter, foe: Fighter) {
   }
   updateHUD();
 }
-function castSpecial(f: Fighter, foe: Fighter) { castHeavy(f, foe); }
+function castSpecial(f: Fighter, foe: Fighter) {
+  if (f.cooldowns.special > 0 || f.stun > 0 || f.dead || f.castLock > 0 || f.energy < 30) {
+    if (f.isPlayer && f.energy < 30 && f.cooldowns.special <= 0) announce('المهارة الخاصة تحتاج 30 طاقة!', 700, '#ffccbc');
+    return;
+  }
+  f.energy -= 30; f.cooldowns.special = 6.5; f.castLock = 0.45;
+  if (f.isPlayer) matchStats.shots++;
+  const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
+  f.facing = Math.atan2(to.x, to.z);
+  audio.whoosh(f.def.id, true);
+  if (f.def.id === 'water') {
+    f.play('push', false, 1.3);
+    announce(f.isPlayer ? 'أشواك الجليد!' : 'أشواك جليد الخصم!', 800, '#81d4fa');
+    spawnEruption(f, foe.pos().clone().add(foe.vel.clone().multiplyScalar(0.3)), 13, 2.5, 0.5, true);
+  } else if (f.def.id === 'earth') {
+    f.play('block', false, 1.1);
+    f.armorTime = 4.2;
+    announce(f.isPlayer ? 'درع الصخر!' : 'درع صخر الخصم!', 800, '#aed581');
+    spawnRing(f.pos(), 0x8bc34a, 3.4, 0.6, 0.3);
+    spawnParticles(f.chestPos(), 0x8d6e63, 46, 3.4, 0.9, 4.2, -3, 1.7);
+    arenaReact(f.pos(), 'earth', true);
+  } else if (f.def.id === 'fire') {
+    f.play('throw', false, 1.05);
+    announce(f.isPlayer ? 'نيزك ناري!' : 'نيزك الخصم!', 800, '#ff8a65');
+    const targetPos = foe.pos().clone().add(foe.vel.clone().multiplyScalar(0.42));
+    spawnEruption(f, targetPos, 18, 3.3, 0.85);
+    const meteor = makeProjectileMesh('fire', true);
+    meteor.scale.setScalar(1.7);
+    meteor.position.copy(targetPos).add(new THREE.Vector3(-7, 13, -5));
+    scene.add(meteor);
+    const t0 = performance.now();
+    const fall = () => {
+      const k = (performance.now() - t0) / 780;
+      if (k >= 1 || phase !== 'fight') { scene.remove(meteor); return; }
+      meteor.position.lerpVectors(targetPos.clone().add(new THREE.Vector3(-7, 13, -5)), targetPos.clone().setY(0.7), k * k);
+      meteor.rotation.x += 0.3; meteor.rotation.y += 0.22;
+      spawnParticles(meteor.position, 0xff7043, 5, 1.6, 0.55, 1.2, 0.5);
+      requestAnimationFrame(fall);
+    };
+    fall();
+  } else {
+    f.play('combo', false, 1.35);
+    announce(f.isPlayer ? 'دوّامة الرفع!' : 'دوّامة الخصم!', 800, '#fff59d');
+    const dist = f.pos().distanceTo(foe.pos());
+    if (dist < 8 && !foe.dead) {
+      const pull = f.pos().clone().sub(foe.pos()).setY(0).normalize();
+      foe.vel.x += pull.x * 5.5; foe.vel.z += pull.z * 5.5;
+      foe.vy = Math.max(foe.vy, 9.2); foe.grounded = false;
+      const torn = makeTornado();
+      torn.position.copy(foe.pos()); scene.add(torn);
+      const t0 = performance.now();
+      const spin = () => {
+        const k = (performance.now() - t0) / 900;
+        if (k >= 1) { scene.remove(torn); return; }
+        torn.rotation.y += 0.55;
+        torn.position.set(foe.pos().x, foe.pos().y, foe.pos().z);
+        requestAnimationFrame(spin);
+      };
+      spin();
+      setTimeout(() => { if (phase === 'fight' && !foe.dead) dealDamage(foe, f, 9.5, to, 3.2, { heavy: true }); }, 240);
+    } else {
+      const mesh = makeTornado();
+      mesh.position.copy(f.pos().clone().add(new THREE.Vector3(to.x * 1.5, 0, to.z * 1.5)));
+      scene.add(mesh);
+      projectiles.push({ mesh, vel: to.multiplyScalar(12.5), owner: f, el: 'air', dmg: 5, knock: 3, life: 2.8, radius: 2.3, kind: 'tornado', tick: 0, pull: true });
+    }
+    arenaReact(f.pos(), 'air', true);
+  }
+  updateHUD();
+}
 function castUltimate(f: Fighter, foe: Fighter) {
   if (f.energy < 100 || f.stun > 0 || f.dead || f.castLock > 0) {
     if (f.isPlayer && f.energy < 100) announce('الطاقة غير ممتلئة!', 650, '#ffccbc');
@@ -1282,7 +1464,7 @@ function castUltimate(f: Fighter, foe: Fighter) {
         if (phase !== 'fight' || f.dead) return;
         const spread = to.clone();
         spread.x += rand(-0.16, 0.16); spread.y += rand(-0.05, 0.14); spread.z += rand(-0.16, 0.16);
-        spawnProjectile(f, spread.normalize(), { dmg: 6.2, speed: 26, knock: 4.4, big: i % 2 === 0, kind: 'ult' });
+        spawnProjectile(f, spread.normalize(), { dmg: 6.2, speed: 26, knock: 4.4, big: i % 2 === 0, kind: 'ult', elOverride: f.isBoss ? (['water', 'earth', 'fire', 'air'] as ElementId[])[i % 4] : undefined });
         audio.whoosh(f.def.id);
       }, i * 130);
     }
@@ -1327,13 +1509,14 @@ function updateHUD() {
   $('stP').style.width = player.stamina + '%'; $('stE').style.width = enemy.stamina + '%';
   $('timer').textContent = String(Math.max(0, Math.ceil(timer)));
   $('timer').style.color = timer < 11 ? '#ff5252' : '#fff';
-  $('roundLabel').textContent = mode === 'training' ? 'تدريب' : `الجولة ${round}`;
+  $('roundLabel').textContent = mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : `الجولة ${round}`;
   document.querySelectorAll('#pipsP .pip').forEach((p, i) => p.classList.toggle('won', i < winsP));
   document.querySelectorAll('#pipsE .pip').forEach((p, i) => p.classList.toggle('won', i < winsE));
   $('btnUlt').classList.toggle('ultReady', player.energy >= 100);
   $('btnHeavy').classList.toggle('cd', player.cooldowns.heavy > 0 || player.energy < 18);
   $('btnLight').classList.toggle('cd', player.cooldowns.light > 0);
   $('btnDash').classList.toggle('cd', player.cooldowns.dash > 0);
+  $('btnSpecial').classList.toggle('cd', player.cooldowns.special > 0 || player.energy < 30);
 }
 function onKO(loser: Fighter, winner: Fighter) {
   if (phase !== 'fight') return;
@@ -1343,6 +1526,13 @@ function onKO(loser: Fighter, winner: Fighter) {
   spawnRing(loser.pos(), winner.def.color, 9, 1, 0.25);
   spawnParticles(loser.chestPos(), winner.def.color, 80, 7, 1.2, 6, -4);
   arenaReact(loser.pos(), winner.def.id, true);
+  if (mode === 'survival' && winner.isPlayer) {
+    announce(`الموجة ${survivalWave} سقطت!`, 1500, '#ffd54f');
+    survivalWave++;
+    phase = 'roundEnd'; phaseTimer = 2.4;
+    updateHUD();
+    return;
+  }
   if (mode === 'training') {
     announce('أُسقط الدمية!', 1200, '#ffd54f');
     setTimeout(() => { if (enemy && mode === 'training') { enemy.reset(enemy.pos().x, enemy.pos().z, enemy.facing); enemy.energy = 0; updateHUD(); } }, 1700);
@@ -1369,11 +1559,51 @@ function startRound() {
   if (mode === 'training') enemy.energy = 0;
   timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   phase = 'intro'; phaseTimer = 1.7;
-  announce(mode === 'training' ? 'تدرّب بحرية!' : `الجولة ${round}`, 1100, '#fff');
+  announce(mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff');
+  audio.drumSting();
   setTimeout(() => { if (phase === 'intro') announce('قاتل!', 750, '#ffd54f'); }, 1150);
   updateHUD();
 }
+function fillEndStats() {
+  const secs = Math.max(1, Math.round(performance.now() / 1000 - matchStats.startAt));
+  const acc = matchStats.shots > 0 ? Math.round(matchStats.hits / matchStats.shots * 100) : 0;
+  $('endStats').innerHTML = [
+    [Math.round(matchStats.dealt), 'ضرر ألحقته'],
+    [matchStats.maxCombo, 'أطول كومبو'],
+    [acc + '%', 'دقة الضربات'],
+    [`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'وقت القتال'],
+  ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
+}
 function afterRound() {
+  if (mode === 'survival') {
+    if (enemy && player && winsE === 0) {
+      // next wave: stronger enemy respawns, player heals a bit
+      enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (1 + (survivalWave - 1) * 0.22));
+      enemy.dmgMult = 1 + (survivalWave - 1) * 0.12;
+      player.hp = clamp(player.hp + player.maxHp * 0.35, 0, player.maxHp);
+      $('nameE').textContent = `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`;
+      announce(`الموجة ${survivalWave}!`, 1300, '#ff8a65');
+      audio.drumSting();
+      startRound();
+      return;
+    }
+    // player fell: fall through to end screen
+    winsE = 2;
+  }
+  if (mode === 'story' && winsP >= 2 && ladderStage < 3) {
+    ladderStage++;
+    phase = 'matchEnd';
+    audio.sting(true);
+    $('endTitle').textContent = 'انتصرت في المرحلة!';
+    $('endTitle').style.color = '#ffd54f';
+    $('endSub').textContent = ladderStage >= 3
+      ? 'الخصم الأخير ينتظرك: سيد العناصر الأربعة في معبد الليل…'
+      : `المرحلة التالية ${ladderStage + 1}/4 — خصم أقوى ينتظرك`;
+    fillEndStats();
+    ($('rematchBtn') as HTMLButtonElement).textContent = 'الخصم التالي';
+    $('endOverlay').classList.remove('hidden');
+    return;
+  }
   if (winsP >= 2 || winsE >= 2) {
     phase = 'matchEnd';
     const won = winsP >= 2;
@@ -1386,10 +1616,17 @@ function afterRound() {
       if (progress.wins === 1) unlockMsg = 'فتحت: هالة ذهبية!';
       if (progress.wins === 3) unlockMsg = 'فتحت: صعوبة «سيد العناصر»!';
       if (progress.wins === 5) unlockMsg = 'فتحت: هالة قوس قزح!';
+      if (progress.wins === 8) unlockMsg = 'فتحت: الزي الملكي!';
     }
     $('endTitle').textContent = won ? 'النصر! أنت سيد العنصر' : 'الهزيمة… حاول مجدداً';
     $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
-    $('endSub').textContent = `${player?.def.title} ${winsP} — ${winsE} ${enemy?.def.title} • ${MAP_INFO[currentMap].ar}${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`;
+    $('endSub').textContent = mode === 'story' && won
+      ? `أكملت القصة وهزمت سيد العناصر الأربعة!${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`
+      : mode === 'survival'
+        ? `صمدت حتى الموجة ${survivalWave} • مجموع انتصاراتك: ${progress.wins}`
+        : `${player?.def.title} ${winsP} — ${winsE} ${enemy?.def.title} • ${MAP_INFO[currentMap].ar}${unlockMsg ? ' • ' + unlockMsg : ''} • مجموع انتصاراتك: ${progress.wins}`;
+    fillEndStats();
+    ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
     $('endOverlay').classList.remove('hidden');
     refreshSelectMeta();
   } else {
@@ -1402,11 +1639,20 @@ async function startMatch() {
   $('loading').classList.remove('hidden');
   $('loadText').textContent = 'كنجهّز الساحة والمقاتلين…';
   const map: MapId = selectedMap === 'random'
-    ? (['balance', 'water', 'earth', 'fire', 'air'] as MapId[])[Math.floor(Math.random() * 5)]
+    ? (['balance', 'water', 'earth', 'fire', 'air', 'night'] as MapId[])[Math.floor(Math.random() * 6)]
     : selectedMap;
   setMap(map);
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
-  enemyEl = others[Math.floor(Math.random() * others.length)];
+  let storyMap: MapId | null = null;
+  if (mode === 'story') {
+    const ladder: ElementId[] = [...others, ELEMENTS[playerEl].beats === playerEl ? others[0] : (Object.keys(ELEMENTS) as ElementId[]).find(e => ELEMENTS[e].beats === playerEl)!];
+    enemyEl = ladder[Math.min(ladderStage, ladder.length - 1)];
+    difficulty = (['easy', 'normal', 'hard', 'master'] as const)[Math.min(ladderStage, 3)];
+    storyMap = ladderStage >= 3 ? 'night' : enemyEl;
+    setMap(storyMap);
+  } else {
+    enemyEl = others[Math.floor(Math.random() * others.length)];
+  }
   try {
     let done = 0;
     const tick = () => { done++; $('loadBar').style.width = `${done * 50}%`; };
@@ -1417,7 +1663,7 @@ async function startMatch() {
     setTimeout(() => $('loading').classList.add('hidden'), 2200);
     return;
   }
-  if (previewFighter) { previewFighter.group.visible = false; }
+  if (previewFighter) { previewFighter.group.visible = false; previewFighter.group.scale.setScalar(1); }
   pedestal.visible = false; rimLight.visible = false; keyLight.visible = false;
   if (!player || player.def.id !== playerEl) {
     if (player) scene.remove(player.group);
@@ -1430,12 +1676,22 @@ async function startMatch() {
   player.group.visible = true; enemy.group.visible = true;
   player.auraColor = skinVariant === 1 ? 0xffd54f : ELEMENTS[playerEl].color;
   await Promise.all([player.load(skinVariant), enemy.load(0)]);
+  enemy.isBoss = mode === 'story' && ladderStage >= 3;
+  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : 1;
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : 1));
+  enemy.hp = enemy.maxHp;
+  matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
+  matchStats.startAt = performance.now() / 1000;
   $('portP').innerHTML = ELEMENTS[playerEl].icon;
   $('portE').innerHTML = ELEMENTS[enemyEl].icon;
   ($('hudP') as HTMLElement).style.setProperty('--pc', ELEMENTS[playerEl].colorCss);
   ($('hudE') as HTMLElement).style.setProperty('--pc', ELEMENTS[enemyEl].colorCss);
   $('nameP').textContent = `أنت • ${ELEMENTS[playerEl].title}`;
-  $('nameE').textContent = mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}` : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`;
+  $('nameE').textContent = mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}`
+    : enemy.isBoss ? 'سيد العناصر الأربعة'
+    : mode === 'story' ? `${ELEMENTS[enemyEl].title} • المرحلة ${ladderStage + 1}/4`
+    : mode === 'survival' ? `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`
+    : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`;
   $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? '▲ أفضلية +25%' : '';
   $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? '▲ أفضلية +25%' : '';
   if (map === playerEl) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
@@ -1449,6 +1705,7 @@ async function startMatch() {
   $('startBtn').removeAttribute('disabled');
   announce(MAP_INFO[map].ar, 1400, '#ffe0b2');
   startRound();
+  maybeShowTutorial();
 }
 function backToSelect() {
   phase = 'select';
@@ -1478,11 +1735,20 @@ function updateAI(dt: number) {
     ai.strafeSign = Math.random() < 0.5 ? -1 : 1;
     // react to incoming projectiles
     const incoming = projectiles.some(pr => pr.owner === p && pr.mesh.position.distanceTo(e.pos()) < 7);
+    // dodge telegraphed eruptions underfoot
+    const eruptionDanger = eruptions.some(er => er.owner === p && Math.hypot(er.pos.x - e.pos().x, er.pos.z - e.pos().z) < er.radius + 0.6);
+    if (eruptionDanger && Math.random() < d.skill && e.stamina > 22) {
+      const away = e.pos().clone().sub(eruptions[0].pos).setY(0).normalize();
+      doDash(e, away.lengthSq() > 0.01 ? away : new THREE.Vector3(-toP.x, 0, -toP.z));
+    }
+    // anti-block: if player turtles, approach + heavy/grab pressure
+    if (p.blocking && dist > 3 && Math.random() < 0.5 * d.aggression) ai.wantBlock = 0;
     if (incoming && Math.random() < d.block + 0.25) ai.wantBlock = rand(0.35, 0.7);
     else if (Math.random() < d.block * 0.4) ai.wantBlock = rand(0.3, 0.6);
     // decisions
     const r = Math.random();
     if (e.energy >= 100 && dist < 13 && r < 0.75 * d.skill) castUltimate(e, p);
+    else if (e.cooldowns.special <= 0 && e.energy >= 30 && dist > 3 && dist < 15 && r < 0.42 * d.skill) castSpecial(e, p);
     else if (e.cooldowns.heavy <= 0 && e.energy >= 18 && dist > 3.5 && dist < 15 && r < 0.5 * d.skill) castHeavy(e, p);
     else if (e.cooldowns.light <= 0 && dist > 2.2 && dist < 16 && r < 0.85 * d.aggression + 0.25) castLight(e, p);
     else if (dist < 2.6 && r < 0.6) { // melee punch
@@ -1514,7 +1780,7 @@ function updateAI(dt: number) {
 }
 function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) {
   if (f.dead || f.stun > 0) return;
-  const speed = f.def.speed * speedMult * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1);
+  const speed = f.def.speed * speedMult * (f.blocking ? 0.35 : 1) * (f.avatarState > 0 ? 1.18 : 1) * (f.slowTime > 0 ? 0.55 : 1) * (f.armorTime > 0 ? 0.85 : 1);
   f.vel.x += dir.x * speed * dt * 7;
   f.vel.z += dir.z * speed * dt * 7;
   const moving = dir.lengthSq() > 0.05;
@@ -1663,6 +1929,7 @@ function bindBtn(id: string, down: () => void, up?: () => void) {
 }
 bindBtn('btnLight', () => { if (phase === 'fight') queueAction('light'); });
 bindBtn('btnHeavy', () => { if (phase === 'fight') queueAction('heavy'); });
+bindBtn('btnSpecial', () => { if (phase === 'fight') queueAction('special'); });
 bindBtn('btnUlt', () => { if (phase === 'fight') queueAction('ult'); });
 bindBtn('btnJump', () => { if (phase === 'fight') queueAction('jump'); });
 bindBtn('btnDash', () => { if (phase === 'fight') queueAction('dash'); });
@@ -1694,6 +1961,10 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   f.cooldowns.light = Math.max(0, f.cooldowns.light - dt);
   f.cooldowns.heavy = Math.max(0, f.cooldowns.heavy - dt);
   f.cooldowns.dash = Math.max(0, f.cooldowns.dash - dt);
+  f.cooldowns.special = Math.max(0, f.cooldowns.special - dt);
+  f.armorTime = Math.max(0, f.armorTime - dt);
+  f.slowTime = Math.max(0, f.slowTime - dt);
+  if (f.chainTimer > 0) { f.chainTimer -= dt; if (f.chainTimer <= 0) f.chainCount = 0; }
   f.stun = Math.max(0, f.stun - dt);
   f.invuln = Math.max(0, f.invuln - dt);
   f.castLock = Math.max(0, f.castLock - dt);
@@ -1861,7 +2132,7 @@ function updateProjectiles(dt: number) {
       const d = Math.hypot(target.pos().x - er.pos.x, target.pos().z - er.pos.z);
       if (d < er.radius + 0.5 && target.invuln <= 0 && !target.dead) {
         const dir = target.pos().clone().sub(er.pos).setY(0).normalize();
-        dealDamage(target, er.owner, er.dmg, dir, 7.5, { heavy: true, launch: true });
+        dealDamage(target, er.owner, er.dmg, dir, 7.5, { heavy: true, launch: true, slow: er.slow });
       }
     }
   }
@@ -1914,6 +2185,7 @@ function refreshSelectMeta() {
   master.textContent = progress.wins < 3 ? `سيد (3 انتصارات)` : 'سيد العناصر';
   const s1 = $('skin1') as HTMLButtonElement; s1.disabled = progress.wins < 1; s1.textContent = progress.wins < 1 ? 'ذهبية (فوز)' : 'ذهبية';
   const s2 = $('skin2') as HTMLButtonElement; s2.disabled = progress.wins < 5; s2.textContent = progress.wins < 5 ? 'قوس قزح (5)' : 'قوس قزح';
+  const s3 = $('skin3') as HTMLButtonElement; s3.disabled = progress.wins < 8; s3.textContent = progress.wins < 8 ? 'ملكية (8)' : 'ملكية';
 }
 function buildCards() {
   const wrap = $('cards'); wrap.innerHTML = '';
@@ -1976,6 +2248,8 @@ async function showPreview(el: ElementId) {
   previewFighter.group.visible = true;
   previewFighter.reset(0, 0, 0.4);
   previewFighter.group.position.y = 0.42;
+  previewFighter.group.scale.setScalar(1.5);
+  pedestal.scale.setScalar(1.35);
   pedestal.visible = true; rimLight.visible = true; keyLight.visible = true;
   camera.position.set(0, 1.8, innerWidth < innerHeight ? 7.6 : 6.4);
   camera.lookAt(0, 0.72, 0);
@@ -2037,6 +2311,9 @@ function animate() {
       if (phase === 'intro' && phaseTimer <= 0) phase = 'fight';
       if (phase === 'roundEnd' && phaseTimer <= 0) afterRound();
     }
+    audio.intensity = phase === 'fight'
+      ? (player.hp / player.maxHp < 0.3 || enemy.hp / enemy.maxHp < 0.3 || player.avatarState > 0 || enemy.avatarState > 0 ? 2 : 1)
+      : 0;
     if (phase === 'fight') {
       if (mode === 'duel') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
       // player movement
@@ -2281,6 +2558,41 @@ function pollGamepad(dt: number) {
   padPrev = cur;
 }
 
+/* ================= Tutorial & move list ================= */
+function movesHTML(el: ElementId): string {
+  const d = ELEMENTS[el];
+  const pad = padIndex !== null ? navigator.getGamepads?.()[padIndex] : null;
+  const names = pad ? padButtonNames(pad.id) : padButtonNames('xbox');
+  const specialName = { water: 'أشواك الجليد (ضرر + إبطاء)', earth: 'درع الصخر (دفاع قوي 4 ثوانٍ)', fire: 'نيزك ناري (انفجار ضخم)', air: 'دوّامة الرفع (رفع + جذب)' }[el];
+  return `
+    <b>${d.title}</b> — يتفوق على ${ELEMENTS[d.beats].ar} (+25% ضرر)<br/>
+    <b>خفيف</b> ${d.lightName}: J / زر خفيف / ${names[2]} — ثلاث ضربات متتالية = ضربة ختامية، وعن قرب = لكم ثم إمساك ورمي<br/>
+    <b>قوي</b> ${d.heavyName}: K / زر قوي / ${names[3]} (18 طاقة)<br/>
+    <b>خاص</b> ${specialName}: I / زر خاص / ${names[5]} (30 طاقة)<br/>
+    <b>صدّ</b>: L / ${names[1]} — الصدّ في اللحظة الأخيرة = باري يشلّ الخصم<br/>
+    <b>اندفاع</b>: Shift / ${names[4]} — لا تُقهر لحظة قصيرة، ونقر العصا مرتين نحو العدو = اندفاع إليه<br/>
+    <b>قفز</b>: Space / ${names[0]}${el === 'air' ? ' — الهواء يقفز مرتين!' : ''}<br/>
+    <b>حالة الأفاتار</b>: U / ${names[7]} عند امتلاء الطاقة<br/>
+    الكاميرا مقفلة على العدو تلقائياً — اسحب لإزاحة مؤقتة، و${names[10]} للتبديل بين القفل والكاميرا الحرة`;
+}
+function wireTutorial() {
+  $('movesBtn').addEventListener('click', () => {
+    $('movesTitle').textContent = `حركات ${ELEMENTS[playerEl].title}`;
+    $('movesList').innerHTML = movesHTML(playerEl);
+    $('movesOverlay').classList.remove('hidden');
+  });
+  $('movesClose').addEventListener('click', () => $('movesOverlay').classList.add('hidden'));
+  $('tutorialClose').addEventListener('click', () => {
+    settings.tutorialSeen = true; saveSettings();
+    $('tutorialOverlay').classList.add('hidden');
+  });
+}
+function maybeShowTutorial() {
+  if (settings.tutorialSeen) return;
+  $('tutorialList').innerHTML = movesHTML(playerEl);
+  $('tutorialOverlay').classList.remove('hidden');
+}
+
 /* ================= Settings UI / layout editor ================= */
 const TOUCH_IDS = ['joyBase', 'btnLight', 'btnHeavy', 'btnBlock', 'btnJump', 'btnDash', 'btnUlt'];
 function applySettings() {
@@ -2363,6 +2675,7 @@ function wireSettings() {
 buildCards();
 refreshSelectMeta();
 wireSettings();
+wireTutorial();
 $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
 {
   const tips = [
@@ -2377,7 +2690,7 @@ $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
   showTip(); setInterval(showTip, 2600);
 }
 pillGroup('diffGroup', v => { difficulty = v as typeof difficulty; });
-pillGroup('modeGroup', v => { mode = v as typeof mode; });
+pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; });
 pillGroup('arenaGroup', v => {
   selectedMap = v as MapId | 'random';
   if (selectedMap !== 'random') setMap(selectedMap);
@@ -2400,5 +2713,8 @@ void showPreview(playerEl);
   fillEnergy() { if (player) player.energy = 100; },
   padEdgeActions, padKind, padButtonNames,
   get settings() { return settings; },
-  queueAction,
+  queueAction, castSpecial,
+  setMode(m: typeof mode) { mode = m; },
+  get ladderStage() { return ladderStage; },
+  get survivalWave() { return survivalWave; },
 };
