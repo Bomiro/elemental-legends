@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
-<title>أسطورة العناصر | Elemental Legends</title>
-<meta name="description" content="لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء — 4 مقاتلين واقعيين، 7 ساحات، قصة وبقاء وتحدي يومي، ويد تحكم مدعومة"/>
+<title>أسطورة العناصر | Elemental Legends — لعبة قتال العناصر</title>
+<meta name="description" content="في عالمٍ تحكمه أربعة عناصر — الماء والأرض والنار والهواء — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي كالحديد والجليد والبرق والفراغ، واصعد حتى تواجه سيد العناصر الأربعة. لعبة قتال ثلاثية الأبعاد مجانية في المتصفح، بالهاتف أو الحاسوب أو يد التحكم."/>
 <meta name="theme-color" content="#0b0e1a"/>
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"/>
@@ -13,13 +13,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta property="og:type" content="website"/>
+<meta property="og:site_name" content="أسطورة العناصر | Elemental Legends"/>
+<meta property="og:locale" content="ar_MA"/>
 <meta property="og:title" content="أسطورة العناصر | Elemental Legends"/>
-<meta property="og:description" content="قاتل بمهارات الماء والأرض والنار والهواء في 7 ساحات واقعية — مجاناً في المتصفح"/>
+<meta property="og:description" content="عالم تحكمه أربعة عناصر: الماء والأرض والنار والهواء. اختر عنصرك وقاتل سادة التسخير في 7 ساحات أسطورية — حديد وجليد وبرق وفراغ، مجاناً في المتصفح."/>
 <meta property="og:url" content="https://elemental-legends.vercel.app/"/>
 <meta property="og:image" content="https://elemental-legends.vercel.app/og.jpg"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="مقاتلان يتواجهان في ساحة أسطورية تحت شعار العناصر الأربعة — أسطورة العناصر"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="أسطورة العناصر | Elemental Legends"/>
-<meta name="twitter:description" content="لعبة قتال عناصر ثلاثية الأبعاد في المتصفح"/>
+<meta name="twitter:description" content="اختر عنصرك — ماء، أرض، نار أو هواء — وقاتل سادة التسخير في لعبة قتال ثلاثية الأبعاد مجانية بالمتصفح."/>
 <meta name="twitter:image" content="https://elemental-legends.vercel.app/og.jpg"/>
 <style>
 @font-face{font-family:'Cairo';src:url('fonts/cairo-arabic.woff2') format('woff2');font-weight:400 1000;font-display:swap}
@@ -41,6 +46,31 @@ canvas{display:block}
 .loadEmblems svg{width:34px;height:34px;animation:bob 1.6s ease-in-out infinite}
 .loadEmblems svg:nth-child(2){animation-delay:.2s}.loadEmblems svg:nth-child(3){animation-delay:.4s}.loadEmblems svg:nth-child(4){animation-delay:.6s}
 @keyframes bob{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.12)}}
+/* ---------- Hero header (Round 7): live gameplay bg, no HUD/buttons in bg ---------- */
+#hero{position:fixed;inset:0;z-index:42;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(14px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,8,20,.78),rgba(5,8,20,.12) 34%,transparent 52%,rgba(5,8,20,.55) 78%,rgba(5,8,20,.92));pointer-events:none}
+#hero>*{pointer-events:none}
+#heroPlay{pointer-events:auto}
+#heroEmblem{width:clamp(84px,15vh,128px);height:clamp(84px,15vh,128px);filter:drop-shadow(0 6px 22px rgba(0,0,0,.75)) drop-shadow(0 0 18px rgba(255,180,80,.35));animation:heroFloat 5s ease-in-out infinite}
+#heroEmblem .spinSlow{transform-origin:50% 50%;animation:spin 46s linear infinite}
+@keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+body.reduceFlash #heroEmblem,body.reduceFlash #heroEmblem .spinSlow{animation:none}
+@media (prefers-reduced-motion:reduce){#heroEmblem,#heroEmblem .spinSlow{animation:none}}
+#hero h1{margin:2px 0 0;font-size:clamp(46px,9.5vw,92px);font-weight:900;line-height:1.12;background:linear-gradient(90deg,#7fd4ff,#a5d6a7,#ffd54f,#ff8a65);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 14px rgba(0,0,0,.8))}
+#hero .sub{font-size:clamp(13px,2.4vw,19px);letter-spacing:.42em;font-weight:800;color:#ffe9c4;text-shadow:0 2px 10px #000;margin-top:2px;direction:ltr}
+#hero .orn{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:8px}
+#hero .orn i{height:2px;width:86px;background:linear-gradient(90deg,transparent,#ffd54f);border-radius:2px}
+#hero .orn i:last-child{background:linear-gradient(90deg,#ffd54f,transparent)}
+#hero .orn b{width:9px;height:9px;background:#ffd54f;transform:rotate(45deg);box-shadow:0 0 12px #ffd54f}
+#heroDesc{max-width:min(680px,94vw);font-size:clamp(15px,2.7vw,20px);line-height:1.95;font-weight:700;color:#f4f7ff;text-shadow:0 2px 12px #000,0 0 26px rgba(0,0,0,.65);margin:0}
+#heroDesc b{color:#ffd54f}
+#heroChips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;max-width:94vw}
+#heroChips span{font-size:13px;font-weight:800;background:rgba(8,11,26,.62);border:1px solid rgba(255,213,79,.45);border-radius:99px;padding:5px 14px;backdrop-filter:blur(6px);text-shadow:0 1px 5px #000}
+#heroPlay{position:relative;overflow:hidden;margin-top:16px;border:0;cursor:pointer;font-family:inherit;font-size:clamp(24px,4.4vw,34px);font-weight:900;color:#fff;padding:15px 84px;border-radius:99px;background:linear-gradient(135deg,#ff9800,#e53935);box-shadow:0 10px 36px rgba(229,57,53,.6),inset 0 1px 0 rgba(255,255,255,.45);transition:transform .12s}
+#heroPlay:hover{transform:scale(1.05)}
+#heroPlay::after{content:'';position:absolute;top:0;bottom:0;width:44%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);animation:shine 2.6s ease-in-out infinite}
+#heroHint{margin-top:10px;font-size:13px;opacity:.9;text-shadow:0 1px 6px #000}
+@media (max-height:640px){#heroEmblem{width:64px;height:64px}#hero h1{font-size:42px}#heroDesc{font-size:14px;line-height:1.75}#heroChips{display:none}#heroPlay{padding:11px 62px;font-size:24px;margin-top:11px}}
+@media (max-width:480px){#heroDesc{font-size:14.5px}#heroChips span{font-size:11.5px;padding:4px 10px}}
 /* ---------- Select ---------- */
 #select{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,8,20,.62),transparent 30%,transparent 46%,rgba(5,8,20,.88) 92%)}
 #title{text-align:center;margin-top:2vh;pointer-events:none;text-shadow:0 3px 18px rgba(0,0,0,.8)}
@@ -132,25 +162,37 @@ body.photo #hud,body.photo #touch,body.photo #gearBtn,body.photo #vignette{opaci
 #timerBox{text-align:center;min-width:64px}
 #timer{font-size:34px;font-weight:900;text-shadow:0 3px 10px #000;line-height:1}
 #roundLabel{font-size:12px;opacity:.95;text-shadow:0 1px 5px #000}
-#combo{position:absolute;top:22%;right:5%;text-align:center;opacity:0;transform:scale(.8);transition:opacity .15s,transform .15s;text-shadow:0 3px 12px #000}
+#combo{position:absolute;top:calc(116px + env(safe-area-inset-top));right:12px;text-align:center;opacity:0;transform:scale(.85);transition:opacity .15s,transform .15s;text-shadow:0 2px 8px #000;background:rgba(8,11,26,.5);border:1px solid rgba(255,213,79,.4);border-radius:16px;padding:2px 14px 5px;backdrop-filter:blur(4px);pointer-events:none}
 #combo.show{opacity:1;transform:scale(1)}
 #combo.pop .n{animation:comboPop .28s ease-out}
 @keyframes comboPop{0%{transform:scale(1.65) rotate(-4deg)}100%{transform:scale(1)}}
-#combo .n{font-size:52px;font-weight:900;color:#ffd54f;line-height:1}
-#combo .t{font-size:16px;font-weight:700}
-#comboPrompt{position:absolute;bottom:31%;left:50%;transform:translateX(-50%) scale(.85);background:rgba(8,11,26,.82);border:1.5px solid rgba(255,213,79,.75);border-radius:999px;padding:8px 20px;font-size:clamp(15px,3.4vw,21px);font-weight:800;opacity:0;transition:opacity .16s,transform .16s;pointer-events:none;white-space:nowrap;text-shadow:0 2px 8px #000}
+#combo .n{font-size:34px;font-weight:900;color:#ffd54f;line-height:1.05}
+#combo .t{font-size:12.5px;font-weight:700;opacity:.92}
+#comboPrompt{position:absolute;top:calc(170px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) scale(.9);background:rgba(8,11,26,.62);border:1.5px solid rgba(255,213,79,.7);border-radius:999px;padding:5px 18px;font-size:clamp(14px,3vw,19px);font-weight:800;opacity:0;transition:opacity .16s,transform .16s;pointer-events:none;white-space:nowrap;text-shadow:0 2px 8px #000;backdrop-filter:blur(4px);max-width:94vw}
 #comboPrompt.show{opacity:1;transform:translateX(-50%) scale(1)}
-#announce{position:absolute;top:32%;left:0;right:0;text-align:center;font-size:clamp(44px,10vw,96px);font-weight:900;text-shadow:0 5px 30px rgba(0,0,0,.9),0 0 46px rgba(255,170,60,.35);opacity:0;transform:scale(.6);pointer-events:none}
-#announce.show{opacity:1;animation:annPop .38s cubic-bezier(.16,1.6,.36,1)}
+#announce{position:absolute;top:calc(118px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;font-size:clamp(19px,4.2vw,30px);font-weight:900;text-shadow:0 2px 10px rgba(0,0,0,.9);opacity:0;pointer-events:none;background:rgba(8,11,26,.55);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:3px 24px 6px;backdrop-filter:blur(4px);white-space:nowrap;max-width:94vw}
+#announce.big{top:29%;font-size:clamp(44px,10vw,96px);background:none;border:0;backdrop-filter:none;text-shadow:0 5px 30px rgba(0,0,0,.9),0 0 46px rgba(255,170,60,.35);padding:0}
+#announce.show{opacity:1;animation:annPopSmall .3s cubic-bezier(.16,1.4,.36,1)}
+#announce.big.show{animation:annPop .38s cubic-bezier(.16,1.6,.36,1)}
+@keyframes annPopSmall{0%{transform:translateX(-50%) scale(.8);opacity:0}100%{transform:translateX(-50%) scale(1);opacity:1}}
 @keyframes annPop{0%{transform:scale(.45);opacity:0;letter-spacing:8px}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}
 #dmgLayer{position:absolute;inset:0;overflow:hidden}
-.dmg{position:absolute;font-weight:900;text-shadow:0 2px 6px #000;transform:translate(-50%,-50%);animation:dmgUp .85s ease-out forwards;pointer-events:none}
-@keyframes dmgUp{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-64px}}
+.dmg{position:absolute;font-weight:900;text-shadow:0 2px 6px #000;transform:translate(-50%,-50%);animation:dmgUp .7s ease-out forwards;pointer-events:none;opacity:.94}
+@keyframes dmgUp{0%{opacity:1;margin-top:-14px}100%{opacity:0;margin-top:-52px}}
 #sysBtns{position:absolute;top:calc(118px + env(safe-area-inset-top));left:10px;display:flex;gap:8px;pointer-events:auto}
 .sysBtn{width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(10,14,30,.6);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
 .sysBtn svg{width:21px;height:21px}
 #skillHint{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:12.5px;background:rgba(0,0,0,.45);padding:5px 14px;border-radius:99px;white-space:nowrap}
 @media (pointer:coarse){#skillHint{display:none}#help{display:none}}
+@media (max-height:560px){
+  #announce{top:calc(98px + env(safe-area-inset-top));font-size:20px;padding:2px 18px 4px}
+  #announce.big{top:26%}
+  #comboPrompt{top:calc(140px + env(safe-area-inset-top));font-size:15px}
+  #combo{top:calc(98px + env(safe-area-inset-top));right:214px;padding:1px 11px 3px}
+  #combo .n{font-size:26px}#combo .t{font-size:11px}
+  #toast{bottom:calc(184px + env(safe-area-inset-bottom))!important;font-size:12px!important;max-width:min(36vw,300px)!important;padding:6px 13px!important}
+  #updateBanner{top:calc(196px + env(safe-area-inset-top))}
+}
 @media (max-width:640px){
   #title h1{font-size:32px}#title p{font-size:13px}
   .card{width:44vw;padding:7px 8px 6px;border-radius:14px}
@@ -213,8 +255,8 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
 #editBar{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:59;display:flex;gap:10px;align-items:center;background:rgba(8,11,26,.9);border:1.5px solid #ffd54f;border-radius:99px;padding:8px 16px;font-weight:800}
 #editBar button{border:0;border-radius:99px;padding:8px 20px;font-family:inherit;font-weight:900;cursor:pointer;background:linear-gradient(135deg,#ff9800,#e53935);color:#fff}
 #editBar button.ghost{background:rgba(255,255,255,.14)}
-#toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-16px);z-index:70;background:rgba(8,11,26,.92);border:1.5px solid #ffd54f;color:#fff;font-weight:800;padding:10px 22px;border-radius:99px;opacity:0;pointer-events:none;transition:all .3s;max-width:92vw;text-align:center}
-#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast{position:fixed;bottom:calc(188px + env(safe-area-inset-bottom));left:10px;transform:translateY(10px);z-index:70;background:rgba(8,11,26,.78);border:1.5px solid rgba(255,213,79,.8);color:#fff;font-weight:800;font-size:13.5px;line-height:1.6;padding:8px 16px;border-radius:16px;opacity:0;pointer-events:none;transition:all .3s;max-width:min(64vw,360px);text-align:right;backdrop-filter:blur(5px)}
+#toast.show{opacity:1;transform:translateY(0)}
 .padFocus{outline:3px solid #ffd54f!important;outline-offset:3px;box-shadow:0 0 22px rgba(255,213,79,.75)!important}
 #padTest i{width:30px;height:30px;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;background:rgba(255,255,255,.07)}
 #padTest i.on{background:#ff8a3d;border-color:#ffd54f;color:#fff;font-weight:900}
@@ -246,7 +288,7 @@ body.bigHud .portrait svg{width:27px;height:27px}body.bigHud #skillHint{font-siz
 .shareBtn{border:1.5px solid rgba(255,255,255,.5);cursor:pointer;font-family:inherit;font-size:15px;font-weight:800;color:#fff;padding:9px 22px;border-radius:99px;background:rgba(10,14,30,.68);display:flex;align-items:center;gap:8px;backdrop-filter:blur(5px)}
 .shareBtn svg{width:18px;height:18px}
 .shareBtn:hover{background:rgba(255,152,0,.55)}
-#updateBanner{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:80;background:linear-gradient(135deg,#ff9800,#e53935);color:#fff;font-family:inherit;font-weight:900;font-size:16px;border:0;border-radius:99px;padding:12px 28px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+#updateBanner{position:fixed;top:calc(214px + env(safe-area-inset-top));right:10px;z-index:80;background:linear-gradient(135deg,#ff9800,#e53935);color:#fff;font-family:inherit;font-weight:900;font-size:14px;border:0;border-radius:99px;padding:9px 20px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.55);max-width:70vw}
 .achGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:right}
 @media (max-width:480px){.achGrid{grid-template-columns:1fr}}
 .ach{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.16);border-radius:14px;padding:8px 11px}
@@ -291,6 +333,39 @@ body.reduceFlash #flash{display:none}
     <button class="bigBtn" id="loadRetryBtn">حاول مجدداً</button>
     <button class="ghostBtn" id="loadBackBtn">رجوع للاختيار</button>
   </div>
+</div>
+
+<div id="hero" class="hidden">
+  <svg id="heroEmblem" viewBox="0 0 100 100" role="img" aria-label="شعار العناصر الأربعة">
+    <defs>
+      <linearGradient id="heroRing" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#4fc3f7"/><stop offset=".38" stop-color="#81c784"/>
+        <stop offset=".68" stop-color="#ffd54f"/><stop offset="1" stop-color="#ff7043"/>
+      </linearGradient>
+      <radialGradient id="heroCore" cx=".5" cy=".38" r=".75">
+        <stop offset="0" stop-color="#2a3358" stop-opacity=".92"/><stop offset="1" stop-color="#070b1c" stop-opacity=".94"/>
+      </radialGradient>
+    </defs>
+    <circle cx="50" cy="50" r="47" fill="url(#heroCore)"/>
+    <g class="spinSlow">
+      <circle cx="50" cy="50" r="46" fill="none" stroke="url(#heroRing)" stroke-width="3.4"/>
+      <circle cx="50" cy="50" r="40.5" fill="none" stroke="rgba(255,213,79,.5)" stroke-width="1.1" stroke-dasharray="3 5"/>
+    </g>
+    <g transform="translate(38.5,6) scale(.96)"><path d="M12 2.5c3.5 4.6 6.5 8.3 6.5 11.5a6.5 6.5 0 1 1-13 0C5.5 10.8 8.5 7.1 12 2.5z" fill="#4fc3f7"/><path d="M9 14.5a3.2 3.2 0 0 0 3 3.4" stroke="#e1f5fe" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>
+    <g transform="translate(70,38.5) scale(.96)"><path d="M3 20L9.5 6l3.5 5L15.5 8 21 20z" fill="#8bc34a"/><path d="M9.5 6l1.8 5.2L8 13z" fill="#c5e1a5"/></g>
+    <g transform="translate(38.5,70) scale(.96)"><path d="M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z" fill="#ff7043"/><path d="M12 21.5a3 3 0 0 1-3-3c0-1.8 1.6-2.8 3-4.6 1.4 1.8 3 2.8 3 4.6a3 3 0 0 1-3 3z" fill="#ffca28"/></g>
+    <g transform="translate(7,38.5) scale(.96)" fill="none" stroke="#fff59d" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M2 13h14a3 3 0 1 1-3 3"/><path d="M4 18h7"/></g>
+    <path d="M50 41l6.5 9L50 59l-6.5-9z" fill="#ffd54f"/>
+    <circle cx="50" cy="50" r="3.1" fill="#fff8e1"/>
+  </svg>
+  <h1>أسطورة العناصر</h1>
+  <div class="sub">ELEMENTAL LEGENDS</div>
+  <div class="orn"><i></i><b></b><i></i></div>
+  <div style="flex:1"></div>
+  <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
+  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <button id="heroPlay">العب</button>
+  <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
 </div>
 
 <div id="select" class="hidden">
