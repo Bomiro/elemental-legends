@@ -162,6 +162,7 @@ body.fighting #gearBtn{display:none}
 #btnJump{right:calc(34px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:calc(72px*var(--btnScale));height:calc(72px*var(--btnScale))}
 #btnDash{left:calc(176px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:calc(70px*var(--btnScale));height:calc(70px*var(--btnScale))}
 #btnUlt{right:calc(44px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));width:calc(70px*var(--btnScale));height:calc(70px*var(--btnScale))}
+#btnSpecial{right:calc(142px + env(safe-area-inset-right));bottom:calc(214px + env(safe-area-inset-bottom));width:calc(74px*var(--btnScale));height:calc(74px*var(--btnScale));background:radial-gradient(circle at 38% 30%,rgba(140,110,255,.8),rgba(40,25,110,.72))}
 @media (pointer:fine){#touch{display:none}}
 /* ---------- Overlays ---------- */
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(4,6,16,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;backdrop-filter:blur(5px)}
@@ -231,7 +232,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="training">تدريب</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button></div>
     <span class="optlabel">الساحة</span>
     <div class="pillgroup" id="arenaGroup">
       <button data-v="balance" class="on"><i class="mapDot" style="background:linear-gradient(135deg,#ff9e57,#b85c7a)"></i>التوازن</button>
@@ -239,10 +240,11 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
       <button data-v="earth"><i class="mapDot" style="background:linear-gradient(135deg,#a1887f,#33691e)"></i>الأرض</button>
       <button data-v="fire"><i class="mapDot" style="background:linear-gradient(135deg,#ff7043,#7f0000)"></i>النار</button>
       <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
+      <button data-v="night"><i class="mapDot" style="background:linear-gradient(135deg,#1a237e,#7e57c2)"></i>الليل</button>
       <button data-v="random">عشوائي</button>
     </div>
     <span class="optlabel">الهالة</span>
-    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button></div>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button></div>
   </div>
   <button id="startBtn">ابدأ القتال</button>
   <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار</div>
@@ -273,7 +275,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
   <div id="combo"><div class="n" id="comboN">2</div><div class="t">ضربة متتالية!</div></div>
   <div id="announce"></div>
   <div id="dmgLayer"></div>
-  <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U حالة الأفاتار</div>
+  <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
 
 <div id="touch" class="hidden">
@@ -283,6 +285,7 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
   <button class="tbtn" id="btnBlock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><small>صدّ</small></button>
   <button class="tbtn" id="btnJump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V6M6 11l6-6 6 6"/></svg><small>قفز</small></button>
   <button class="tbtn" id="btnDash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 8h9M3 12h13M3 16h9M15 6l6 6-6 6"/></svg><small>اندفاع</small></button>
+  <button class="tbtn" id="btnSpecial"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.4L19 5l-3.4 4.6L21 12l-5.4 2.4L19 19l-5.2-2.4L12 22l-1.8-5.4L5 19l3.4-4.6L3 12l5.4-2.4L5 5l5.2 2.4z"/></svg><small>خاص</small></button>
   <button class="tbtn" id="btnUlt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.2L21 10l-6.8 1.8L12 18l-2.2-6.2L3 10l6.8-1.8z"/><circle cx="12" cy="20.5" r="1.6"/></svg><small>أفاتار</small></button>
 </div>
 
