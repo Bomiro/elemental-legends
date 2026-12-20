@@ -481,6 +481,26 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
 .boon:active{transform:scale(.97)}
 .elShape{font-size:.92em;margin-inline-end:2px}
 .pillgroup button{min-height:40px}.shareBtn{min-height:44px}.sysBtn{min-width:40px;min-height:40px}body.fightText-minimal .sysBtn,body.fightText-hidden .sysBtn{width:40px;height:40px}
+
+#seasonalLine{width:min(620px,94vw);margin-top:8px;background:linear-gradient(135deg,rgba(20,26,52,.72),rgba(8,11,26,.62));border:1px solid rgba(100,255,218,.5);border-radius:16px;padding:8px 14px;font-size:13.5px;font-weight:800;line-height:1.65;backdrop-filter:blur(5px)}
+#seasonalLine b{color:#64ffda}
+#trialPanel{width:min(620px,94vw);background:rgba(8,11,26,.62);border:1px solid rgba(179,136,255,.55);border-radius:16px;padding:9px 13px;margin-top:8px;backdrop-filter:blur(5px)}
+#trialPanel .tHead{font-weight:900;color:#d1c4e9;font-size:14px;margin-bottom:6px}
+.trialRow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px;text-align:right}
+.trialRow button{border:0;cursor:pointer;font-family:inherit;font-weight:900;color:#fff;background:linear-gradient(135deg,#7e57c2,#4527a0);border-radius:99px;padding:6px 14px;min-height:36px}
+.trialRow.done{opacity:.75}.trialRow .seq{opacity:.85;font-size:12px}
+#trialBar{position:absolute;top:calc(60px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:94vw;background:rgba(8,11,26,.55);border:1px solid rgba(179,136,255,.6);color:#ede7f6;border-radius:99px;padding:4px 14px;font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#emoteBtn{position:absolute;left:12px;bottom:calc(118px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:1.5px solid rgba(255,213,79,.7);background:rgba(8,11,26,.62);color:#ffd54f;cursor:pointer;pointer-events:auto;backdrop-filter:blur(4px)}
+#emoteBtn svg{width:26px;height:26px}
+#emoteWheel{position:absolute;left:66px;bottom:calc(104px + env(safe-area-inset-bottom));display:flex;gap:7px;background:rgba(8,11,26,.78);border:1px solid rgba(255,213,79,.55);border-radius:99px;padding:7px;pointer-events:auto;backdrop-filter:blur(6px)}
+#emoteWheel button{width:44px;height:44px;border-radius:50%;border:0;cursor:pointer;background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center}
+#emoteWheel svg{width:25px;height:25px}
+#emoteShow{position:absolute;top:calc(60px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) scale(.8);opacity:0;transition:.22s;background:rgba(8,11,26,.55);border:1px solid rgba(255,213,79,.65);border-radius:99px;padding:4px 14px 4px 8px;display:flex;gap:7px;align-items:center;font-size:12.5px;font-weight:900;color:#fff;pointer-events:none;white-space:nowrap}
+#emoteShow.show{opacity:1;transform:translateX(-50%) scale(1)}
+#emoteShow svg{width:22px;height:22px;color:#ffd54f}
+#repickRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:4px 0}
+#onlineQuality{font-size:12.5px;font-weight:900;color:#b2dfdb;min-height:18px;letter-spacing:.5px}
+body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!important}
 </style>
 </head>
 <body>
@@ -547,6 +567,7 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
   <div class="profileBar" id="profileBar"><div class="lvl" id="selLvl">1</div><div class="pinfo"><div class="ptitle" id="selPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="selXp"></div></div></div></div>
   <div id="winsLine"></div>
   <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
+  <div id="seasonalLine"></div>
   <div id="missionsPanel"><div class="mHead"><span>مهام اليوم والتحدي الأسبوعي</span><span class="mStreak" id="missionStreak"></span></div><div id="missionsList"></div></div>
   <div id="cards"></div>
   <div id="advantage">دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء</div>
@@ -556,10 +577,11 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
-    <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button></div>
+    <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button></div>
     <div id="chapterInfo"></div>
+    <div id="trialPanel" class="hidden"></div>
     <span class="optlabel" id="oppLabel">الخصم</span>
     <div class="pillgroup" id="opponentGroup">
       <button data-v="random" class="on">عشوائي</button>
@@ -602,6 +624,7 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
     </div>
     <div id="onlineStatus">أنشئ غرفة وشارك الكود مع صديقك، أو ادخل بكود وصلك. المضيف يختار الساحة، وكل واحد يختار عنصره من البطاقات فوق.</div>
     <div id="onlineDiag"></div>
+    <div id="onlineQuality"></div>
     <div class="onRow">
       <button class="onBtn main hidden" id="onlineReady">أنا جاهز</button>
       <button class="onBtn danger hidden" id="onlineLeave">غادر الغرفة</button>
@@ -646,6 +669,10 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
   <div id="dmgLayer"></div>
   <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button><button id="trainReplayBtn">إعادة أفضل كومبو</button></div>
   <div id="pingHud" class="hidden">بينغ --</div>
+  <div id="trialBar" class="hidden"></div>
+  <div id="emoteShow"></div>
+  <button id="emoteBtn" class="hidden" aria-label="إيموت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><path d="M8 15c1.2 1.4 2.6 2 4 2s2.8-.6 4-2" stroke-linecap="round"/></svg></button>
+  <div id="emoteWheel" class="hidden"></div>
   <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; خفيف+خفيف+خاص = تسخير فرعي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
 
@@ -675,6 +702,7 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
   <h2 id="endTitle">النصر!</h2>
   <p id="endSub"></p>
   <div id="endStats"></div>
+  <div id="repickRow" class="hidden"><button class="ghostBtn" id="repickElBtn">بدّل عنصري</button><button class="ghostBtn" id="repickArenaBtn">بدّل الساحة</button></div>
   <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
   <button class="ghostBtn" id="replayBtn">إعادة لحظة الحسم</button>
   <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
