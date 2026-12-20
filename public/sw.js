@@ -1,13 +1,25 @@
-/* Elemental Legends service worker — lite cache (v4) */
-const CACHE = 'elemental-legends-v4';
-self.addEventListener('install', e => { self.skipWaiting(); });
+/* Elemental Legends service worker — offline shell + lite cache (v5) */
+const CACHE = 'elemental-legends-v5';
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const shell = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './og.jpg', './fonts/cairo-arabic.woff2'];
+    await Promise.allSettled(shell.map(u => cache.add(u)));
+    try {
+      const html = await (await fetch('./index.html')).text();
+      const assets = [...html.matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)].map(m => './' + m[1].replace(/^\//, ''));
+      await Promise.allSettled(assets.map(u => cache.add(u)));
+    } catch { /* shell still cached */ }
+    await self.skipWaiting();
+  })());
+});
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const immutable = /\/models\/|\/fonts\/|\/assets\//.test(url.pathname);
+  const immutable = /\/models\/|\/fonts\/|\/assets\/|icon-\d+\.png|og\.jpg/.test(url.pathname);
   if (immutable) {
     e.respondWith(caches.open(CACHE).then(async cache => {
       const hit = await cache.match(e.request);
@@ -22,5 +34,5 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(e.request).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;
-  }).catch(() => caches.match(e.request)));
+  }).catch(async () => (await caches.match(e.request)) || caches.match('./index.html')));
 });
