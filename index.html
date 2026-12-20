@@ -80,9 +80,11 @@ body.reduceFlash #heroEmblem,body.reduceFlash #heroEmblem .spinSlow{animation:no
 #title .orn i{height:2px;width:74px;background:linear-gradient(90deg,transparent,#ffd54f);border-radius:2px}
 #title .orn i:last-child{background:linear-gradient(90deg,#ffd54f,transparent)}
 #title .orn b{width:9px;height:9px;background:#ffd54f;transform:rotate(45deg);box-shadow:0 0 12px #ffd54f}
-#cards{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;width:100%;max-width:880px}
-.card{width:clamp(132px,21vw,196px);background:linear-gradient(165deg,rgba(24,30,58,.82),rgba(8,11,26,.86));border:2px solid rgba(255,255,255,.16);border-top:4px solid var(--c);border-radius:20px;padding:12px 11px 10px;cursor:pointer;text-align:center;backdrop-filter:blur(10px);transition:transform .18s,border-color .18s,box-shadow .18s;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+#cards{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;width:100%;max-width:1040px}
+.card{width:clamp(118px,17.5vw,178px);background:linear-gradient(165deg,rgba(24,30,58,.82),rgba(8,11,26,.86));border:2px solid rgba(255,255,255,.16);border-top:4px solid var(--c);border-radius:20px;padding:12px 11px 10px;cursor:pointer;text-align:center;backdrop-filter:blur(10px);transition:transform .18s,border-color .18s,box-shadow .18s;box-shadow:0 14px 34px rgba(0,0,0,.45)}
 .card:hover{transform:translateY(-3px)}
+.card.locked{filter:grayscale(.75) brightness(.72);border-style:dashed}
+.card.locked .emblem{box-shadow:none}
 .card.sel{border-color:var(--c);box-shadow:0 0 30px var(--c),0 18px 40px rgba(0,0,0,.55),inset 0 0 24px rgba(255,255,255,.07);transform:translateY(-7px) scale(1.045)}
 .card .emblem{width:62px;height:62px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.22),rgba(0,0,0,.35));border:2px solid var(--c);box-shadow:0 0 18px var(--c)}
 .card svg{width:38px;height:38px}
@@ -597,7 +599,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
     <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button></div>
     <div id="chapterInfo"></div>
@@ -609,6 +611,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
       <button data-v="earth"><i class="mapDot" style="background:linear-gradient(135deg,#a1887f,#33691e)"></i>الأرض</button>
       <button data-v="fire"><i class="mapDot" style="background:linear-gradient(135deg,#ff7043,#7f0000)"></i>النار</button>
       <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
+      <button data-v="spirit"><i class="mapDot" style="background:linear-gradient(135deg,#b388ff,#64ffda)"></i>الروح</button>
     </div>
     <span class="optlabel">الساحة</span>
     <div class="pillgroup" id="arenaGroup">
