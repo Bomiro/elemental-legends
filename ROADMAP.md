@@ -188,3 +188,15 @@ shadow; no new draw calls), guided first fight onboarding (move/light/
 block/special, skippable, once). Still gated: 2v2 (controls verdict),
 real online leaderboard (backend decision), real two-phone online test,
 Amine's verdicts on lag/quality/text/sound/fullscreen.
+
+## Round 18 — shipped v2.8.0 (2026-12-20)
+Story chapter 4 epilogue «ما بعد التوازن» (spirit guardian + rematch
+masters + echo-modifier boss rematch, title «حارس ما بعد التوازن» +
+first-clear reward), 10th arena «وادي الرياح الحمراء» (sunset canyon,
+wind-arch landmark, air/fire synergy, telegraphed gusts), save
+export/import/reset (checksummed EL18- code + JSON file, local only),
+colorblind palettes + high-contrast HUD + larger damage numbers +
+reduce-motion, per-element fighter barks (exertion/hurt/victory, own
+volume + captions toggle, cooldowns). Still gated: 2v2 (controls
+verdict), real online leaderboard (backend decision), real two-phone
+online test, Amine's verdicts on lag/quality/text/sound/fullscreen.
