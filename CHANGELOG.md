@@ -1,5 +1,46 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.1.0 — Round 11 (2026-12-20): endings, replay ghost, 2 arenas, outfits, photo upgrade
+- **Arcade endings:** finishing the story ladder with each element now plays
+  an original Arabic ending sequence (3 illustrated cards per element —
+  emblem, gradient composition, earned title, match stats, progress dots),
+  skippable, then the victory screen. Endings seen (x/4) persist in the
+  profile and show in the stats screen.
+- **Replay ghost:** state-lite ring buffer (15 Hz positions/facing/HP/anim
+  names, ~50 s cap, no video files) records every round. «إعادة لحظة الحسم»
+  on the end screen replays the final seconds/KO with a cinematic orbit +
+  push-in camera, slow-motion toggle and restart; training keeps the
+  best-combo clip («إعادة أفضل كومبو» in the training bar) and restores
+  positions on exit.
+- **Two new arenas (9 total):** «مكتبة الرمال» desert library ruins —
+  sand overlay, dunes, broken columns, bookshelves with instanced book
+  spines (1 draw call), giant open-book monument, floating pages, sand
+  weather, earth+air synergy; «شلالات القمر» moonlit waterfall — twin
+  falls + mist, moon glint pool, wet rocks, glowing plants, firefly orbs,
+  light rain, water synergy. Both: full collision (shared crates/platforms),
+  destructibles, per-arena grade/fog/rim, soundscapes, select cards, in the
+  random + daily pools; explorer achievement now 9 arenas.
+- **Outfit colorways:** per-element alternate outfits unlockable by mastery
+  (dawn colorway at mastery 2, legend colorway at mastery 5 — e.g. water
+  «فجر الشلال»/«أسطورة المدّ»), selectable in select next to auras,
+  persisted with validation, distinct denser gold-thread cloth trim texture.
+- **Character polish:** warmer skin subsurface-ish glow, hair sheen with
+  faint element tint, wet eye shine, per-element accessories (water droplet
+  circlet, earth stone shoulder guards, fire ember crest, air side fins;
+  gold when wearing a colorway), idle breathing + weight-shift micro-motion,
+  scarf cloth physics-lite (travelling segment wave, speed-reactive).
+- **Photo mode upgrade:** free camera orbit (drag), pinch/wheel zoom,
+  gentle auto-orbit until touched, 6 element grade filters (طبيعي/ماء/أرض/
+  نار/هواء/ليل) applied live and baked into the capture, «التقط PNG»
+  downloads a full-resolution PNG, clean UI (only the photo bar), exit
+  returns to pause. (Before: fixed slow orbit, tap anywhere exited.)
+- Service worker v12. Lock-on, FF buttons + drag layout, gamepad, v1.9
+  quality, hero/SFX/text-off-opponent, VS/reactions/personalities/XP,
+  2P/training/tech/boss/mastery, online lobby/TURN/sync untouched.
+  2v2 still gated on Amine's controls verdict. Honest limits: replay is
+  state-lite (no projectiles/effects re-simulation, anim names only);
+  endings are illustrated cards, not cutscene video.
+
 ## v2.0.0 — Round 10 (2026-12-20): online 1v1 room-code (experimental)
 - **«أونلاين» mode:** create a room → 6-char code + invite link
   (`?room=CODE`, copy/share buttons); join by code or pasted link (invite
