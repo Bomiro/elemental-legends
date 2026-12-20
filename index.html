@@ -420,6 +420,67 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
   #replayBar button,#photoBar button{font-size:12.5px;padding:7px 12px}
   #replayLabel,#photoLabel{font-size:12.5px;width:100%;text-align:center}
 }
+
+/* ===== Round 12: minimal fight text (Amine repeat complaint) =====
+   Default مصغّرة: ONE slim line at the very top edge, tiny, transparent,
+   never stacked over the opponent. كاملة = old look. مخفية = health only. */
+body.fightText-minimal #topBar{top:calc(4px + env(safe-area-inset-top));left:8px;right:8px;gap:8px}
+body.fightText-minimal .fighterHud .name{font-size:11px;gap:5px}
+body.fightText-minimal .portrait{width:20px;height:20px;flex-basis:20px;border-width:1.5px}
+body.fightText-minimal .portrait svg{width:13px;height:13px}
+body.fightText-minimal .hpWrap{height:12px;margin-top:2px;border-width:1.5px}
+body.fightText-minimal .miniWrap{height:5px;margin-top:2px}
+body.fightText-minimal .pips{margin-top:2px}.fighterHud .pip{width:9px;height:9px}
+body.fightText-minimal #timer{font-size:19px}body.fightText-minimal #timerBox{min-width:40px}
+body.fightText-minimal #roundLabel{font-size:9.5px}
+body.fightText-minimal #announce{top:calc(52px + env(safe-area-inset-top));font-size:11.5px;font-weight:800;background:rgba(8,11,26,.34);border:0;padding:1px 12px 2px;backdrop-filter:none;opacity:0}
+body.fightText-minimal #announce.show{opacity:.92}
+body.fightText-minimal #announce.big{top:24%;font-size:clamp(38px,9vw,80px);background:none;padding:0}
+body.fightText-minimal #comboPrompt{top:calc(52px + env(safe-area-inset-top));font-size:11.5px;background:rgba(8,11,26,.34);border:0;padding:1px 12px 2px;backdrop-filter:none}
+body.fightText-minimal #combo{top:calc(76px + env(safe-area-inset-top));right:8px;background:none;border:0;backdrop-filter:none;padding:0;text-align:right}
+body.fightText-minimal #combo .n{display:inline;font-size:15px}
+body.fightText-minimal #combo .t{display:inline;font-size:10px;margin-inline-start:4px}
+body.fightText-minimal #combo #comboDmg{display:none}
+body.fightText-minimal .dmg{opacity:.8;animation-duration:.5s}
+body.fightText-minimal #sysBtns{top:calc(56px + env(safe-area-inset-top));left:8px}
+body.fightText-minimal .sysBtn{width:32px;height:32px;opacity:.75}
+body.fightText-minimal #skillHint{display:none}
+body.fightText-hidden #announce,body.fightText-hidden #comboPrompt,body.fightText-hidden #combo,
+body.fightText-hidden #dmgLayer,body.fightText-hidden #skillHint,body.fightText-hidden #pingHud,
+body.fightText-hidden #timerBox,body.fightText-hidden #caption{display:none!important}
+body.fightText-hidden #topBar{top:calc(4px + env(safe-area-inset-top))}
+body.fightText-hidden .fighterHud .name{font-size:11px}
+body.fightText-hidden .portrait{width:20px;height:20px;flex-basis:20px}
+body.fightText-hidden .hpWrap{height:12px}
+body.fightText-hidden #sysBtns{top:calc(52px + env(safe-area-inset-top))}
+body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
+@media (max-height:560px){
+  body.fightText-minimal #announce,body.fightText-minimal #comboPrompt{top:calc(48px + env(safe-area-inset-top))}
+  body.fightText-minimal #combo{top:calc(70px + env(safe-area-inset-top))}
+  body.fightText-minimal #sysBtns{top:calc(50px + env(safe-area-inset-top))}
+}
+/* announcer caption (accessibility): slim line above bottom controls */
+#caption{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:46;background:rgba(0,0,0,.62);color:#fff;font-size:13px;font-weight:800;padding:3px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap;max-width:94vw}
+#caption.show{opacity:1}
+@media (pointer:coarse){#caption{bottom:calc(196px + env(safe-area-inset-bottom))}}
+@media (pointer:coarse) and (max-height:560px){#caption{bottom:calc(10px + env(safe-area-inset-bottom));font-size:12px}}
+/* missions + chapter + boons (Round 12) */
+#missionsPanel{width:min(620px,94vw);background:rgba(8,11,26,.58);border:1px solid rgba(255,213,79,.45);border-radius:16px;padding:8px 14px 10px;margin-top:8px;backdrop-filter:blur(5px)}
+#missionsPanel .mHead{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:14px;color:#ffd54f}
+#missionsPanel .mStreak{font-size:12px;color:#ffab40}
+.mission{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;padding:4px 2px;border-top:1px solid rgba(255,255,255,.1)}
+.mission .mBar{flex:0 0 92px;height:7px;background:rgba(255,255,255,.16);border-radius:99px;overflow:hidden}
+.mission .mBar i{display:block;height:100%;background:linear-gradient(90deg,#ffd54f,#ff8a65);border-radius:99px}
+.mission.done{opacity:.75}.mission.done .mTxt{color:#a5d6a7}
+.mission .mRew{font-size:11px;opacity:.85;white-space:nowrap}
+#heroMissions{font-size:12.5px;font-weight:800;color:#ffe0b2;text-shadow:0 2px 8px #000;background:rgba(8,11,26,.45);padding:3px 16px;border-radius:999px}
+#chapterInfo{font-size:12px;opacity:.9;text-align:center;max-width:94vw}
+.boonGrid{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.boon{width:min(168px,42vw);background:linear-gradient(180deg,rgba(38,44,84,.92),rgba(10,13,32,.94));border:1.5px solid rgba(255,213,79,.65);border-radius:16px;color:#fff;padding:14px 10px;cursor:pointer;font-family:inherit;text-align:center}
+.boon svg{width:34px;height:34px}.boon b{display:block;font-size:16px;margin:6px 0 3px}.boon span{font-size:12px;opacity:.88;line-height:1.6}
+.boon:active{transform:scale(.97)}
+.elShape{font-size:.92em;margin-inline-end:2px}
+.pillgroup button{min-height:40px}.shareBtn{min-height:44px}.sysBtn{min-width:40px;min-height:40px}body.fightText-minimal .sysBtn,body.fightText-hidden .sysBtn{width:40px;height:40px}
 </style>
 </head>
 <body>
@@ -428,6 +489,7 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
 <div id="flash"></div>
 <div id="dmgVignette"></div>
 <div id="toast"></div>
+<div id="caption" aria-live="polite"></div>
 <div id="fpsCounter" class="hidden">FPS --</div>
 <button id="updateBanner" class="hidden">يوجد تحديث جديد — اضغط لإعادة التحميل</button>
 
@@ -475,6 +537,7 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
   <div id="heroChips"><span>9 ساحات أسطورية</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
+  <div id="heroMissions"></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
 </div>
 
@@ -484,6 +547,7 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
   <div class="profileBar" id="profileBar"><div class="lvl" id="selLvl">1</div><div class="pinfo"><div class="ptitle" id="selPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="selXp"></div></div></div></div>
   <div id="winsLine"></div>
   <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
+  <div id="missionsPanel"><div class="mHead"><span>مهام اليوم والتحدي الأسبوعي</span><span class="mStreak" id="missionStreak"></span></div><div id="missionsList"></div></div>
   <div id="cards"></div>
   <div id="advantage">دورة الأفضلية (+25% ضرر): ماء ← نار ← هواء ← أرض ← ماء</div>
   <div id="options">
@@ -493,6 +557,9 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
     </div>
     <span class="optlabel">النمط</span>
     <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
+    <span class="optlabel" id="chapterLabel">فصل القصة</span>
+    <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button></div>
+    <div id="chapterInfo"></div>
     <span class="optlabel" id="oppLabel">الخصم</span>
     <div class="pillgroup" id="opponentGroup">
       <button data-v="random" class="on">عشوائي</button>
@@ -630,6 +697,12 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
     <div class="setRow"><span>توهّج سينمائي (Bloom)</span><button class="toggle on" id="setBloom" aria-label="التوهج"></button></div>
     <div class="setRow"><span>أجواء الساحة (شلال/حمم/رياح)</span><input type="range" id="setAmbient" min="0" max="100" step="5"><span class="val" id="valAmbient"></span></div>
     <div class="setRow"><span>تقليل الومضات</span><button class="toggle" id="setReduceFlash" aria-label="تقليل الومضات"></button></div>
+    <div class="setRow"><span>نصوص القتال (حتى لا تغطي الخصم)</span><button class="ghostBtn" id="setFightText" style="padding:7px 18px">مصغّرة</button></div>
+    <div class="setRow"><span>ترجمة صوت المذيع</span><button class="toggle on" id="setCaptions" aria-label="ترجمة المذيع"></button></div>
+    <div class="setRow"><span>الصدّ بالضغط المطوّل (بدل التبديل)</span><button class="toggle on" id="setBlockHold" aria-label="صد مطول"></button></div>
+    <div class="setRow"><span>اهتزاز الشاشة</span><input type="range" id="setShake" min="0" max="100" step="10"><span class="val" id="valShake"></span></div>
+    <div class="setRow"><span>شدة الومضات</span><input type="range" id="setFlash" min="0" max="100" step="10"><span class="val" id="valFlash"></span></div>
+    <div class="setRow"><span>مؤشرات العناصر بالأشكال والأسماء</span><button class="toggle on" id="setShapes" aria-label="مؤشرات بالأشكال"></button></div>
     <div class="setRow"><span>نص HUD أكبر</span><button class="toggle" id="setBigHud" aria-label="نص أكبر"></button></div>
     <div class="setRow"><span>عداد FPS</span><button class="toggle" id="setFps" aria-label="عداد الإطارات"></button></div>
     <div class="setRow"><span>جودة الرسوميات</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
@@ -706,6 +779,14 @@ body.replaying #touch,body.replaying #trainBar,body.replaying #skillHint{opacity
   <div class="vsSide e" id="vsSideE"><div class="vsEmblem" id="vsEmblemE"></div><div class="vsName" id="vsNameE"></div><div class="vsRole" id="vsRoleE"></div></div>
   <div id="vsBadge">VS</div>
   <div id="vsBottom"><div id="vsArena"></div><div id="vsSub"></div><span id="vsSkip">انقر للتخطي</span></div>
+</div>
+
+<div id="boonOverlay" class="overlay hidden">
+  <div class="panel" style="width:min(600px,94vw);text-align:center">
+    <h2 id="boonTitle">اختر نعمة للموجة التالية</h2>
+    <p id="boonSub" style="margin-top:6px"></p>
+    <div class="boonGrid" id="boonGrid"></div>
+  </div>
 </div>
 
 <div id="statsOverlay" class="overlay hidden">
