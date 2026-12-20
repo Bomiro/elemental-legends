@@ -12,6 +12,9 @@
 - Animations: Ara 3D Gen built-in motion clips (idle, walk, run, strafe, jump, dodge,
   punch, punch combo, roundhouse kick, block, hit, knockdown, death, get up, push, throw, cheer).
 
+## Font
+- **Cairo** (Arabic subset woff2, self-hosted in `public/fonts/`) — SIL Open Font License 1.1, via Google Fonts.
+
 ## Engine
 - Three.js (MIT), Vite (MIT), TypeScript (Apache-2.0).
 
