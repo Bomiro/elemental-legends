@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= Config ================= */
-const GAME_VERSION = '3.0.0'; // Round 20 milestone
+const GAME_VERSION = '3.1.0'; // Round 21
 const BOOT_AT = performance.now();
 type ElementId = 'water' | 'earth' | 'fire' | 'air' | 'spirit';
 /* Round 15: fifth playable element «الروح» (unlockable). CORE_ELS are the
@@ -58,9 +58,10 @@ interface Settings { btnScale: number; btnOpacity: number; camSens: number; musi
   fightText: 'minimal' | 'full' | 'hidden'; fsLandscape: boolean; captions: boolean; blockHold: boolean; shakeAmt: number; flashAmt: number; shapes: boolean; audioMixV: number;
   /* Round 18 readability + fighter voice */
   colorMode: 'normal' | 'deuter' | 'protan' | 'tritan'; highContrast: boolean; bigDmg: boolean; reduceMotion: boolean; voiceVol: number; barkCaptions: boolean;
-  /* Round 19 battery/thermal saver preset */ batterySaver: boolean }
+  /* Round 19 battery/thermal saver preset */ batterySaver: boolean;
+  /* Round 21 haptics depth */ hapticAmt: number }
 const settings: Settings = Object.assign(
-  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2, colorMode: 'normal', highContrast: false, bigDmg: false, reduceMotion: false, voiceVol: 0.8, barkCaptions: true, batterySaver: false },
+  { btnScale: 1.15, btnOpacity: 0.94, camSens: 1, music: 0.45, sfx: 1, ambient: 0.5, lockOn: true, bloom: true, reduceFlash: false, bigHud: false, showFps: false, padDeadzone: 0.18, padVibrate: true, layout: {}, tutorialSeen: false, qualityMode: 'auto', fpsCap30: false, fightText: 'minimal', fsLandscape: true, captions: true, blockHold: true, shakeAmt: 1, flashAmt: 1, shapes: true, audioMixV: 2, colorMode: 'normal', highContrast: false, bigDmg: false, reduceMotion: false, voiceVol: 0.8, barkCaptions: true, batterySaver: false, hapticAmt: 1 },
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
@@ -102,6 +103,7 @@ const elCss = (el: ElementId) => EL_PALETTES[settings.colorMode]?.[el] ?? ELEMEN
   settings.voiceVol = num(settings.voiceVol, 0, 1, 0.8);
   settings.barkCaptions = settings.barkCaptions !== false;
   settings.batterySaver = !!settings.batterySaver;
+  settings.hapticAmt = num(settings.hapticAmt, 0, 1, 1);
 }
 
 
@@ -1648,6 +1650,7 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
           if (skinVariant === 6) { c.color.set(0x1a1a3e).lerp(new THREE.Color(0xffd54f), 0.3); c.emissive = new THREE.Color(0xffb300); c.emissiveIntensity = 0.62; }
           if (skinVariant === 8) { c.color.set(OUTFIT_COLS[def.id][0]).lerp(new THREE.Color(0xffffff), 0.38); c.emissive = new THREE.Color(OUTFIT_COLS[def.id][0]); c.emissiveIntensity = 0.34; }
           if (skinVariant === 9) { c.color.set(OUTFIT_COLS[def.id][1]).lerp(new THREE.Color(0xffd54f), 0.2); c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.36; }
+          if (skinVariant === 10) { c.color.set(0xe8f4fc).lerp(new THREE.Color(col), 0.3); c.emissive = new THREE.Color(0x81d4fa); c.emissiveIntensity = 0.45; }
           if (collect) collect.cloth.push({ m: c, base: c.color.clone() });
           if (custom.accent > 0) { c.color.lerp(new THREE.Color(ACCENT_COLS[custom.accent].hex), 0.48); c.emissive = new THREE.Color(ACCENT_COLS[custom.accent].hex); c.emissiveIntensity = Math.max(c.emissiveIntensity, 0.3); }
           break;
@@ -3656,7 +3659,7 @@ function exportSaveCode(): string {
   const data: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith('el-')) data[k] = localStorage.getItem(k) ?? '';
+    if (k && k.startsWith('el-') && k !== 'el-profiles-v1') data[k] = localStorage.getItem(k) ?? '';
   }
   const body = JSON.stringify({ v: 18, at: new Date().toISOString(), data });
   return 'EL18-' + saveChecksum(body) + '-' + btoa(unescape(encodeURIComponent(body)));
@@ -3679,7 +3682,7 @@ function parseSaveCode(code: string): Record<string, string> | null {
 }
 function applySaveData(data: Record<string, string>) {
   const old: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('el-')) old.push(k); }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('el-') && k !== 'el-profiles-v1') old.push(k); }
   old.forEach(k => localStorage.removeItem(k));
   for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
 }
@@ -3772,6 +3775,7 @@ function recordMatchEnd(won: boolean): string {
   if (won && mode !== 'versus') { missionEvent('winAny'); missionEvent('winEl', 1, playerEl); if (mode === 'daily') missionEvent('dailyWin'); }
   missionEvent('combo', matchStats.maxCombo, playerEl, true);
   const rankMsg = awardRank(won);
+  winterMatchEnd(won); if (mode === 'online') recordRecentOpp(online.code, online.oppEl, won ? 'فزت' : 'خسرت');
   recordHistory(won);
   saveReplayHighlight(won);
   let weeklyMsg = '';
@@ -4126,6 +4130,7 @@ function rollMissionsIfNeeded() {
   if (changed) saveMissions();
 }
 function missionEvent(kind: MissionKind, amount = 1, el?: ElementId, isMax = false) {
+  if (kind === 'subBend') winterProgress('sub', amount);
   rollMissionsIfNeeded();
   let dirty = false;
   for (const m of dailyMissions()) {
@@ -4424,9 +4429,16 @@ function damageNumber(worldPos: THREE.Vector3, amount: number, colorCss: string,
   $('dmgLayer').appendChild(d);
   setTimeout(() => d.remove(), settings.fightText === 'minimal' ? 520 : 880);
 }
-function vibrate(ms: number) {
-  try { navigator.vibrate?.(ms); } catch { /* ignore */ }
-  padRumble(ms);
+function vibrate(ms: number | number[]) {
+  const amt = settings.hapticAmt;
+  if (amt <= 0) return;
+  const pat = (Array.isArray(ms) ? ms : [ms]).map((v, i) => i % 2 ? v : Math.max(4, Math.round(v * amt)));
+  try { navigator.vibrate?.(pat); } catch { /* ignore */ }
+  padRumble(Math.min(220, pat.reduce((a, b) => a + b, 0)));
+}
+/* Round 21 haptic patterns per event weight (intensity slider scales them) */
+function haptic(kind: 'light' | 'heavy' | 'block' | 'parry' | 'ko' | 'ult' | 'tap') {
+  vibrate({ light: [22], heavy: [55, 30, 40], block: [16, 24, 16], parry: [12, 20, 34], ko: [90, 50, 90, 50, 140], ult: [40, 30, 60, 30, 90], tap: [8] }[kind]);
 }
 let toastTimer = 0;
 const deferredToasts: { msg: string; ms: number }[] = [];
@@ -4479,6 +4491,7 @@ function queueAction(action: ActionName) {
   if (isOnlineGuest()) { onlineSendAction(action); return; }
   /* Defensive tech intercepts first: throw-break / wake-up / air-tech */
   if (phase === 'fight' && player && enemy && tryDefensiveTech(player, enemy, action)) return;
+  labRecord(action);
   inputBuffer.push({ action, at: performance.now() / 1000 });
   if (inputBuffer.length > 4) inputBuffer.shift();
   processInputBuffer();
@@ -4750,7 +4763,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     target.energy = clamp(target.energy + 18, 0, 100);
     target.stamina = clamp(target.stamina + 30, 0, 100);
     if (target.isPlayer) {
-      vibrate(35); slowmo = 0.45; slowmoTimer = Math.max(slowmoTimer, 0.45);
+      haptic('parry'); slowmo = 0.45; slowmoTimer = Math.max(slowmoTimer, 0.45);
       lifeStats.parries++; saveLifeStats(); if (lifeStats.parries >= 10) unlockAchievement('parryMaster');
       missionEvent('parry'); trialEvent('parry');
     }
@@ -4914,7 +4927,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   spawnParticles(target.chestPos(), attacker.def.color, opts.heavy ? 30 : 16, opts.heavy ? 6 : 4.2, 0.65, 3.4, -5);
   if (opts.heavy) { hitstop = Math.max(hitstop, 0.075); shake = Math.max(shake, 0.5); }
   else shake = Math.max(shake, 0.16);
-  if (target.isPlayer) vibrate(opts.heavy ? 70 : 30);
+  if (target.isPlayer) haptic(blocked ? 'block' : opts.heavy ? 'heavy' : 'light');
   updateHUD();
   if (target.hp <= 0) onKO(target, attacker);
 }
@@ -5343,7 +5356,7 @@ function castFusion(f: Fighter, foe: Fighter) {
   f.play('cheer', false, 0.8);
   audio.play('ultSurge', { pan: panOf(f) }); flashScreen(0.55); shake = Math.max(shake, 0.75);
   fovKick = settings.reduceFlash ? 3 : 10;
-  if (f.isPlayer) { slowmo = 0.32; slowmoTimer = 0.9; vibrate(110); trainInfo.lastMove = name; }
+  if (f.isPlayer) { slowmo = 0.32; slowmoTimer = 0.9; haptic('ult'); trainInfo.lastMove = name; }
   announce(`اندماج: ${name}!`, 1500, '#ffd54f', true);
   spawnRing(f.pos(), f.def.color, 9, 0.95, 0.2);
   spawnRing(f.pos(), foe.def.color, 12, 1.2, 0.35);
@@ -5389,7 +5402,7 @@ function castUltimate(f: Fighter, foe: Fighter, allowFusion = true) {
   bark(f, 'exert', true);
   f.play('cheer', false, 0.85);
   audio.play('ultSurge', { pan: panOf(f) }); flashScreen(0.5); shake = Math.max(shake, 0.65); fovKick = settings.reduceFlash ? 3 : 9;
-  if (f.isPlayer) { slowmo = 0.35; slowmoTimer = 0.85; vibrate(90); }
+  if (f.isPlayer) { slowmo = 0.35; slowmoTimer = 0.85; haptic('ult'); }
   announce(f.def.id === 'spirit' ? (f.isPlayer ? 'تجلي الروح!' : 'تجلي روح الخصم!') : f.isPlayer ? 'حالة الأفاتار!' : 'الخصم في حالة الأفاتار!', 1300, '#b3e5fc');
   spawnRing(f.pos(), 0xffffff, 8, 0.9, 0.2);
   spawnRing(f.pos(), f.def.color, 11, 1.15, 0.35);
@@ -5511,7 +5524,7 @@ function onKO(loser: Fighter, winner: Fighter) {
     loser.dead = true; loser.play('death', false, 0.92);
     slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
     flashScreen(0.4); audio.play('koBoom', { pan: panOf(loser) });
-    announcer('المذيع: الضربة القاضية!', 'annKO');
+    announcer('المذيع: الضربة القاضية!', 'annKO'); haptic('ko');
     spawnRing(loser.pos(), 0xffd54f, 10, 1, 0.25);
     spawnParticles(loser.chestPos(), 0xffd54f, 90, 7, 1.2, 6, -4);
     winsP = 2; phase = 'roundEnd'; phaseTimer = 2.8;
@@ -6363,7 +6376,7 @@ async function startMatchInner() {
     enemy.loadSub = Math.random() < 0.55 ? 'B' : 'A';
   } else { enemy.loadSpec = 'A'; enemy.loadSub = 'A'; }
   if (demoMode) { player.loadSpec = Math.random() < 0.5 ? 'B' : 'A'; enemy.loadSub = Math.random() < 0.5 ? 'B' : 'A'; }
-  player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : ELEMENTS[playerEl].color;
+  player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : skinVariant === 10 ? 0xb3e5fc : ELEMENTS[playerEl].color;
   bossPhase2 = false; bossPhase3 = false;
   await Promise.all([player.load(skinVariant, cosmetics[playerEl]), enemy.load(mode === 'story' && ladderStage >= 3 ? 2 : mode === 'survival' ? Math.min(9, Math.floor((survivalWave - 1) / 3)) : 0, mode === 'online' ? online.oppCosmetic : defaultCosmetic()),
     ...(mode === 'coop' && ally ? [ally.load(0, cosmetics[allyEl])] : [])]);
@@ -6548,6 +6561,7 @@ function updateWeather(dt: number) {
     weather.accum = Math.max(0, weather.accum - dt * 0.05);
     for (const d of accumDiscs) d.visible = weather.accum > 0.03;
   }
+  winterSnowTick(dt); // Round 21: snow variant overrides accumulation discs
 }
 /* ================= Local tournament bracket (Round 14) =================
    4/8 entrants, single elimination. AI kind: Amine + AI masters (AI-vs-AI
@@ -8833,6 +8847,7 @@ function maybeStartOnline() {
   beginOnlineMatch();
 }
 function beginOnlineMatch() {
+  recordRecentOpp(online.code, online.oppEl, '');
   void enterMatchFullscreen();
   online.started = true;
   online.endShown = false;
@@ -9717,6 +9732,10 @@ function applySettings() {
   $('setFpsCap').classList.toggle('on', settings.fpsCap30);
   document.getElementById('setBattery')?.classList.toggle('on', settings.batterySaver);
   $('setFsLandscape')?.classList.toggle('on', settings.fsLandscape);
+  const hv = document.getElementById('setHaptic') as HTMLInputElement | null;
+  if (hv) hv.value = String(Math.round(settings.hapticAmt * 100));
+  const hval = document.getElementById('valHaptic');
+  if (hval) hval.textContent = settings.hapticAmt <= 0 ? 'مطفأ' : Math.round(settings.hapticAmt * 100) + '%';
   /* Round 12 accessibility + fight-text mode */
   document.body.classList.toggle('fightText-minimal', settings.fightText === 'minimal');
   document.body.classList.toggle('fightText-hidden', settings.fightText === 'hidden');
@@ -9793,6 +9812,8 @@ function wireSettings() {
   $('setBarkCaptions')?.addEventListener('click', () => { settings.barkCaptions = !settings.barkCaptions; applySettings(); saveSettings(); if (settings.barkCaptions && player) bark(player, 'exert', true); });
   slider('setVoiceVol', v => { settings.voiceVol = v; audio.ensure(); });
   slider('setShake', v => { settings.shakeAmt = v; });
+  slider('setHaptic', v => { settings.hapticAmt = v; });
+  document.getElementById('setHaptic')?.addEventListener('change', () => haptic('heavy'));
   slider('setFlash', v => { settings.flashAmt = v; });
   $('setPadDead').addEventListener('input', e => { settings.padDeadzone = parseInt((e.target as HTMLInputElement).value, 10) / 100; applySettings(); saveSettings(); });
   $('setPadVib').addEventListener('click', () => { settings.padVibrate = !settings.padVibrate; applySettings(); saveSettings(); if (settings.padVibrate) padRumble(90); });
@@ -9970,7 +9991,7 @@ pillGroup('skinGroup', v => {
   const sv = parseInt(saved.skinVariant || '0', 10);
   const bestMastery = Math.max(...ALL_ELS.map(e => masteryLevelOf(profile.mastery[e] || 0)));
   const myMastery = masteryLevelOf(profile.mastery[playerEl] || 0);
-  if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv]) || (sv === 6 && profileLevel() >= 5) || (sv === 7 && bestMastery >= 3) || (sv === 8 && myMastery >= 2) || (sv === 9 && myMastery >= 5)) skinVariant = sv;
+  if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv]) || (sv === 6 && profileLevel() >= 5) || (sv === 7 && bestMastery >= 3) || (sv === 8 && myMastery >= 2) || (sv === 9 && myMastery >= 5) || (sv === 10 && winterReward())) skinVariant = sv;
   const mark = (groupId: string, v: string) => {
     $(groupId).querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === v));
   };
@@ -9997,6 +10018,367 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     }).catch(() => undefined);
   });
 }
+
+
+/* ================= Round 21: profiles / frame lab / winter / online lobby / haptics =================
+   1) Three local save profiles: each slot snapshots every el-* key (except
+      the profiles meta itself); switching saves the live snapshot into the
+      active slot, applies the target slot and reloads — total isolation of
+      progress/rank/history/settings per profile, no engine changes.
+   2) Training frame-data lab + dummy record/playback + hitbox view.
+   3) Winter seasonal event (Dec–Jan) with missions and a kept reward.
+   4) Online lobby quality: recent opponents, last-room reuse, ICE
+      pre-check. Spectator link skipped honestly: the host-authoritative
+      protocol carries exactly one peer connection; a read-only spectator
+      needs a multi-connection host + snapshot fan-out redesign that risks
+      the proven 1v1 path — noted in the lobby UI instead of faking it.
+   5) Haptic patterns per event weight + intensity (in vibrate/haptic). */
+
+/* ---- 1. Local profiles ---- */
+interface ProfileSlot { name: string; el: ElementId; data: Record<string, string> }
+interface ProfilesMeta { active: number; slots: ProfileSlot[] }
+function snapshotSave(): Record<string, string> {
+  const data: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('el-') && k !== 'el-profiles-v1') data[k] = localStorage.getItem(k) ?? '';
+  }
+  return data;
+}
+function loadProfilesMeta(): ProfilesMeta {
+  try {
+    const raw = JSON.parse(localStorage.getItem('el-profiles-v1') || 'null') as ProfilesMeta | null;
+    if (raw && Array.isArray(raw.slots) && raw.slots.length === 3)
+      return { active: clamp(raw.active | 0, 0, 2), slots: raw.slots.map((s, i) => ({ name: String(s?.name || `ملف ${i + 1}`).slice(0, 24), el: ALL_ELS.includes(s?.el) ? s.el : ALL_ELS[i], data: (s?.data && typeof s.data === 'object') ? s.data : {} })) };
+  } catch { /* fresh meta below */ }
+  return { active: 0, slots: [0, 1, 2].map(i => ({ name: `ملف ${i + 1}`, el: ALL_ELS[i], data: i === 0 ? snapshotSave() : {} })) };
+}
+const profilesMeta = loadProfilesMeta();
+function saveProfilesMeta() { try { localStorage.setItem('el-profiles-v1', JSON.stringify(profilesMeta)); } catch { /* quota: keep playing */ } }
+saveProfilesMeta();
+function slotLevel(slot: ProfileSlot, idx: number): number {
+  try {
+    const raw = idx === profilesMeta.active ? profile : JSON.parse(slot.data['el-profile-v1'] || '{}');
+    const xp = typeof raw.xp === 'number' ? raw.xp : 0;
+    return clamp(Math.floor(Math.sqrt(Math.max(0, xp) / 120)) + 1, 1, 30);
+  } catch { return 1; }
+}
+function switchProfile(idx: number) {
+  if (idx === profilesMeta.active) { toast('هذا هو ملفك الحالي', 2200); return; }
+  profilesMeta.slots[profilesMeta.active].data = snapshotSave();
+  profilesMeta.slots[profilesMeta.active].el = playerEl;
+  profilesMeta.active = idx;
+  saveProfilesMeta();
+  applySaveData(profilesMeta.slots[idx].data);
+  saveProfilesMeta(); // applySaveData preserves the meta key; rewrite for safety
+  toast(`التبديل إلى ${profilesMeta.slots[idx].name}…`, 2000);
+  setTimeout(() => location.reload(), 450);
+}
+function exportProfileCode(idx: number): string {
+  const data = idx === profilesMeta.active ? snapshotSave() : profilesMeta.slots[idx].data;
+  const body = JSON.stringify({ v: 18, at: new Date().toISOString(), data });
+  return 'EL18-' + saveChecksum(body) + '-' + btoa(unescape(encodeURIComponent(body)));
+}
+function renderProfiles() {
+  const box = document.getElementById('heroProfiles');
+  if (!box) return;
+  box.innerHTML = '<div class="hpHead">الملفات المحلية</div>' + profilesMeta.slots.map((s, i) => `
+    <div class="hpSlot${i === profilesMeta.active ? ' on' : ''}">
+      <span class="hpEmblem">${ICONS[s.el]}</span>
+      <span class="hpName">${s.name.replace(/[<>&"]/g, '')}</span>
+      <span class="hpLvl">مستوى ${slotLevel(s, i)}${i === profilesMeta.active ? ' • الحالي' : ''}</span>
+      <span class="hpBtns">
+        ${i !== profilesMeta.active ? `<button data-hp="switch" data-i="${i}">بدّل</button>` : ''}
+        <button data-hp="rename" data-i="${i}">الاسم</button>
+        <button data-hp="export" data-i="${i}">صدّر</button>
+        <button data-hp="import" data-i="${i}">استورد</button>
+        <button data-hp="delete" data-i="${i}" class="hpDanger">احذف</button>
+      </span>
+    </div>`).join('');
+  box.querySelectorAll('button[data-hp]').forEach(b => b.addEventListener('click', () => {
+    const i = parseInt((b as HTMLElement).dataset.i || '0', 10);
+    const act = (b as HTMLElement).dataset.hp;
+    if (act === 'switch') switchProfile(i);
+    else if (act === 'rename') {
+      const name = prompt('اسم الملف:', profilesMeta.slots[i].name);
+      if (name && name.trim()) { profilesMeta.slots[i].name = name.trim().slice(0, 24); saveProfilesMeta(); renderProfiles(); }
+    } else if (act === 'export') {
+      const code = exportProfileCode(i);
+      void navigator.clipboard?.writeText(code).then(() => toast(`نُسخ كود ${profilesMeta.slots[i].name} — احتفظ به`, 3600)).catch(() => prompt('انسخ كود الملف:', code));
+    } else if (act === 'import') {
+      const code = prompt(`الصق كود حفظ لاستيراده في ${profilesMeta.slots[i].name} (سيستبدل محتواه):`);
+      if (!code) return;
+      const data = parseSaveCode(code);
+      if (!data) { toast('كود غير صالح — تأكد أنك نسخته كاملاً', 4000); return; }
+      if (!confirm(`استيراد في ${profilesMeta.slots[i].name} سيستبدل تقدمه الحالي. متابعة؟`)) return;
+      profilesMeta.slots[i].data = data; saveProfilesMeta();
+      if (i === profilesMeta.active) { applySaveData(data); saveProfilesMeta(); setTimeout(() => location.reload(), 450); }
+      else { renderProfiles(); toast('تم الاستيراد في الملف', 3000); }
+    } else if (act === 'delete') {
+      if (!confirm(`حذف تقدم ${profilesMeta.slots[i].name} نهائياً؟`)) return;
+      profilesMeta.slots[i].data = {}; saveProfilesMeta();
+      if (i === profilesMeta.active) { applySaveData({}); saveProfilesMeta(); setTimeout(() => location.reload(), 450); }
+      else { renderProfiles(); toast('حُذف الملف', 3000); }
+    }
+  }));
+}
+
+/* ---- 2. Training frame-data lab ---- */
+interface FrameRow { move: string; startup: number; active: string; recovery: number; dmg: string; energy: string }
+function frameData(el: ElementId): FrameRow[] {
+  const lightDmg = { water: 7.5, earth: 10.5, fire: 9, air: 6.5, spirit: 8 }[el];
+  const lightCd = el === 'air' ? 25 : el === 'earth' ? 43 : 33;
+  const heavyDmg = { water: 13, earth: 17, fire: 16, air: '4.2×نبضات', spirit: 14 }[el];
+  return [
+    { move: `${ELEMENTS[el].lightName} (خفيف)`, startup: 9, active: 'قذيفة', recovery: lightCd, dmg: String(lightDmg), energy: '0' },
+    { move: 'لكمة/ركلة قريبة + إمساك ثالث', startup: 9, active: 'قريب', recovery: 14, dmg: '7.2 / 11.5', energy: '0' },
+    { move: `${ELEMENTS[el].heavyName} (قوي)`, startup: 30, active: 'واسع', recovery: 204, dmg: String(heavyDmg), energy: '18' },
+    { move: 'مهارة خاصة', startup: 27, active: 'حسب العنصر', recovery: 390, dmg: 'حسب العنصر', energy: '30 (24 تجهيز B)' },
+    { move: `${SUB[el].name} (خفيف+خفيف+خاص)`, startup: 33, active: 'حسب التسخير', recovery: 540, dmg: 'عالٍ + حالة', energy: '45 (38 تجهيز B)' },
+    { move: 'حالة الأفاتار / اندماج', startup: 75, active: '6 ثوانٍ', recovery: 75, dmg: 'تعزيز شامل', energy: '100' },
+    { move: 'صدّ / باري مثالي', startup: 1, active: 'مستمر', recovery: 0, dmg: '—', energy: '+18 عند الباري' },
+    { move: 'اندفاع / قفز', startup: 1, active: 'حركة', recovery: 12, dmg: '—', energy: 'تحمّل' },
+  ];
+}
+const lab = { recording: false, recAt: 0, seq: [] as { a: string; t: number }[], playing: false, hitboxes: false };
+function labRecord(action: string) {
+  if (!lab.recording || mode !== 'training') return;
+  lab.seq.push({ a: action, t: Math.round((performance.now() - lab.recAt)) });
+  renderLabStatus();
+}
+function labPlayback() {
+  if (lab.playing || !lab.seq.length || !player || !enemy || phase !== 'fight') { if (!lab.seq.length) toast('سجّل سلسلة أولاً', 2600); return; }
+  lab.playing = true; renderLabStatus();
+  const t0 = performance.now();
+  for (const step of lab.seq) {
+    setTimeout(() => {
+      if (!player || !enemy || phase !== 'fight') return;
+      if (step.a === 'light') castLight(enemy, player);
+      else if (step.a === 'heavy') castHeavy(enemy, player);
+      else if (step.a === 'special') castSpecial(enemy, player);
+      else if (step.a === 'jump') doJump(enemy);
+      else if (step.a === 'dash') doDash(enemy, player.pos().clone().sub(enemy.pos()).setY(0).normalize());
+      else if (step.a === 'block') { enemy.blocking = true; setTimeout(() => { if (enemy) enemy.blocking = false; }, 650); }
+    }, Math.max(0, step.t - (performance.now() - t0)));
+  }
+  const total = lab.seq[lab.seq.length - 1].t + 900;
+  setTimeout(() => { lab.playing = false; renderLabStatus(); }, total);
+}
+function renderLabStatus() {
+  const el = document.getElementById('labStatus');
+  if (el) el.textContent = lab.recording ? `يسجّل… ${lab.seq.length} حركة (العب حركاتك ثم أوقف)` : lab.playing ? 'الدمية تعيد سلسلتك…' : lab.seq.length ? `سلسلة مسجلة: ${lab.seq.length} حركة — شغّلها على الدمية` : 'لا سلسلة بعد — سجّل حركاتك والدمية تعيدها عليك';
+  const rb = document.getElementById('labRecBtn');
+  if (rb) rb.textContent = lab.recording ? 'أوقف التسجيل' : 'سجّل حركاتي';
+}
+/* Hitbox/hurtbox view (training only): hurtbox capsule + cast hitbox sphere */
+const labBoxes: THREE.Mesh[] = [];
+function ensureLabBoxes() {
+  if (labBoxes.length) return;
+  const hurt = new THREE.CylinderGeometry(0.55, 0.55, 1.8, 14, 1, true);
+  const hit = new THREE.SphereGeometry(0.85, 14, 10);
+  for (let i = 0; i < 2; i++) {
+    const h = new THREE.Mesh(hurt, new THREE.MeshBasicMaterial({ color: i ? 0xff5252 : 0x69f0ae, transparent: true, opacity: 0.22, depthWrite: false, wireframe: true }));
+    const s = new THREE.Mesh(hit, new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.35, depthWrite: false, wireframe: true }));
+    h.visible = s.visible = false; scene.add(h); scene.add(s); labBoxes.push(h, s);
+  }
+}
+setInterval(() => {
+  if (!lab.hitboxes || mode !== 'training' || !player || !enemy) { labBoxes.forEach(b => { b.visible = false; }); return; }
+  ensureLabBoxes();
+  [player, enemy].forEach((f, i) => {
+    const hurt = labBoxes[i * 2], hit = labBoxes[i * 2 + 1];
+    hurt.visible = true;
+    hurt.position.copy(f.pos()).y += 0.95;
+    hit.visible = f.castLock > 0.02;
+    hit.position.copy(f.handPos());
+  });
+}, 50);
+function renderFrameLab() {
+  const box = document.getElementById('frameLab');
+  if (!box) return;
+  const rows = frameData(playerEl).map(r => `<tr><td>${r.move}</td><td>${r.startup}</td><td>${r.active}</td><td>${r.recovery}</td><td>${r.dmg}</td><td>${r.energy}</td></tr>`).join('');
+  box.innerHTML = `<div style="font-weight:800;margin:10px 0 6px">مختبر الإطارات — ${ELEMENTS[playerEl].title} (إطار = 1/60 ثانية، قيم من كود اللعبة)</div>
+    <div style="overflow-x:auto"><table class="frameTable"><thead><tr><th>الحركة</th><th>بدء</th><th>نشاط</th><th>استرداد/تبريد</th><th>ضرر</th><th>طاقة</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div id="labStatus" style="margin:8px 0;font-size:13px;opacity:.9"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <button class="ghostBtn" id="labRecBtn">سجّل حركاتي</button>
+      <button class="ghostBtn" id="labPlayBtn">الدمية تعيدها</button>
+      <button class="ghostBtn" id="labClearBtn">امسح السلسلة</button>
+      <button class="ghostBtn" id="labBoxBtn">${lab.hitboxes ? 'إخفاء صناديق الضرب' : 'إظهار صناديق الضرب'}</button>
+    </div>`;
+  renderLabStatus();
+  $('labRecBtn').addEventListener('click', () => {
+    lab.recording = !lab.recording;
+    if (lab.recording) { lab.seq = []; lab.recAt = performance.now(); }
+    renderLabStatus();
+  });
+  $('labPlayBtn').addEventListener('click', labPlayback);
+  $('labClearBtn').addEventListener('click', () => { lab.seq = []; renderLabStatus(); });
+  $('labBoxBtn').addEventListener('click', () => { lab.hitboxes = !lab.hitboxes; renderFrameLab(); });
+}
+
+/* ---- 3. Winter seasonal event ---- */
+interface WinterStore { season: string; wins: number; subs: number; matches: number; rewarded: boolean; snow: boolean }
+const winterSeasonId = (d = new Date()) => d.getMonth() === 11 ? `winter-${d.getFullYear()}` : d.getMonth() === 0 ? `winter-${d.getFullYear() - 1}` : '';
+const winterActive = () => winterSeasonId() !== '';
+const winterStore: WinterStore = (() => {
+  let raw: Partial<WinterStore> = {};
+  try { raw = JSON.parse(localStorage.getItem('el-winter-v1') || '{}'); } catch { /* fresh */ }
+  const season = winterSeasonId();
+  if (raw.season !== season) return { season, wins: 0, subs: 0, matches: 0, rewarded: !!raw.rewarded, snow: raw.snow !== false };
+  return { season, wins: (raw.wins ?? 0) | 0, subs: (raw.subs ?? 0) | 0, matches: (raw.matches ?? 0) | 0, rewarded: !!raw.rewarded, snow: raw.snow !== false };
+})();
+function saveWinter() { try { localStorage.setItem('el-winter-v1', JSON.stringify(winterStore)); } catch { /* ignore */ } }
+function winterReward(): boolean {
+  try { return !!(JSON.parse(localStorage.getItem('el-winter-v1') || '{}') as Partial<WinterStore>).rewarded; } catch { return false; }
+}
+const WINTER_GOALS = { wins: 3, subs: 5, matches: 6 };
+function winterCheckReward() {
+  if (winterStore.rewarded || !winterActive()) return;
+  if (winterStore.wins >= WINTER_GOALS.wins && winterStore.subs >= WINTER_GOALS.subs && winterStore.matches >= WINTER_GOALS.matches) {
+    winterStore.rewarded = true; saveWinter();
+    awardXP(250);
+    setTimeout(() => toast('حدث الشتاء اكتمل! فتحت زي وهالة «الشتوية» في اختيار الزي +250 XP — تبقى لك بعد الموسم', 6000), 800);
+  }
+}
+function winterProgress(kind: 'sub', amount = 1) {
+  if (!winterActive() || demoMode) return;
+  if (kind === 'sub') winterStore.subs += amount;
+  saveWinter(); winterCheckReward(); renderWinterPanel();
+}
+function winterMatchEnd(won: boolean) {
+  if (!winterActive() || demoMode || mode === 'versus' || mode === 'training' || mode === 'trials') return;
+  winterStore.matches++;
+  if (won) winterStore.wins++;
+  saveWinter(); winterCheckReward(); renderWinterPanel();
+}
+let winterSnowTimer = 0;
+function winterSnowTick(dt: number) {
+  if (!winterActive() || !winterStore.snow) return;
+  ensureAccumDiscs();
+  weather.accum = Math.min(1, Math.max(weather.accum, 0.32) + dt * 0.12); // snow base coat from round start
+  accumDiscs.forEach((d, i) => {
+    const local = clamp(weather.accum * 1.5 - (i / accumDiscs.length) * 0.55, 0, 1);
+    d.visible = local > 0.02;
+    (d.material as THREE.MeshBasicMaterial).color.set(0xf4faff);
+    (d.material as THREE.MeshBasicMaterial).opacity = local * 0.5;
+  });
+  winterSnowTimer -= dt;
+  if (winterSnowTimer <= 0 && quality > 0) {
+    winterSnowTimer = 0.55;
+    const cx = player ? player.pos().x : 0, cz = player ? player.pos().z : 0;
+    spawnParticles(new THREE.Vector3(cx + rand(-9, 9), rand(5, 8), cz + rand(-9, 9)), 0xffffff, 14, 1.1, 2.6, -0.4, -1.6, 2.2);
+  }
+}
+function winterCountdown(): string {
+  const now = new Date();
+  if (!winterActive()) return '';
+  const end = now.getMonth() === 11 ? new Date(now.getFullYear() + 1, 1, 1) : new Date(now.getFullYear(), 1, 1);
+  const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86400000));
+  return `ينتهي بعد ${days} يوم`;
+}
+function renderWinterPanel() {
+  const box = document.getElementById('winterPanel');
+  if (!box) return;
+  if (!winterActive()) {
+    box.classList.toggle('hidden', !winterStore.rewarded);
+    if (winterStore.rewarded) box.innerHTML = '<div class="r14Head">حدث الشتاء انتهى — زي وهالة «الشتوية» باقية لك في اختيار الزي</div>';
+    return;
+  }
+  box.classList.remove('hidden');
+  const bar = (label: string, cur: number, goal: number) => `<div class="r14Row"><span class="lab">${label}</span><span>${Math.min(cur, goal)}/${goal}</span><span class="winterBar"><i style="width:${clamp(cur / goal * 100, 0, 100)}%"></i></span></div>`;
+  box.innerHTML = `<div class="r14Head">حدث الشتاء — ${winterCountdown()}${winterStore.rewarded ? ' • المكافأة مفتوحة' : ''}</div>
+    ${bar('انتصارات', winterStore.wins, WINTER_GOALS.wins)}
+    ${bar('تسخير فرعي', winterStore.subs, WINTER_GOALS.subs)}
+    ${bar('مباريات', winterStore.matches, WINTER_GOALS.matches)}
+    <div class="r14Row"><span class="lab">ثلج الساحات</span><button class="toggle${winterStore.snow ? ' on' : ''}" id="winterSnowTog" aria-label="ثلج الساحات"></button>
+    <span style="font-size:12.5px;opacity:.85">${winterStore.rewarded ? 'زي «الشتوية» في قائمة الزي' : 'أكمل المهام لفتح زي وهالة «الشتوية» +250 XP'}</span></div>`;
+  document.getElementById('winterSnowTog')?.addEventListener('click', () => { winterStore.snow = !winterStore.snow; saveWinter(); renderWinterPanel(); });
+}
+
+/* ---- 4. Online lobby quality ---- */
+interface RecentOpp { code: string; el: string; at: number; result: string }
+function loadRecentOpps(): RecentOpp[] {
+  try { const r = JSON.parse(localStorage.getItem('el-recent-opp-v1') || '[]'); return Array.isArray(r) ? r.slice(0, 6) : []; } catch { return []; }
+}
+function recordRecentOpp(code: string, el: ElementId | null, result: string) {
+  if (!code) return;
+  const list = loadRecentOpps().filter(r => r.code !== code);
+  list.unshift({ code, el: el || '', at: Date.now(), result });
+  try { localStorage.setItem('el-recent-opp-v1', JSON.stringify(list.slice(0, 6))); } catch { /* ignore */ }
+  renderOnlineLobbyExtra();
+}
+function renderOnlineLobbyExtra() {
+  const box = document.getElementById('onlineLobbyExtra');
+  if (!box) return;
+  const recent = loadRecentOpps();
+  const lastHost = (() => { try { return localStorage.getItem('el-last-room-v1') || ''; } catch { return ''; } })();
+  box.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <button class="onBtn" id="onlinePrecheck">فحص الاتصال قبل اللعب</button>
+      ${lastHost ? `<button class="onBtn" id="onlineReuseRoom">أعد فتح غرفتي ${lastHost}</button>` : ''}
+    </div>
+    <div id="onlinePrecheckOut" style="font-size:13px;line-height:1.8;margin-top:6px"></div>
+    ${recent.length ? `<div style="font-weight:800;margin-top:8px">خصوم أخيرون</div>` + recent.map(r => `
+      <div class="r14Row"><span class="lab" style="direction:ltr">${r.code}</span><span>${r.el && ELEMENTS[r.el as ElementId] ? ELEMENTS[r.el as ElementId].title : 'خصم'}${r.result ? ' • ' + r.result : ''}</span>
+      <button class="onBtn" data-rejoin="${r.code}">ادخل غرفته</button></div>`).join('') : ''}
+    <div style="font-size:12px;opacity:.7;line-height:1.7;margin-top:8px">رابط المشاهدة: غير متاح بعد — بروتوكول الأونلاين الحالي اتصال واحد بين لاعبين، والمشاهد يحتاج إعادة تصميم المضيف دون كسر 1 ضد 1.</div>`;
+  document.getElementById('onlinePrecheck')?.addEventListener('click', () => { void onlinePrecheck(); });
+  document.getElementById('onlineReuseRoom')?.addEventListener('click', () => { void onlineCreateRoom(lastHost); });
+  box.querySelectorAll('button[data-rejoin]').forEach(b => b.addEventListener('click', () => {
+    const code = (b as HTMLElement).dataset.rejoin || '';
+    const inp = document.getElementById('joinCode') as HTMLInputElement | null;
+    if (inp) inp.value = code;
+    void onlineJoinRoom(code);
+  }));
+}
+async function onlinePrecheck(): Promise<{ srflx: number; relay: number; host: number }> {
+  const out = document.getElementById('onlinePrecheckOut');
+  const say = (t: string) => { if (out) out.textContent = t; };
+  say('المرحلة 1: فحص خوادم STUN/TURN…');
+  const counts = { srflx: 0, relay: 0, host: 0 };
+  try {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc.createDataChannel('precheck');
+    await new Promise<void>(resolve => {
+      const done = () => { try { pc.close(); } catch { /* ignore */ } resolve(); };
+      const timer = setTimeout(done, 7000);
+      pc.onicecandidate = e => {
+        if (!e.candidate) { clearTimeout(timer); done(); return; }
+        const t = / typ (\w+)/.exec(e.candidate.candidate)?.[1];
+        if (t === 'srflx') counts.srflx++;
+        else if (t === 'relay') counts.relay++;
+        else if (t === 'host') counts.host++;
+        say(`المرحلة 2: جمع مسارات الاتصال… مباشر ${counts.srflx} • مرحّل TURN ${counts.relay}`);
+      };
+      void pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => { clearTimeout(timer); done(); });
+    });
+  } catch { /* reported below */ }
+  say(counts.relay > 0
+    ? `جاهز: مسارات مباشرة ${counts.srflx} ومسارات مرحّلة TURN ${counts.relay} — الأونلاين يجب أن يعمل حتى على شبكات الهاتف.`
+    : counts.srflx > 0
+      ? `مسارات مباشرة ${counts.srflx} لكن لا مرحّل TURN وصل — قد يفشل الاتصال على بعض شبكات الهاتف، جرّب واي فاي.`
+      : 'لم يصل أي مسار — تأكد من الإنترنت، وجرّب واي فاي أو شبكة أخرى قبل إنشاء غرفة.');
+  return counts;
+}
+
+/* ---- wire Round 21 UI ---- */
+function wireRound21() {
+  renderProfiles();
+  renderWinterPanel();
+  renderOnlineLobbyExtra();
+  renderFrameLab();
+  const trainBtn = document.getElementById('trainBtn');
+  trainBtn?.addEventListener('click', renderFrameLab);
+  document.getElementById('trainSetBtn')?.addEventListener('click', renderFrameLab);
+  // remember my last hosted room code for one-tap reuse
+  const origCreate = onlineCreateRoom;
+  void origCreate;
+  setInterval(() => {
+    if (online.isHost && online.code) { try { localStorage.setItem('el-last-room-v1', online.code); } catch { /* ignore */ } }
+  }, 4000);
+}
+wireRound21();
 
 /* Debug / screenshot hooks */
 (window as unknown as Record<string, unknown>).__game = {
@@ -10127,6 +10509,17 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   startGuide, endGuide, guideEvent,
   foeOf: (who: string) => { const f = who === 'ally' ? ally : who === 'enemy' ? enemy : player; if (!f) return null; const t = foeOf(f); return t === player ? 'player' : t === ally ? 'ally' : 'enemy'; },
   state: () => ({ phase, mode, winsP, winsE, round, map: currentMap, playerEl, enemyEl, allyEl }),
+  /* Round 21 hooks */
+  get profiles() { return { active: profilesMeta.active, slots: profilesMeta.slots.map((x,i)=>({name:x.name,el:x.el,level:slotLevel(x,i),keys:Object.keys(x.data).length})) }; },
+  switchProfile, exportProfileCode, renderProfiles,
+  frameData, renderFrameLab, labPlayback,
+  get lab() { return { recording: lab.recording, seq: lab.seq.map(x=>({...x})), playing: lab.playing, hitboxes: lab.hitboxes }; },
+  setLab(patch: Partial<typeof lab>) { Object.assign(lab, patch); if (patch.recording) lab.recAt = performance.now(); renderLabStatus(); },
+  get winter() { return { active: winterActive(), season: winterStore.season, wins: winterStore.wins, subs: winterStore.subs, matches: winterStore.matches, rewarded: winterStore.rewarded, snow: winterStore.snow, countdown: winterCountdown() }; },
+  winterProgress, winterMatchEnd, renderWinterPanel,
+  setWinter(patch: Partial<WinterStore>) { Object.assign(winterStore, patch); saveWinter(); winterCheckReward(); renderWinterPanel(); return { ...winterStore }; },
+  get recentOpps() { return loadRecentOpps(); },
+  recordRecentOpp, onlinePrecheck, haptic,
   version: GAME_VERSION, bootMs: Math.round(performance.now() - BOOT_AT), renderQuickRow, maybeShowWhatsNew,
   /* Round 12 performance audit hook: renderer.info after a rendered frame */
   perf() {
