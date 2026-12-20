@@ -366,6 +366,25 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
 .card .masteryBar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),#ffd54f);border-radius:99px}
 #comboDmg{color:#ffe9c4}
 @media (max-height:560px){#trainBar{bottom:calc(8px + env(safe-area-inset-bottom))}#trainInfo{font-size:11.5px}}
+
+/* ---------- Round 10: online 1v1 lobby + ping ---------- */
+#onlinePanel{margin-top:8px;width:min(680px,96vw);background:linear-gradient(165deg,rgba(20,26,52,.92),rgba(8,11,26,.95));border:2px solid rgba(100,255,218,.55);border-radius:20px;padding:13px 16px 11px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.55);backdrop-filter:blur(7px)}
+.onTitle{font-size:20px;font-weight:900;color:#e0f7fa}
+.onBeta{font-size:11.5px;background:#00695c;border:1px solid #64ffda;color:#e0f2f1;border-radius:99px;padding:2px 10px;vertical-align:middle}
+.onRow{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:9px}
+.onBtn{border:1.5px solid rgba(255,255,255,.4);cursor:pointer;font-family:inherit;font-weight:900;font-size:15px;color:#fff;background:rgba(255,255,255,.09);border-radius:99px;padding:9px 20px}
+.onBtn.main{background:linear-gradient(135deg,#00bfa5,#00695c);border-color:#64ffda}
+.onBtn.readyOn{background:linear-gradient(135deg,#ffd54f,#e65100);border-color:#ffe082;color:#26160a}
+.onBtn.danger{border-color:rgba(255,138,128,.7);color:#ffccbc}
+.onBtn:disabled{opacity:.45;cursor:default}
+#joinCode{font-family:inherit;font-weight:800;font-size:16px;text-align:center;direction:ltr;color:#fff;background:rgba(0,0,0,.4);border:1.5px solid rgba(255,255,255,.4);border-radius:99px;padding:9px 14px;width:min(240px,62vw);outline:none}
+#joinCode:focus{border-color:#64ffda}
+#roomCode{font-size:clamp(34px,9vw,52px);font-weight:900;letter-spacing:.22em;direction:ltr;color:#ffe082;text-shadow:0 4px 24px rgba(255,170,60,.55);line-height:1.25;margin-top:4px}
+#onlineStatus{margin-top:9px;font-size:14.5px;font-weight:800;color:#e3f2fd;line-height:1.7}
+#onlineDiag{margin-top:3px;font-size:11.5px;font-weight:700;color:#90caf9;direction:ltr;unicode-bidi:plaintext;min-height:15px;word-break:break-word}
+.onNote{margin-top:7px;font-size:12px;opacity:.85;font-weight:700}
+#pingHud{position:absolute;top:calc(98px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:12px;font-weight:900;background:rgba(0,0,0,.5);border:1px solid rgba(100,255,218,.55);color:#b2dfdb;border-radius:99px;padding:3px 13px;white-space:nowrap}
+@media (max-height:820px){#onlinePanel{padding:9px 12px 8px}.onTitle{font-size:17px}#onlineStatus{font-size:13px}}
 </style>
 </head>
 <body>
@@ -418,7 +437,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <div class="orn"><i></i><b></b><i></i></div>
   <div style="flex:1"></div>
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
-  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
@@ -438,7 +457,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
     <span class="optlabel" id="oppLabel">الخصم</span>
     <div class="pillgroup" id="opponentGroup">
       <button data-v="random" class="on">عشوائي</button>
@@ -462,6 +481,29 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button></div>
   </div>
   <div id="matchup"></div>
+  <div id="onlinePanel" class="hidden">
+    <div class="onTitle">أونلاين 1 ضد 1 <span class="onBeta">تجريبي</span></div>
+    <div class="onRow">
+      <button class="onBtn main" id="onlineCreate">أنشئ غرفة</button>
+      <input id="joinCode" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="80" placeholder="كود الغرفة أو رابط الدعوة" aria-label="كود الغرفة">
+      <button class="onBtn" id="onlineJoin">ادخل</button>
+    </div>
+    <div id="roomRow" class="hidden">
+      <div id="roomCode">------</div>
+      <div class="onRow">
+        <button class="onBtn" id="copyCode">نسخ الكود</button>
+        <button class="onBtn" id="copyLink">نسخ رابط الدعوة</button>
+        <button class="onBtn" id="shareRoom">شارك</button>
+      </div>
+    </div>
+    <div id="onlineStatus">أنشئ غرفة وشارك الكود مع صديقك، أو ادخل بكود وصلك. المضيف يختار الساحة، وكل واحد يختار عنصره من البطاقات فوق.</div>
+    <div id="onlineDiag"></div>
+    <div class="onRow">
+      <button class="onBtn main hidden" id="onlineReady">أنا جاهز</button>
+      <button class="onBtn danger hidden" id="onlineLeave">غادر الغرفة</button>
+    </div>
+    <div class="onNote">خلي هاد الصفحة مفتوحة قدامك حتى يدخل صديقك وتبدأ المباراة — ما تسكّرهاش وما تبدّلش التطبيق.</div>
+  </div>
   <button id="startBtn">ابدأ القتال</button>
   <div id="shareRow">
     <button class="shareBtn" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>شارك اللعبة</button>
@@ -469,7 +511,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <button class="shareBtn" id="achBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z"/></svg>الإنجازات</button>
     <button class="shareBtn" id="statsBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3.4v10zm6.3 0V4h3.4v16zm6.3 0v-7H20v7z"/></svg>إحصائياتي</button>
   </div>
-  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم</div>
+  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>أونلاين: أنشئ غرفة وشارك الكود أو رابط الدعوة، كل واحد في هاتفه بأزرار اللمس أو يد التحكم<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم</div>
 </div>
 
 <div id="hud" class="hidden">
@@ -499,6 +541,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <div id="announce"></div>
   <div id="dmgLayer"></div>
   <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button></div>
+  <div id="pingHud" class="hidden">بينغ --</div>
   <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; خفيف+خفيف+خاص = تسخير فرعي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
 
