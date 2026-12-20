@@ -1,7 +1,7 @@
 {
   "name": "أسطورة العناصر | Elemental Legends",
   "short_name": "أسطورة العناصر",
-  "description": "لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء",
+  "description": "في عالم تحكمه أربعة عناصر — الماء والأرض والنار والهواء — اختر عنصرك وقاتل سادة التسخير في 7 ساحات أسطورية، وأتقن الحديد والجليد والبرق والفراغ حتى تواجه سيد العناصر الأربعة.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -11,8 +11,23 @@
   "background_color": "#0b0e1a",
   "theme_color": "#0b0e1a",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
