@@ -3,7 +3,7 @@
 ## v1.3.0 — Round 3 (2026-12-20): half the download, spirit arena, daily challenge, weather
 - **First-load size cut ~56%**: fighter GLBs Meshopt-compressed (gltf-transform, medium)
   15.7MB -> 6.9MB total (water 3.48->1.51, earth 3.36->1.59, fire 4.41->2.03,
-  air 4.91->1.79MB); MeshoptDecoder wired in the loader, model URLs versioned (?v=3).
+  air 4.91->1.79MB); MeshoptDecoder wired in the loader, model URLs versioned (?v=4).
   Default first load (page+JS gzip+font+preview fighter) ~5.2MB -> ~2.8MB raw.
 - **Caching**: vercel.json immutable cache headers for /models /fonts /assets +
   service-worker-lite (cache-first immutable assets, network-first page with offline
