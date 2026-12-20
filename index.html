@@ -357,6 +357,15 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
 #statsGrid .st{background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.16);border-radius:14px;padding:10px 14px}
 #statsGrid .st b{display:block;font-size:24px;color:#ffd54f;line-height:1.3}
 #statsGrid .st span{font-size:12.5px;opacity:.9}
+/* ---------- Round 9: 2P / training / mastery ---------- */
+#trainBar{position:absolute;bottom:calc(46px + env(safe-area-inset-bottom));left:10px;display:flex;gap:7px;align-items:center;background:rgba(8,11,26,.72);border:1.5px solid rgba(255,213,79,.6);border-radius:99px;padding:5px 8px 5px 16px;pointer-events:auto;backdrop-filter:blur(5px);max-width:94vw;flex-wrap:wrap}
+#trainBar button{border:0;cursor:pointer;font-family:inherit;font-weight:900;font-size:13px;color:#fff;background:linear-gradient(135deg,#ff9800,#e65100);border-radius:99px;padding:7px 15px}
+#trainInfo{font-size:13.5px;font-weight:800;color:#ffe9c4}
+.card .mastery{margin-top:5px;font-size:11px;font-weight:900;color:#ffd54f}
+.card .masteryBar{height:5px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden;margin-top:2px}
+.card .masteryBar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),#ffd54f);border-radius:99px}
+#comboDmg{color:#ffe9c4}
+@media (max-height:560px){#trainBar{bottom:calc(8px + env(safe-area-inset-bottom))}#trainInfo{font-size:11.5px}}
 </style>
 </head>
 <body>
@@ -409,7 +418,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <div class="orn"><i></i><b></b><i></i></div>
   <div style="flex:1"></div>
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
-  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <div id="heroChips"><span>7 ساحات أسطورية</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
   <div id="heroHint">اختر عنصرك وابدأ القتال — بالهاتف أو الحاسوب أو يد التحكم</div>
@@ -429,8 +438,8 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
-    <span class="optlabel">الخصم</span>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
+    <span class="optlabel" id="oppLabel">الخصم</span>
     <div class="pillgroup" id="opponentGroup">
       <button data-v="random" class="on">عشوائي</button>
       <button data-v="water"><i class="mapDot" style="background:linear-gradient(135deg,#4fc3f7,#1565c0)"></i>الماء</button>
@@ -450,7 +459,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
       <button data-v="random">عشوائي</button>
     </div>
     <span class="optlabel">الهالة</span>
-    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button></div>
+    <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button></div>
   </div>
   <div id="matchup"></div>
   <button id="startBtn">ابدأ القتال</button>
@@ -460,7 +469,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <button class="shareBtn" id="achBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z"/></svg>الإنجازات</button>
     <button class="shareBtn" id="statsBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3.4v10zm6.3 0V4h3.4v16zm6.3 0v-7H20v7z"/></svg>إحصائياتي</button>
   </div>
-  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار</div>
+  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم</div>
 </div>
 
 <div id="hud" class="hidden">
@@ -485,10 +494,11 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <button class="sysBtn" id="pauseBtn" aria-label="إيقاف"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg></button>
     <button class="sysBtn" id="muteBtn" aria-label="الصوت"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="muteWaves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
   </div>
-  <div id="combo"><div class="n" id="comboN">2</div><div class="t">ضربة متتالية!</div></div>
+  <div id="combo"><div class="n" id="comboN">2</div><div class="t">ضربة متتالية!</div><div class="t" id="comboDmg"></div></div>
   <div id="comboPrompt"></div>
   <div id="announce"></div>
   <div id="dmgLayer"></div>
+  <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button></div>
   <div id="skillHint">J خفيف &nbsp;•&nbsp; K قوي &nbsp;•&nbsp; I خاص &nbsp;•&nbsp; خفيف+خفيف+خاص = تسخير فرعي &nbsp;•&nbsp; L صدّ &nbsp;•&nbsp; Shift اندفاع &nbsp;•&nbsp; Space قفز &nbsp;•&nbsp; U أفاتار</div>
 </div>
 
@@ -509,6 +519,7 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
   <button class="ghostBtn" id="restartBtn">إعادة المباراة</button>
   <button class="ghostBtn" id="settingsBtn2">الإعدادات وتخصيص الأزرار</button>
   <button class="ghostBtn" id="photoBtn">وضع التصوير</button>
+  <button class="ghostBtn hidden" id="trainBtn">إعدادات التدريب</button>
   <button class="ghostBtn" id="movesBtn">قائمة الحركات</button>
   <button class="ghostBtn" id="quitBtn">تغيير العنصر</button>
 </div>
@@ -540,7 +551,8 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
     <div class="setRow"><span>تقليل الومضات</span><button class="toggle" id="setReduceFlash" aria-label="تقليل الومضات"></button></div>
     <div class="setRow"><span>نص HUD أكبر</span><button class="toggle" id="setBigHud" aria-label="نص أكبر"></button></div>
     <div class="setRow"><span>عداد FPS</span><button class="toggle" id="setFps" aria-label="عداد الإطارات"></button></div>
-    <div class="setRow"><span>جودة الرسوميات (الأداء)</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
+    <div class="setRow"><span>جودة الرسوميات</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
+    <div id="qualityDesc" style="font-size:13px;opacity:.75;padding:2px 2px 10px;line-height:1.7"></div>
     <div class="setRow"><span>تثبيت 30 إطاراً (ثبات أكثر)</span><button class="toggle" id="setFpsCap" aria-label="تثبيت الإطارات"></button></div>
     <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
     <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
@@ -554,6 +566,23 @@ body.reduceFlash #vsBadge{animation:none;transform:translate(-50%,-50%) rotate(-
       <button class="bigBtn" id="editLayoutBtn">تخصيص مواضع الأزرار</button>
       <button class="ghostBtn" id="achBtn2">الإنجازات</button>
       <button class="ghostBtn" id="settingsClose">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="trainOverlay" class="overlay hidden">
+  <div class="panel" style="width:min(520px,94vw)">
+    <h2>إعدادات التدريب</h2>
+    <div class="setRow"><span>سلوك الدمية</span></div>
+    <div class="pillgroup" id="dummyGroup" style="margin:4px 0 8px">
+      <button data-v="stand" class="on">واقفة</button><button data-v="block">تصدّ دائماً</button><button data-v="ai">ذكاء اصطناعي</button><button data-v="counter">تردّ الهجوم</button><button data-v="jump">تقفز</button>
+    </div>
+    <div class="setRow"><span>طاقة وتحمّل لا نهائيان</span><button class="toggle" id="trainInfinite" aria-label="طاقة لا نهائية"></button></div>
+    <div class="setRow"><span>أرقام الضرر</span><button class="toggle on" id="trainDmgNum" aria-label="أرقام الضرر"></button></div>
+    <p id="trainPanelInfo" style="margin:12px 0"></p>
+    <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+      <button class="bigBtn" id="trainResetBtn2">إعادة المواضع والصحة</button>
+      <button class="ghostBtn" id="trainClose">إغلاق</button>
     </div>
   </div>
 </div>
