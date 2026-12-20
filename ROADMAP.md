@@ -213,3 +213,24 @@ match history analytics (last 50, per-element/arena/mode win rates,
 nemesis, combo trend). Still gated: 2v2 (controls verdict), real online
 leaderboard (backend decision), real two-phone online test, Amine's
 verdicts on lag/quality/text/sound/fullscreen.
+
+## Round 20 — shipped v3.0.0 milestone (2026-12-20)
+Full mode-matrix audit (all modes reach fight, 0 console errors;
+stale "9 arenas" hero/OG fixed, resume-card duel case fixed), grouped
+mode menu (قتال/قصة/تحديات/أونلاين/تدريب) + quick play + last-mode
+resume card, credits/about screen (CC0 models, version, controls) +
+one-time what's-new card, performance audit 2 (131 calls select,
+PeerJS lazy, quality floors kept), balance pass (easy gentler, master
+less wall-like, fusion trimmed, tower/boss-rush scaling softened).
+**Honest gap audit at v3.0:** content breadth now rivals big fighting
+games (5 elements, 4-chapter story, 10 arenas, tower/boss-rush/
+tournament/co-op/online/trials/replays/photo); remaining gaps are
+depth of feel, not modes — MakeHuman-level faces/animation (no
+mocap/facial), procedural audio (no recorded voices/music), distant
+decor stylized, online delay-based with host advantage and no
+ranked/anti-cheat/reconnect-mid-match, no 2v2 (gated on controls
+verdict), no real leaderboard (backend decision), bundle ~293 KB gzip
++ per-fighter model downloads. Next queue: Amine's phone verdicts
+(controls/lag/quality/text/sound/fullscreen/online two-phone) decide
+fixes; then animation variety, arena hero-prop variety, online
+reconnect. 2v2 and leaderboard stay gated as above.
