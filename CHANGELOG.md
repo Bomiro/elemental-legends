@@ -1,5 +1,42 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v3.2.0 — Round 22 (2026-12-20): rival, shrine, style rank, hazards, English
+- **Rival system «منافسك اللدود»:** a named AI rival who counters your
+  favourite element (ليان موجة الظل / كاين قلب الجبل / زارا لهب الغضب /
+  رين عاصفة الصمت / نورا حارسة الصدى), remembers your habits across
+  matches (light/projectile/block/dash/heavy/special/sub, decaying),
+  taunts you about your most-used habit, and adapts in the rival match
+  (blocks light spam, dashes through projectiles, pressures turtles).
+  Rival level rises after every defeat (difficulty scales normal→hard→
+  master), weekly rival match with XP/mastery reward, rematches always
+  open, record + taunt shown in select. Local only (`el-rival-v1`,
+  profile-isolated).
+- **Elemental shrine hub «معبد العناصر»:** light interactive menu scene
+  from select — five element statues with halos/pedestals/ambient dust,
+  tap for lore, your mastery level/title and combo-trial progress,
+  shortcuts to that element's trials or a duel with it (spirit lock
+  respected).
+- **Combo creativity style rank:** D→C→B→A→S→SS→SSS graded live inside
+  combos (move variety, elemental reactions, air juggles, wall/edge
+  pressure, counter-hits), shown slim in the top-corner combo box only
+  (minimal fight text untouched, hidden in hidden mode), end-screen
+  style grade + XP bonus up to +60 for SSS.
+- **Arena hazards editor:** hazard type (auto / none / lava / ember /
+  gusts / storm) + intensity slider 30–200% in the arena editor,
+  saved in presets and EL16 share codes (old codes still parse),
+  applies in duel/versus/training with fair telegraphs for both
+  fighters; "none" also silences built-in lava/gust hazards.
+- **English toggle:** settings language Arabic (default) / English,
+  persisted per profile, clean RTL↔LTR switch. UI surfaces translate
+  via a strings dictionary (hero, select, modes, arenas, settings,
+  editor, shrine/rival chrome); long story dialogue, lore prose and
+  some dynamic composite lines stay Arabic — disclosed, not hidden.
+- Fullscreen-landscape on match start, minimal fight text, audio
+  balance, quality floors and online protocol untouched. 2v2 still
+  gated on Amine's controls verdict; leaderboard still needs a backend
+  decision; spectator still needs protocol redesign; real two-phone
+  online still unproven.
+
 ## v3.1.0 — Round 21 (2026-12-20): profiles, frame lab, winter event, lobby quality, haptics
 - **Multiple local profiles**: 3 save slots on the hero screen with drawn
   element emblems, names (rename), level per slot; each slot snapshots all
