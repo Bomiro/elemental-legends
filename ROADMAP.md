@@ -177,3 +177,14 @@ buffer/coyote tuning, instant touch press visual+haptic, latency in FPS
 counter). Still gated: 2v2 (controls verdict), real online leaderboard
 (backend decision), real two-phone online test, Amine's verdicts on
 lag/quality/text/sound.
+
+## Round 17 — shipped v2.7.0 (2026-12-20)
+Local co-op boss (2P same device vs 3-phase boss, shared HP, revive
+channel + bleed-out, rewards both), replay library (last 10 highlights,
+play/delete, best-combo star), weekly event rotation (banned/boosted
+element, arena + modifier, countdown, weekly reward), graphics pass
+(cloth/skin/hair material richness, per-arena floor gloss, contact
+shadow; no new draw calls), guided first fight onboarding (move/light/
+block/special, skippable, once). Still gated: 2v2 (controls verdict),
+real online leaderboard (backend decision), real two-phone online test,
+Amine's verdicts on lag/quality/text/sound/fullscreen.
