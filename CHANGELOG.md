@@ -1,5 +1,32 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v3.1.0 — Round 21 (2026-12-20): profiles, frame lab, winter event, lobby quality, haptics
+- **Multiple local profiles**: 3 save slots on the hero screen with drawn
+  element emblems, names (rename), level per slot; each slot snapshots all
+  `el-*` keys (progress/rank/history/settings fully isolated), switch
+  saves current + applies target + reloads; per-profile export/import
+  (EL18 code) and delete with confirm. Profiles meta excluded from save
+  export so codes never nest.
+- **Training frame-data lab**: Arabic table per element (startup/active/
+  recovery-cooldown/damage/energy from the game's own cast values),
+  record your input sequence in training and the dummy plays it back on
+  you with original timing, hitbox (hand sphere while casting) / hurtbox
+  (capsule) wireframe toggle — training only.
+- **Winter seasonal event (Dec–Jan, date-aware)**: snow arena variant
+  toggle (snow accumulation discs + falling snow, all arenas), event
+  missions (3 wins / 5 sub-bends / 6 matches), countdown to Feb 1,
+  exclusive «الشتوية» outfit+aura skin (variant 10) + 250 XP, auto-off
+  after season with the reward kept forever.
+- **Online lobby quality**: recent opponents list (code/element/result,
+  one-tap rejoin), last hosted room code reuse, staged Arabic ICE
+  pre-check (STUN srflx + TURN relay reachability before creating a
+  room). Spectator link honestly skipped: host-authoritative protocol is
+  exactly one peer connection; spectator needs a multi-connection host
+  redesign that risks the proven 1v1 path — noted in the lobby UI.
+- **Haptics depth**: distinct vibration patterns for light/heavy hit,
+  block, parry, KO and ultimate; intensity slider (0 = off) in settings
+  with test buzz; gamepad rumble follows the same patterns.
+
 ## v3.0.0 — Round 20 milestone (2026-12-20): full audit, grouped menu, credits, balance
 - **Full mode-matrix audit (headless):** duel, local 2P, story chapters
   1–4, daily, weekly, survival, boss rush, tower, training, co-op boss,
