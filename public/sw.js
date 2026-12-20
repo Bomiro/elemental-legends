@@ -1,5 +1,5 @@
-/* Elemental Legends service worker — offline shell + lite cache (v13) */
-const CACHE = 'elemental-legends-v13';
+/* Elemental Legends service worker — offline shell + lite cache (v14) */
+const CACHE = 'elemental-legends-v14';
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
