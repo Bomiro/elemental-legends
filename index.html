@@ -6,59 +6,98 @@
 <title>أسطورة العناصر | Elemental Legends</title>
 <meta name="description" content="لعبة قتال ثلاثية الأبعاد بمهارات الماء والأرض والنار والهواء"/>
 <style>
+@font-face{font-family:'Cairo';src:url('fonts/cairo-arabic.woff2') format('woff2');font-weight:400 1000;font-display:swap}
+:root{--btnScale:1;--btnOpacity:.92}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0b0e1a;font-family:system-ui,'Segoe UI',Tahoma,Arial,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0b0e1a;font-family:'Cairo',system-ui,'Segoe UI',Tahoma,Arial,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 #game{position:fixed;inset:0}
 canvas{display:block}
 .hidden{display:none!important}
 /* ---------- Loading ---------- */
 #loading{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 35%,#2a2140,#0b0e1a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:60;text-align:center;padding:20px}
-#loading .ring{width:92px;height:92px;border-radius:50%;border:4px solid rgba(255,255,255,.12);border-top-color:#ffb347;border-right-color:#4fc3f7;border-bottom-color:#81c784;border-left-color:#fff3b0;animation:spin 1.1s linear infinite}
+#loading .ring{width:104px;height:104px;position:relative;box-shadow:0 0 44px rgba(255,160,60,.25),inset 0 0 30px rgba(80,160,255,.18);border-radius:50%;border:4px solid rgba(255,255,255,.12);border-top-color:#ffb347;border-right-color:#4fc3f7;border-bottom-color:#81c784;border-left-color:#fff3b0;animation:spin 1.1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #loadBarWrap{width:min(340px,80vw);height:10px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
 #loadBar{height:100%;width:0%;background:linear-gradient(90deg,#4fc3f7,#81c784,#ffb347,#ff7043);border-radius:99px;transition:width .25s}
-#loadText{font-size:17px;opacity:.92}
+#loadText{font-size:18px;opacity:.95;font-weight:700}
+#loadTip{font-size:14px;opacity:.75;max-width:420px;line-height:1.8}
+.loadEmblems{display:flex;gap:16px}
+.loadEmblems svg{width:34px;height:34px;animation:bob 1.6s ease-in-out infinite}
+.loadEmblems svg:nth-child(2){animation-delay:.2s}.loadEmblems svg:nth-child(3){animation-delay:.4s}.loadEmblems svg:nth-child(4){animation-delay:.6s}
+@keyframes bob{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.12)}}
 /* ---------- Select ---------- */
-#select{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,8,20,.55),transparent 32%,transparent 52%,rgba(5,8,20,.82) 88%)}
+#select{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,8,20,.62),transparent 30%,transparent 46%,rgba(5,8,20,.88) 92%)}
 #title{text-align:center;margin-top:2vh;pointer-events:none;text-shadow:0 3px 18px rgba(0,0,0,.8)}
-#title h1{margin:0;font-size:clamp(34px,7vw,64px);letter-spacing:.5px;background:linear-gradient(90deg,#7fd4ff,#a5d6a7,#ffd54f,#ff8a65);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(0,0,0,.65))}
-#title p{margin:2px 0 0;font-size:clamp(13px,2.4vw,18px);opacity:.95}
+#title h1{margin:0;font-size:clamp(40px,8vw,76px);font-weight:900;line-height:1.15;background:linear-gradient(90deg,#7fd4ff,#a5d6a7,#ffd54f,#ff8a65);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(0,0,0,.65))}
+#title p{margin:0;font-size:clamp(14px,2.6vw,20px);opacity:.97;font-weight:700}
+#title .orn{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:4px}
+#title .orn i{height:2px;width:74px;background:linear-gradient(90deg,transparent,#ffd54f);border-radius:2px}
+#title .orn i:last-child{background:linear-gradient(90deg,#ffd54f,transparent)}
+#title .orn b{width:9px;height:9px;background:#ffd54f;transform:rotate(45deg);box-shadow:0 0 12px #ffd54f}
 #cards{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;width:100%;max-width:880px}
-.card{width:clamp(128px,21vw,190px);background:rgba(10,14,30,.72);border:2px solid rgba(255,255,255,.18);border-radius:18px;padding:10px 10px 8px;cursor:pointer;text-align:center;backdrop-filter:blur(6px);transition:transform .15s,border-color .15s,box-shadow .15s}
+.card{width:clamp(132px,21vw,196px);background:linear-gradient(165deg,rgba(24,30,58,.82),rgba(8,11,26,.86));border:2px solid rgba(255,255,255,.16);border-top:4px solid var(--c);border-radius:20px;padding:12px 11px 10px;cursor:pointer;text-align:center;backdrop-filter:blur(10px);transition:transform .18s,border-color .18s,box-shadow .18s;box-shadow:0 14px 34px rgba(0,0,0,.45)}
 .card:hover{transform:translateY(-3px)}
-.card.sel{border-color:var(--c);box-shadow:0 0 22px var(--c),inset 0 0 18px rgba(255,255,255,.06);transform:translateY(-5px) scale(1.03)}
-.card svg{width:46px;height:46px}
+.card.sel{border-color:var(--c);box-shadow:0 0 30px var(--c),0 18px 40px rgba(0,0,0,.55),inset 0 0 24px rgba(255,255,255,.07);transform:translateY(-7px) scale(1.045)}
+.card .emblem{width:62px;height:62px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.22),rgba(0,0,0,.35));border:2px solid var(--c);box-shadow:0 0 18px var(--c)}
+.card svg{width:38px;height:38px}
 .card h3{margin:2px 0 0;font-size:20px}
 .card .role{font-size:12px;opacity:.85;min-height:28px}
 .stat{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:3px}
 .stat span{width:34px;text-align:right;opacity:.85}
 .stat .bar{flex:1;height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
-.stat .bar i{display:block;height:100%;background:var(--c);border-radius:99px}
-#options{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px;max-width:920px}
+.stat .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),#fff8);border-radius:99px;animation:statGrow .9s ease-out}
+#options{display:flex;gap:7px 10px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px;max-width:960px;background:rgba(8,11,26,.58);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:9px 14px;backdrop-filter:blur(10px)}
 .pillgroup{display:flex;background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:3px;backdrop-filter:blur(6px)}
 .pillgroup button{border:0;background:transparent;color:#dfe6ff;padding:7px 13px;border-radius:99px;font-size:14px;cursor:pointer;font-family:inherit}
 .pillgroup button.on{background:linear-gradient(135deg,#ff8a3d,#e65100);color:#fff;font-weight:700}
 .pillgroup button:disabled{opacity:.38;cursor:not-allowed}
 .mapDot{display:inline-block;width:13px;height:13px;border-radius:4px;margin-left:5px;vertical-align:-2px;border:1px solid rgba(255,255,255,.6)}
 .optlabel{font-size:13px;opacity:.9;text-shadow:0 1px 6px #000}
-#startBtn{margin-top:12px;border:0;cursor:pointer;font-family:inherit;font-size:clamp(20px,3.4vw,27px);font-weight:800;color:#fff;padding:14px 58px;border-radius:99px;background:linear-gradient(135deg,#ff9800,#e53935);box-shadow:0 8px 30px rgba(229,57,53,.55),inset 0 1px 0 rgba(255,255,255,.4);transition:transform .12s}
+#startBtn{position:relative;overflow:hidden;margin-top:12px;border:0;cursor:pointer;font-family:inherit;font-size:clamp(20px,3.4vw,27px);font-weight:800;color:#fff;padding:14px 58px;border-radius:99px;background:linear-gradient(135deg,#ff9800,#e53935);box-shadow:0 8px 30px rgba(229,57,53,.55),inset 0 1px 0 rgba(255,255,255,.4);transition:transform .12s}
 #startBtn:hover{transform:scale(1.05)}
+#startBtn::after{content:'';position:absolute;top:0;bottom:0;width:44%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);animation:shine 2.6s ease-in-out infinite}
+@keyframes shine{0%,55%{left:-60%}90%,100%{left:125%}}
+@keyframes statGrow{from{width:0}}
 #startBtn:disabled{opacity:.5}
 #advantage{margin-top:8px;font-size:13px;background:rgba(10,14,30,.65);padding:6px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.16)}
 #help{margin-top:7px;font-size:12.5px;opacity:.88;text-align:center;text-shadow:0 1px 5px #000;max-width:900px;line-height:1.7}
 #winsLine{font-size:13px;color:#ffd54f;text-shadow:0 1px 6px #000}
-@media (max-height:640px){#title h1{font-size:30px}.card{padding:6px}.card svg{width:32px;height:32px}.card .role{display:none}#help{display:none}}
+@media (max-height:800px){
+  #title{margin-top:0}#title h1{font-size:40px}#title p{font-size:14px}
+  .card{padding:8px 9px 7px}.card .emblem{width:46px;height:46px}.card svg{width:28px;height:28px}
+  .card h3{font-size:17px}.card .role{font-size:11px;min-height:0;line-height:1.5}
+  .stat{margin-top:2px}#advantage{margin-top:6px;font-size:12px}
+  #options{margin-top:7px;padding:7px 10px}.pillgroup button{padding:5px 11px;font-size:13px}
+  #startBtn{margin-top:8px;padding:10px 46px;font-size:21px}#help{display:none}
+}
+@media (max-height:560px){
+  #select{padding-top:4px}
+  #title{position:absolute;top:2px;left:0;right:0;z-index:2}
+  #title h1{font-size:27px}#title p{display:none}#title .orn{display:none}
+  .card{padding:6px 8px 5px}.card .role{display:none}.card .emblem{width:34px;height:34px}
+  .card svg{width:21px;height:21px}.card h3{font-size:15px;margin:0}
+  .stat{font-size:9.5px;margin-top:1px}.stat .bar{height:5px}
+  #advantage{display:none}#winsLine{display:none}
+  #options{margin-top:5px;padding:5px 8px;gap:4px 7px}
+  .pillgroup button{padding:4px 9px;font-size:11.5px}.optlabel{font-size:11px}
+  #startBtn{margin-top:6px;padding:8px 40px;font-size:18px}
+}
+body.fighting #gearBtn{display:none}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;z-index:30;pointer-events:none}
 #topBar{position:absolute;top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:flex-start;gap:10px;direction:ltr}
 .fighterHud{flex:1;min-width:0}
-.fighterHud .name{font-size:15px;font-weight:800;text-shadow:0 2px 8px #000;display:flex;gap:6px;align-items:center}
+.fighterHud .name{font-size:16px;font-weight:900;text-shadow:0 2px 8px #000;display:flex;gap:7px;align-items:center;white-space:nowrap;overflow:hidden}
+.portrait{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.28),rgba(6,9,22,.88));border:2px solid var(--pc,#fff);box-shadow:0 0 14px var(--pc,#fff);display:flex;align-items:center;justify-content:center}
+.portrait svg{width:21px;height:21px}
 .fighterHud.right .name{flex-direction:row-reverse;text-align:right}
-.hpWrap{height:20px;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.75);border-radius:6px;overflow:hidden;transform:skewX(-12deg);margin-top:3px}
+.hpWrap{position:relative;height:22px;background:rgba(0,0,0,.62);border:2px solid rgba(255,255,255,.85);border-radius:7px;overflow:hidden;transform:skewX(-12deg);margin-top:3px;box-shadow:0 4px 16px rgba(0,0,0,.5)}
 .fighterHud.right .hpWrap{transform:skewX(12deg)}
-.hpFill{height:100%;width:100%;background:linear-gradient(180deg,#b9f6ca,#00c853);transition:width .18s}
-.hpFill.low{background:linear-gradient(180deg,#ffcdd2,#d50000)}
-.fighterHud.right .hpFill{float:right}
+.hpGhost{position:absolute;top:0;bottom:0;left:0;width:100%;background:rgba(255,241,180,.85);transition:width .85s ease .28s}
+.fighterHud.right .hpGhost{left:auto;right:0}
+.hpFill{position:absolute;top:0;bottom:0;left:0;height:100%;width:100%;background:linear-gradient(180deg,#ccffdd,#00c853 55%,#00913f);transition:width .16s;box-shadow:inset 0 2px 0 rgba(255,255,255,.65)}
+.hpFill.low{background:linear-gradient(180deg,#ffcdd2,#d50000 55%,#8e0000);animation:pulse .5s infinite alternate}
+.fighterHud.right .hpFill{left:auto;right:0}
 .miniWrap{height:9px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.5);border-radius:5px;overflow:hidden;margin-top:4px;transform:skewX(-12deg)}
 .fighterHud.right .miniWrap{transform:skewX(12deg)}
 .energyFill{height:100%;width:0%;background:linear-gradient(90deg,#40c4ff,#b388ff,#ffea00);transition:width .15s}
@@ -75,10 +114,13 @@ canvas{display:block}
 #roundLabel{font-size:12px;opacity:.95;text-shadow:0 1px 5px #000}
 #combo{position:absolute;top:22%;right:5%;text-align:center;opacity:0;transform:scale(.8);transition:opacity .15s,transform .15s;text-shadow:0 3px 12px #000}
 #combo.show{opacity:1;transform:scale(1)}
+#combo.pop .n{animation:comboPop .28s ease-out}
+@keyframes comboPop{0%{transform:scale(1.65) rotate(-4deg)}100%{transform:scale(1)}}
 #combo .n{font-size:52px;font-weight:900;color:#ffd54f;line-height:1}
 #combo .t{font-size:16px;font-weight:700}
-#announce{position:absolute;top:34%;left:0;right:0;text-align:center;font-size:clamp(40px,9vw,84px);font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,.85);opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s;pointer-events:none}
-#announce.show{opacity:1;transform:scale(1)}
+#announce{position:absolute;top:32%;left:0;right:0;text-align:center;font-size:clamp(44px,10vw,96px);font-weight:900;text-shadow:0 5px 30px rgba(0,0,0,.9),0 0 46px rgba(255,170,60,.35);opacity:0;transform:scale(.6);pointer-events:none}
+#announce.show{opacity:1;animation:annPop .38s cubic-bezier(.16,1.6,.36,1)}
+@keyframes annPop{0%{transform:scale(.45);opacity:0;letter-spacing:8px}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}
 #dmgLayer{position:absolute;inset:0;overflow:hidden}
 .dmg{position:absolute;font-weight:900;text-shadow:0 2px 6px #000;transform:translate(-50%,-50%);animation:dmgUp .85s ease-out forwards;pointer-events:none}
 @keyframes dmgUp{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-64px}}
@@ -97,7 +139,8 @@ canvas{display:block}
   .optlabel{font-size:12px}
   #startBtn{font-size:21px;padding:12px 44px;margin-top:9px}
   #options{gap:5px;margin-top:7px}
-  .fighterHud .name{font-size:11.5px;flex-wrap:wrap}
+  .fighterHud .name{font-size:12px}
+  .portrait{width:26px;height:26px;flex-basis:26px}.portrait svg{width:16px;height:16px}
   #timer{font-size:26px}#timerBox{min-width:48px}
   .hpWrap{height:16px}
   #sysBtns{top:calc(128px + env(safe-area-inset-top))}
@@ -105,20 +148,20 @@ canvas{display:block}
 }
 /* ---------- Touch controls ---------- */
 #touch{position:fixed;inset:0;z-index:35;pointer-events:none}
-#joyBase{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.3);pointer-events:auto;touch-action:none}
-#joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.32);border:2px solid rgba(255,255,255,.65);transform:translate(-50%,-50%)}
-.tbtn{position:absolute;width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(10,14,30,.55);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;pointer-events:auto;touch-action:none;backdrop-filter:blur(3px);font-family:inherit}
-.tbtn svg{width:27px;height:27px}
-.tbtn small{font-size:10px;line-height:1}
+#joyBase{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:152px;height:152px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 42%,rgba(10,14,30,.42) 72%);border:2.5px solid rgba(255,255,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 0 26px rgba(255,255,255,.08);pointer-events:auto;touch-action:none;opacity:var(--btnOpacity)}
+#joyKnob{position:absolute;left:50%;top:50%;width:66px;height:66px;border-radius:50%;background:radial-gradient(circle at 38% 30%,rgba(255,255,255,.85),rgba(160,180,220,.45));border:2.5px solid rgba(255,255,255,.85);box-shadow:0 6px 18px rgba(0,0,0,.5);transform:translate(-50%,-50%)}
+.tbtn{position:absolute;width:calc(68px*var(--btnScale));height:calc(68px*var(--btnScale));opacity:var(--btnOpacity);box-shadow:0 9px 24px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.35);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(10,14,30,.55);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;pointer-events:auto;touch-action:none;backdrop-filter:blur(3px);font-family:inherit}
+.tbtn svg{width:30px;height:30px}
+.tbtn small{font-size:11px;line-height:1.15;font-weight:800}
 .tbtn:active,.tbtn.held{background:rgba(255,152,0,.75)}
 .tbtn.cd{opacity:.42}
 .tbtn.ultReady{border-color:#ffea00;box-shadow:0 0 18px #ffea00;animation:pulse .5s infinite alternate}
-#btnLight{right:calc(96px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:76px;height:76px}
-#btnHeavy{right:calc(20px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:70px;height:70px}
-#btnBlock{right:calc(112px + env(safe-area-inset-right));bottom:calc(122px + env(safe-area-inset-bottom))}
-#btnJump{right:calc(28px + env(safe-area-inset-right));bottom:calc(186px + env(safe-area-inset-bottom));width:56px;height:56px}
-#btnDash{left:calc(158px + env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));width:58px;height:58px}
-#btnUlt{right:calc(104px + env(safe-area-inset-right));bottom:calc(200px + env(safe-area-inset-bottom));width:62px;height:62px}
+#btnLight{right:calc(22px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:calc(98px*var(--btnScale));height:calc(98px*var(--btnScale));background:radial-gradient(circle at 38% 30%,rgba(255,170,80,.85),rgba(190,60,20,.72))}
+#btnHeavy{right:calc(132px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));width:calc(82px*var(--btnScale));height:calc(82px*var(--btnScale))}
+#btnBlock{right:calc(140px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom));width:calc(74px*var(--btnScale));height:calc(74px*var(--btnScale))}
+#btnJump{right:calc(34px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:calc(72px*var(--btnScale));height:calc(72px*var(--btnScale))}
+#btnDash{left:calc(176px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:calc(70px*var(--btnScale));height:calc(70px*var(--btnScale))}
+#btnUlt{right:calc(44px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));width:calc(70px*var(--btnScale));height:calc(70px*var(--btnScale))}
 @media (pointer:fine){#touch{display:none}}
 /* ---------- Overlays ---------- */
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(4,6,16,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;backdrop-filter:blur(5px)}
@@ -128,22 +171,56 @@ canvas{display:block}
 .ghostBtn{border:2px solid rgba(255,255,255,.6);cursor:pointer;font-family:inherit;font-size:17px;font-weight:700;color:#fff;padding:11px 40px;border-radius:99px;background:rgba(255,255,255,.08);min-width:250px}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:20;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.5) 100%)}
 #flash{position:fixed;inset:0;pointer-events:none;z-index:25;background:#fff;opacity:0}
+#dmgVignette{position:fixed;inset:0;pointer-events:none;z-index:24;background:radial-gradient(ellipse at center,transparent 52%,rgba(213,0,0,.55) 100%);opacity:0;transition:opacity .5s}
+#dmgVignette.lowhp{animation:lowPulse 1s ease-in-out infinite}
+@keyframes lowPulse{0%,100%{opacity:.22}50%{opacity:.6}}
+.panel{background:linear-gradient(165deg,rgba(24,30,58,.94),rgba(8,11,26,.96));border:1.5px solid rgba(255,255,255,.22);border-radius:24px;padding:22px 26px;width:min(430px,92vw);max-height:88vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.panel h2{font-size:30px!important;margin-bottom:6px!important}
+.setRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.1);font-size:16px;font-weight:700;text-align:right}
+.setRow input[type=range]{flex:1;accent-color:#ff8a3d;height:28px}
+.setRow .val{min-width:44px;text-align:center;color:#ffd54f}
+.toggle{width:58px;height:32px;border-radius:99px;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);cursor:pointer;position:relative;flex:0 0 58px}
+.toggle::after{content:'';position:absolute;top:3px;right:4px;width:22px;height:22px;border-radius:50%;background:#cfd8dc;transition:all .18s}
+.toggle.on{background:linear-gradient(135deg,#ff9800,#e53935)}
+.toggle.on::after{right:28px;background:#fff}
+#gearBtn{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:45;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(10,14,30,.65);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
+#gearBtn svg{width:24px;height:24px}
+body.editing #touch{display:block!important;z-index:58}
+body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-offset:3px;cursor:move}
+#editBar{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:59;display:flex;gap:10px;align-items:center;background:rgba(8,11,26,.9);border:1.5px solid #ffd54f;border-radius:99px;padding:8px 16px;font-weight:800}
+#editBar button{border:0;border-radius:99px;padding:8px 20px;font-family:inherit;font-weight:900;cursor:pointer;background:linear-gradient(135deg,#ff9800,#e53935);color:#fff}
+#editBar button.ghost{background:rgba(255,255,255,.14)}
+#toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-16px);z-index:70;background:rgba(8,11,26,.92);border:1.5px solid #ffd54f;color:#fff;font-weight:800;padding:10px 22px;border-radius:99px;opacity:0;pointer-events:none;transition:all .3s;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.padFocus{outline:3px solid #ffd54f!important;outline-offset:3px;box-shadow:0 0 22px rgba(255,213,79,.75)!important}
+#padTest i{width:30px;height:30px;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;background:rgba(255,255,255,.07)}
+#padTest i.on{background:#ff8a3d;border-color:#ffd54f;color:#fff;font-weight:900}
+#endStats{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#endStats .st{background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:10px 18px;min-width:104px}
+#endStats .st b{display:block;font-size:26px;color:#ffd54f}
+#endStats .st span{font-size:13px;opacity:.88}
+.moveList{text-align:right;line-height:2;font-size:15.5px}
+.moveList b{color:#ffd54f}
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div id="vignette"></div>
 <div id="flash"></div>
+<div id="dmgVignette"></div>
+<div id="toast"></div>
 
 <div id="loading">
   <div class="ring"></div>
-  <div style="font-size:30px;font-weight:900">أسطورة العناصر</div>
+  <div class="loadEmblems" id="loadEmblems"></div>
+  <div style="font-size:34px;font-weight:900">أسطورة العناصر</div>
   <div id="loadBarWrap"><div id="loadBar"></div></div>
   <div id="loadText">كنحمّل المقاتلين…</div>
+  <div id="loadTip"></div>
 </div>
 
 <div id="select" class="hidden">
-  <div id="title"><h1>أسطورة العناصر</h1><p>اختر عنصرك… وقاتل سيد العنصر المضاد</p></div>
+  <div id="title"><h1>أسطورة العناصر</h1><div class="orn"><i></i><b></b><i></i></div><p>اختر عنصرك… وقاتل سيد العنصر المضاد</p></div>
   <div style="flex:1"></div>
   <div id="winsLine"></div>
   <div id="cards"></div>
@@ -168,22 +245,22 @@ canvas{display:block}
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button></div>
   </div>
   <button id="startBtn">ابدأ القتال</button>
-  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا</div>
+  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار</div>
 </div>
 
 <div id="hud" class="hidden">
   <div id="topBar">
     <div class="fighterHud" id="hudP">
-      <div class="name"><span id="nameP">أنت</span><span id="advP"></span></div>
-      <div class="hpWrap"><div class="hpFill" id="hpP"></div></div>
+      <div class="name"><span class="portrait" id="portP"></span><span id="nameP">أنت</span><span id="advP"></span></div>
+      <div class="hpWrap"><div class="hpGhost" id="ghostP"></div><div class="hpFill" id="hpP"></div></div>
       <div class="miniWrap"><div class="energyFill" id="enP"></div></div>
       <div class="miniWrap" style="height:6px"><div class="stamFill" id="stP"></div></div>
       <div class="pips" id="pipsP"><div class="pip"></div><div class="pip"></div></div>
     </div>
     <div id="timerBox"><div id="timer">99</div><div id="roundLabel">الجولة 1</div></div>
     <div class="fighterHud right" id="hudE">
-      <div class="name"><span id="nameE">الخصم</span><span id="advE"></span></div>
-      <div class="hpWrap"><div class="hpFill" id="hpE"></div></div>
+      <div class="name"><span class="portrait" id="portE"></span><span id="nameE">الخصم</span><span id="advE"></span></div>
+      <div class="hpWrap"><div class="hpGhost" id="ghostE"></div><div class="hpFill" id="hpE"></div></div>
       <div class="miniWrap"><div class="energyFill" id="enE"></div></div>
       <div class="miniWrap" style="height:6px"><div class="stamFill" id="stE"></div></div>
       <div class="pips" id="pipsE"><div class="pip"></div><div class="pip"></div></div>
@@ -213,14 +290,62 @@ canvas{display:block}
   <h2>إيقاف مؤقت</h2>
   <button class="bigBtn" id="resumeBtn">متابعة</button>
   <button class="ghostBtn" id="restartBtn">إعادة المباراة</button>
+  <button class="ghostBtn" id="settingsBtn2">الإعدادات وتخصيص الأزرار</button>
+  <button class="ghostBtn" id="movesBtn">قائمة الحركات</button>
   <button class="ghostBtn" id="quitBtn">تغيير العنصر</button>
 </div>
 
 <div id="endOverlay" class="overlay hidden">
   <h2 id="endTitle">النصر!</h2>
   <p id="endSub"></p>
+  <div id="endStats"></div>
   <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
   <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
+</div>
+
+<button id="gearBtn" aria-label="الإعدادات"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+
+<div id="editBar" class="hidden"><span>اسحب الأزرار لمواضعها</span><button id="editReset" class="ghost">إعادة</button><button id="editDone">تم</button></div>
+
+<div id="settingsOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2>الإعدادات</h2>
+    <div class="setRow"><span>حجم الأزرار</span><input type="range" id="setBtnSize" min="80" max="140" step="5"><span class="val" id="valBtnSize"></span></div>
+    <div class="setRow"><span>شفافية الأزرار</span><input type="range" id="setBtnOpacity" min="45" max="100" step="5"><span class="val" id="valBtnOpacity"></span></div>
+    <div class="setRow"><span>حساسية الكاميرا</span><input type="range" id="setCamSens" min="50" max="180" step="10"><span class="val" id="valCamSens"></span></div>
+    <div class="setRow"><span>الموسيقى</span><input type="range" id="setMusic" min="0" max="100" step="5"><span class="val" id="valMusic"></span></div>
+    <div class="setRow"><span>المؤثرات الصوتية</span><input type="range" id="setSfx" min="0" max="100" step="5"><span class="val" id="valSfx"></span></div>
+    <div class="setRow"><span>قفل على العدو (الكاميرا تواجهه)</span><button class="toggle on" id="setLockOn" aria-label="تتبع الخصم"></button></div>
+    <div class="setRow"><span>توهّج سينمائي (Bloom)</span><button class="toggle on" id="setBloom" aria-label="التوهج"></button></div>
+    <div class="setRow"><span>يد التحكم</span><span class="val" id="padName" style="min-width:0;font-size:13px">غير موصولة</span></div>
+    <div class="setRow"><span>منطقة ميتة للعصا</span><input type="range" id="setPadDead" min="5" max="40" step="1"><span class="val" id="valPadDead"></span></div>
+    <div class="setRow"><span>اهتزاز يد التحكم</span><button class="toggle on" id="setPadVib" aria-label="اهتزاز يد التحكم"></button></div>
+    <div style="padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.1)">
+      <div style="font-weight:800;margin-bottom:8px">اختبار يد التحكم المباشر</div>
+      <div id="padTest" style="display:flex;flex-wrap:wrap;gap:6px;direction:ltr"></div>
+      <div id="padSticks" style="font-size:13px;opacity:.85;margin-top:8px;direction:ltr;text-align:left">L: 0.00, 0.00 &nbsp; R: 0.00, 0.00</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;align-items:center">
+      <button class="bigBtn" id="editLayoutBtn">تخصيص مواضع الأزرار</button>
+      <button class="ghostBtn" id="settingsClose">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="movesOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2 id="movesTitle">قائمة الحركات</h2>
+    <div class="moveList" id="movesList"></div>
+    <div style="text-align:center;margin-top:14px"><button class="bigBtn" id="movesClose">إغلاق</button></div>
+  </div>
+</div>
+
+<div id="tutorialOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2>كيفاش تلعب؟</h2>
+    <div class="moveList" id="tutorialList"></div>
+    <div style="text-align:center;margin-top:14px"><button class="bigBtn" id="tutorialClose">فهمت، هيّا نقاتل!</button></div>
+  </div>
 </div>
 
 <script type="module" src="/src/main.ts"></script>
