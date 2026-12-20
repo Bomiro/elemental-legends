@@ -2277,7 +2277,7 @@ let lastEnemyEl: ElementId | null = null;
 let rematchSame = false;
 let startInFlight = false;
 let storyDialogueOpen = false;
-let mode: 'duel' | 'versus' | 'training' | 'story' | 'survival' | 'daily' = 'duel';
+let mode: 'duel' | 'versus' | 'online' | 'training' | 'story' | 'survival' | 'daily' = 'duel';
 /* Round 9 state: boss phase 2 + training dummy settings */
 let bossPhase2 = false;
 let bossCycleEl: ElementId = 'fire';
@@ -2494,6 +2494,7 @@ function toast(msg: string, ms = 3200) {
 type ActionName = 'light' | 'heavy' | 'ult' | 'jump' | 'dash' | 'special';
 const inputBuffer: { action: ActionName; at: number }[] = [];
 function queueAction(action: ActionName) {
+  if (isOnlineGuest()) { onlineSendAction(action); return; }
   /* Defensive tech intercepts first: throw-break / wake-up / air-tech */
   if (phase === 'fight' && player && enemy && tryDefensiveTech(player, enemy, action)) return;
   inputBuffer.push({ action, at: performance.now() / 1000 });
@@ -2743,7 +2744,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     target.leanSide = clamp(-sideDot, -1, 1) * (opts.heavy ? 0.3 : 0.17);
     target.leanT = 0.34;
   }
-  if (!attacker.isPlayer && mode !== 'versus')
+  if (!attacker.isPlayer && mode !== 'versus' && mode !== 'online')
     dmg *= DIFF[difficulty].dmg * attacker.dmgMult * (mode === 'training' ? 0.6 : 1);
   if (target.armorTime > 0 && !blocked) dmg *= 0.45;
   /* Counter-hit: catching the opponent mid-cast = bonus damage + distinct flash */
@@ -2907,7 +2908,7 @@ function castLight(f: Fighter, foe: Fighter) {
     audio.play(finisher ? 'grabThrow' : 'meleeSwing', { big: finisher, pan: panOf(f) });
     if (finisher) {
       f.play('throw', false, 1.35);
-      announce(f.isPlayer ? 'إمساك ورمي!' : mode === 'versus' ? 'اللاعب 2 أمسك بك!' : 'أمسك بك!', 800, '#ffd54f');
+      announce(f.isPlayer ? 'إمساك ورمي!' : mode === 'versus' ? 'اللاعب 2 أمسك بك!' : mode === 'online' ? 'صديقك أمسك بك!' : 'أمسك بك!', 800, '#ffd54f');
       /* Throw-break window: defender presses light/block to escape */
       foe.throwId++; foe.throwWindow = 0.34;
       const tid = foe.throwId;
@@ -3256,7 +3257,7 @@ function updateHUD() {
   hudSet('stE', () => { $('stE').style.width = stE + '%'; }, String(stE));
   const tSec = Math.max(0, Math.ceil(timer));
   hudSet('timer', () => { $('timer').textContent = String(tSec); $('timer').style.color = tSec < 11 ? '#ff5252' : '#fff'; }, String(tSec));
-  const label = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : mode === 'versus' ? `لاعبان • الجولة ${round}` : `الجولة ${round}`;
+  const label = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : mode === 'versus' ? `لاعبان • الجولة ${round}` : mode === 'online' ? `أونلاين • الجولة ${round}` : `الجولة ${round}`;
   hudSet('roundLabel', () => { $('roundLabel').textContent = label; }, label);
   hudSet('pips', () => {
     document.querySelectorAll('#pipsP .pip').forEach((p, i) => p.classList.toggle('won', i < winsP));
@@ -3348,17 +3349,20 @@ function showVS(): Promise<void> {
     };
     side('vsSideP', 'vsEmblemP', 'vsNameP', 'vsRoleP', playerEl,
       mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`,
-      mode === 'versus' ? 'WASD + J/K/I/L أو يد التحكم 1' : `${ELEMENTS[playerEl].role} • ${masteryTitle(playerEl)}`);
+      mode === 'versus' ? 'WASD + J/K/I/L أو يد التحكم 1' : mode === 'online' ? (online.isHost ? 'المضيف • غرفة ' + online.code : 'الضيف • غرفة ' + online.code) : `${ELEMENTS[playerEl].role} • ${masteryTitle(playerEl)}`);
     side('vsSideE', 'vsEmblemE', 'vsNameE', 'vsRoleE', enemyEl,
       mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
+        : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
         : enemy.isBoss ? 'سيد العناصر الأربعة' : ELEMENTS[enemyEl].title,
       mode === 'versus' ? 'الأسهم + 1/2/3/0 أو يد التحكم 2'
+        : mode === 'online' ? 'مباراة عبر الإنترنت — الأفضل من 3 جولات'
         : enemy.isBoss ? 'يتحكم في العناصر الأربعة كلها' : `${pers.name} — ${pers.desc}`);
     $('vsArena').textContent = MAP_INFO[currentMap].ar;
     $('vsSub').textContent = mode === 'story' ? `القصة • المرحلة ${ladderStage + 1}/4`
       : mode === 'survival' ? `البقاء • الموجة ${survivalWave}`
       : mode === 'daily' ? `تحدي اليوم • ${dailyModifier}`
       : mode === 'versus' ? 'لاعبان على نفس الجهاز — الأفضل من 3 جولات'
+      : mode === 'online' ? `أونلاين 1 ضد 1 • غرفة ${online.code}${online.pingMs >= 0 ? ' • بينغ ' + online.pingMs + 'ms' : ''}`
       : `مبارزة • ${DIFF[difficulty].label}`;
     const ov = $('vsOverlay');
     ov.classList.remove('hidden');
@@ -3397,6 +3401,27 @@ function fillEndStats() {
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
 }
 function afterRound() {
+  if (mode === 'online') {
+    if (winsP >= 2 || winsE >= 2) {
+      phase = 'matchEnd';
+      const won = winsP >= 2;
+      if (player) player.play(won ? 'cheer' : 'stance', won);
+      if (enemy && !won) enemy.play('cheer', true);
+      audio.sting(won);
+      if (won) { progress.wins++; progress.save(); unlockAchievement('firstWin'); }
+      const xpMsg = recordMatchEnd(won);
+      if (xpMsg) setTimeout(() => toast(xpMsg, 3800), 800);
+      $('endTitle').textContent = won ? 'النصر! فزت على صديقك' : 'فاز صديقك… الانتقام في الإعادة؟';
+      $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
+      $('endSub').textContent = `${ELEMENTS[playerEl].title} ${winsP} — ${winsE} ${ELEMENTS[enemyEl].title} • ${MAP_INFO[currentMap].ar} • أونلاين`;
+      fillEndStats();
+      online.myRematch = false; online.oppRematch = false;
+      ($('rematchBtn') as HTMLButtonElement).textContent = 'إعادة — بموافقة الطرفين';
+      $('endOverlay').classList.remove('hidden');
+      refreshSelectMeta();
+    } else { round++; startRound(); }
+    return;
+  }
   if (mode === 'versus') {
     if (winsP >= 2 || winsE >= 2) {
       phase = 'matchEnd';
@@ -3613,6 +3638,8 @@ async function startMatchInner() {
     setMap(dailyMaps[Math.floor(seed / 7) % dailyMaps.length]);
     difficulty = 'hard';
     dailyModifier = ['خصم أشرس (+15% ضرر)', 'طاقة البداية ممتلئة جزئياً', 'خصم أسرع'][Math.floor(seed / 49) % 3];
+  } else if (mode === 'online' && online.oppEl) {
+    enemyEl = online.oppEl; // each player picked their own element in the lobby
   } else if (rematchSame && lastEnemyEl) {
     enemyEl = lastEnemyEl; // «مباراة أخرى» = same matchup, not a surprise new opponent
   } else if (opponentChoice !== 'random') {
@@ -3667,6 +3694,7 @@ async function startMatchInner() {
   ($('hudE') as HTMLElement).style.setProperty('--pc', ELEMENTS[enemyEl].colorCss);
   $('nameP').textContent = mode === 'versus' ? `اللاعب 1 • ${ELEMENTS[playerEl].title}` : `أنت • ${ELEMENTS[playerEl].title}`;
   $('nameE').textContent = mode === 'versus' ? `اللاعب 2 • ${ELEMENTS[enemyEl].title}`
+    : mode === 'online' ? `صديقك • ${ELEMENTS[enemyEl].title}`
     : mode === 'training' ? `دمية • ${ELEMENTS[enemyEl].title}`
     : enemy.isBoss ? 'سيد العناصر الأربعة'
     : mode === 'story' ? `${ELEMENTS[enemyEl].title} • المرحلة ${ladderStage + 1}/4`
@@ -3680,7 +3708,9 @@ async function startMatchInner() {
     lifeStats.arenas.push(currentMap); saveLifeStats();
     if (lifeStats.arenas.length >= 7) unlockAchievement('explorer');
   }
-  $('skillHint').textContent = mode === 'versus'
+  $('skillHint').textContent = mode === 'online'
+    ? 'أونلاين 1 ضد 1 — الكاميرا مقفلة على صديقك • خفيف+خفيف+خاص = تسخير فرعي'
+    : mode === 'versus'
     ? 'اللاعب 1: WASD + J خفيف K قوي I خاص L صدّ Shift اندفاع Space قفز U أفاتار  •  اللاعب 2: الأسهم + 1 خفيف 2 قوي 3 خاص 0 صدّ Enter قفز Shift الأيمن اندفاع 4 أفاتار'
     : 'J خفيف  •  K قوي  •  I خاص  •  خفيف+خفيف+خاص = تسخير فرعي  •  L صدّ  •  Shift اندفاع  •  Space قفز  •  U أفاتار';
   $('trainBtn').classList.toggle('hidden', mode !== 'training');
@@ -3740,7 +3770,7 @@ const PERSONALITY: Record<ElementId, { name: string; desc: string; pref: number;
 const habits = { light: 0, projectile: 0, block: 0, dash: 0 };
 const ai = { think: 0, moveDir: new THREE.Vector2(0, 0), wantBlock: 0, strafeSign: 1 };
 function updateAI(dt: number) {
-  if (!player || !enemy || mode === 'versus' || phase !== 'fight') return;
+  if (!player || !enemy || mode === 'versus' || mode === 'online' || phase !== 'fight') return;
   if (mode === 'training' && train.dummy !== 'ai') return;
   const d = DIFF[difficulty];
   const e = enemy, p = player;
@@ -3845,7 +3875,7 @@ function moveFighter(f: Fighter, dir: THREE.Vector3, dt: number, speedMult = 1) 
   f.vel.z += dir.z * speed * dt * 7;
   const moving = dir.lengthSq() > 0.05;
   const foeF = f === player ? enemy : player;
-  const lockFacing = ((f.isPlayer && settings.lockOn) || (mode === 'versus' && !f.isPlayer)) && foeF && !foeF.dead && phase === 'fight';
+  const lockFacing = ((f.isPlayer && settings.lockOn) || ((mode === 'versus' || (mode === 'online' && online.isHost)) && !f.isPlayer)) && foeF && !foeF.dead && phase === 'fight';
   if (lockFacing && foeF) {
     const toE = foeF.pos().clone().sub(f.pos());
     f.facing = Math.atan2(toE.x, toE.z);
@@ -3877,6 +3907,7 @@ let p2BlockHeld = false;
 let pad2Move = { x: 0, y: 0 };
 const p2Buffer: { action: ActionName; at: number }[] = [];
 function p2MoveDir(): THREE.Vector3 {
+  if (mode === 'online' && online.isHost) return online.remoteMove.clone();
   let ix = 0, iz = 0;
   if (keys.has('arrowup')) iz += 1;
   if (keys.has('arrowdown')) iz -= 1;
@@ -3890,21 +3921,21 @@ function p2MoveDir(): THREE.Vector3 {
 }
 function setBlockP2(on: boolean) {
   p2BlockHeld = on;
-  if (!enemy || enemy.dead || mode !== 'versus') return;
+  if (!enemy || enemy.dead || (mode !== 'versus' && !(mode === 'online' && online.isHost))) return;
   if (on && player && tryDefensiveTech(enemy, player, 'block')) return;
   if (on && !enemy.blocking) { enemy.blockStart = performance.now() / 1000; enemy.play('block', true); }
   enemy.blocking = on && enemy.stamina > 2;
   if (!on && !enemy.busy) enemy.play('stance', true);
 }
 function queueActionP2(action: ActionName) {
-  if (phase !== 'fight' || !player || !enemy || mode !== 'versus') return;
+  if (phase !== 'fight' || !player || !enemy || (mode !== 'versus' && !(mode === 'online' && online.isHost))) return;
   if (tryDefensiveTech(enemy, player, action)) return;
   p2Buffer.push({ action, at: performance.now() / 1000 });
   if (p2Buffer.length > 4) p2Buffer.shift();
   processP2Buffer();
 }
 function processP2Buffer() {
-  if (phase !== 'fight' || !player || !enemy || mode !== 'versus') { p2Buffer.length = 0; return; }
+  if (phase !== 'fight' || !player || !enemy || (mode !== 'versus' && !(mode === 'online' && online.isHost))) { p2Buffer.length = 0; return; }
   const now = performance.now() / 1000;
   while (p2Buffer.length && now - p2Buffer[0].at > 0.3) p2Buffer.shift();
   if (!p2Buffer.length) return;
@@ -3958,6 +3989,7 @@ addEventListener('keyup', e => {
 });
 function setBlock(on: boolean) {
   blockHeld = on;
+  if (isOnlineGuest()) { onlineSend({ t: 'block', on }); $('btnBlock').classList.toggle('held', on); return; }
   if (on) habits.block = Math.min(8, habits.block + 0.7);
   if (!player || player.dead) return;
   if (on && enemy && phase === 'fight' && tryDefensiveTech(player, enemy, 'block')) return;
@@ -4025,7 +4057,7 @@ function joySet(e: PointerEvent) {
     const now = performance.now() / 1000;
     if (now - lastJoyPushAt < 0.38 && phase === 'fight' && player && enemy) {
       const toE = enemy.pos().clone().sub(player.pos()).setY(0).normalize();
-      doDash(player, toE);
+      if (isOnlineGuest()) onlineSendAction('dash'); else doDash(player, toE);
       toast('اندفاع نحو العدو!', 900);
     }
     lastJoyPushAt = now;
@@ -4062,6 +4094,7 @@ function setPhotoMode(on: boolean) {
   if (on) { $('pauseOverlay').classList.add('hidden'); toast('وضع التصوير — انقر للخروج', 1800); }
 }
 function togglePause(on: boolean) {
+  if (mode === 'online' && online.conn) { if (on) toast('الأونلاين ما كيوقفش — المباراة كتكمل عند الطرفين', 1800); return; }
   if (on && storyDialogueOpen) return; // dialogue owns the screen; pausing here orphaned its promise
   if (on && (phase === 'fight' || phase === 'intro')) {
     prevPhase = phase; phase = 'paused'; $('pauseOverlay').classList.remove('hidden');
@@ -4074,22 +4107,23 @@ function toggleMute() {
   ($('muteWaves') as unknown as SVGElement).style.opacity = audio.muted ? '0.15' : '1';
 }
 $('pauseBtn').addEventListener('click', () => togglePause(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') togglePause(true); });
 $('muteBtn').addEventListener('click', toggleMute);
 $('resumeBtn').addEventListener('click', () => togglePause(false));
 $('photoBtn')?.addEventListener('click', () => setPhotoMode(true));
 addEventListener('pointerdown', () => { if (photoMode) setPhotoMode(false); });
-$('restartBtn').addEventListener('click', () => { $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
-$('quitBtn').addEventListener('click', backToSelect);
+$('restartBtn').addEventListener('click', () => { if (mode === 'online') { toast('إعادة المباراة في الأونلاين من شاشة النهاية وبموافقة الطرفين', 2200); return; } $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
+$('quitBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
 $('rematchBtn').addEventListener('click', () => {
+  if (mode === 'online') { onlineRequestRematch(); return; }
   $('endOverlay').classList.add('hidden');
   rematchSame = mode !== 'story';
   void startMatch();
 });
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
-$('changeBtn').addEventListener('click', backToSelect);
-$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); void startMatch(); });
+$('changeBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
+$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); if (mode === 'online') { toast('في الأونلاين: أنشئ غرفة أو ادخل بكود، ثم اضغط «أنا جاهز»', 2600); return; } void startMatch(); });
 $('heroPlay').addEventListener('click', enterSelect);
 $('vsOverlay').addEventListener('pointerdown', () => { audio.ensure(); skipVS(); });
 
@@ -4386,24 +4420,27 @@ function explodeAt(pos: THREE.Vector3, pr: Projectile) {
 function refreshMatchup() {
   const me = ELEMENTS[playerEl];
   const auto = mode === 'story' || mode === 'daily';
-  $('opponentGroup').classList.toggle('off', auto);
-  $('diffGroup').classList.toggle('off', auto || mode === 'versus');
-  $('arenaGroup').classList.toggle('off', auto);
-  $('oppLabel').textContent = mode === 'versus' ? 'عنصر اللاعب 2' : 'الخصم';
+  $('opponentGroup').classList.toggle('off', auto || mode === 'online');
+  $('diffGroup').classList.toggle('off', auto || mode === 'versus' || mode === 'online');
+  $('arenaGroup').classList.toggle('off', auto || (mode === 'online' && online.conn !== null && !online.isHost));
+  $('oppLabel').textContent = mode === 'versus' ? 'عنصر اللاعب 2' : mode === 'online' ? 'عنصر صديقك يختاره هو' : 'الخصم';
+  $('onlinePanel').classList.toggle('hidden', mode !== 'online');
+  $('startBtn').classList.toggle('hidden', mode === 'online');
   const foeTxt = mode === 'versus'
     ? (opponentChoice === 'random' ? 'اللاعب 2 (عنصر عشوائي)' : `اللاعب 2 • ${ELEMENTS[opponentChoice].title}${opponentChoice === playerEl ? ' (مرآة!)' : ''}`)
+    : mode === 'online' ? (online.oppEl ? `صديقك • ${ELEMENTS[online.oppEl].title}` : 'صديقك عبر الإنترنت')
     : mode === 'story' ? 'سادة العناصر بالترتيب… والزعيم الأخير'
     : mode === 'daily' ? 'خصم اليوم وساحته (يتجدد كل يوم)'
     : opponentChoice === 'random' ? 'خصم عشوائي'
     : ELEMENTS[opponentChoice].title + (opponentChoice === playerEl ? ' (مرآة!)' : '');
   let adv = '';
-  if (!auto && opponentChoice !== 'random') {
+  if (!auto && mode !== 'online' && opponentChoice !== 'random') {
     if (me.beats === opponentChoice) adv = ' • أفضليتك +25%';
     else if (ELEMENTS[opponentChoice].beats === playerEl) adv = ' • أفضلية الخصم +25%';
     else if (opponentChoice === playerEl) adv = ' • بلا أفضلية — المهارة تحسم';
   }
   const arenaTxt = auto ? '' : ` • ${selectedMap === 'random' ? 'ساحة عشوائية' : MAP_INFO[selectedMap].ar}`;
-  const diffTxt = auto ? '' : mode === 'versus' ? ' • لاعبان محلياً' : ` • ${DIFF[userDifficulty].label}`;
+  const diffTxt = auto ? '' : mode === 'versus' ? ' • لاعبان محلياً' : mode === 'online' ? ' • أونلاين 1 ضد 1' : ` • ${DIFF[userDifficulty].label}`;
   $('matchup').innerHTML =
     `<span style="color:${me.colorCss}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
 }
@@ -4455,7 +4492,7 @@ function buildCards() {
       audio.ensure(); audio.play('uiSelect'); playerEl = def.id;
       document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
       card.classList.add('sel');
-      setupStore.save(); refreshMatchup();
+      setupStore.save(); refreshMatchup(); onlineLobbyUpdate();
       void showPreview(def.id);
     });
     wrap.appendChild(card);
@@ -4711,6 +4748,9 @@ function animate() {
     for (const f of [player, enemy])
       if (Math.random() < 0.5) spawnParticles(f.handPos(), f.def.color, 2, 0.9, 0.8, 1.7, 0.4, 1.2);
   } else if (player && enemy) {
+    if (isOnlineGuest()) {
+      onlineGuestFrame(t, dt);
+    } else {
     if (phase === 'intro' || phase === 'roundEnd') {
       phaseTimer -= dt;
       if (phase === 'intro' && phaseTimer <= 0) phase = 'fight';
@@ -4720,7 +4760,7 @@ function animate() {
       ? (player.hp / player.maxHp < 0.3 || enemy.hp / enemy.maxHp < 0.3 || player.avatarState > 0 || enemy.avatarState > 0 ? 2 : 1)
       : 0;
     if (phase === 'fight') {
-      if (mode === 'duel' || mode === 'daily' || mode === 'versus') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
+      if (mode === 'duel' || mode === 'daily' || mode === 'versus' || mode === 'online') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
       // player movement
       if (!player.dead && player.stun <= 0 && player.frozenTime <= 0 && player.downTime <= 0.12) {
         const dir = currentMoveDir();
@@ -4734,7 +4774,7 @@ function animate() {
         }
       }
       /* Local 2P: second human drives the enemy fighter */
-      if (mode === 'versus' && !enemy.dead && enemy.stun <= 0 && enemy.frozenTime <= 0 && enemy.downTime <= 0.12) {
+      if ((mode === 'versus' || (mode === 'online' && online.isHost)) && !enemy.dead && enemy.stun <= 0 && enemy.frozenTime <= 0 && enemy.downTime <= 0.12) {
         const dir2 = p2MoveDir();
         const mag2 = clamp(dir2.length(), 0, 1);
         moveFighter(enemy, dir2, dt);
@@ -4755,6 +4795,7 @@ function animate() {
     updateProjectiles(dt);
     player.updateVisual(t, dt);
     enemy.updateVisual(t, dt);
+    }
     // camera follow — default: locked behind player, facing the enemy, both framed
     const sep = player.pos().distanceTo(enemy.pos());
     let focus: THREE.Vector3;
@@ -4839,7 +4880,717 @@ function animate() {
     const targetFov = (camera.aspect < 0.85 ? 67 : 55) + fovKick + (player.dashTime > 0 ? 5 : 0);
     if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 0.22; camera.updateProjectionMatrix(); }
   }
+  onlineTick(rawDt);
   renderFrame();
+}
+
+/* ================= Online 1v1 (Round 10, experimental) =================
+   WebRTC via PeerJS cloud signalling, room code, host-authoritative.
+   CRITICAL (shooter lesson, 2026-12-20): direct phone-to-phone WebRTC
+   fails on Moroccan mobile CGNAT — TURN relay on 80/443 (UDP+TCP+TLS,
+   looks like web traffic) is configured from day one, with auto-retry,
+   staged Arabic status + diagnostics line, and the room code stays
+   alive/reusable while the host page is open. Guest sends inputs,
+   host simulates both fighters (remote input drives `enemy` exactly
+   like local P2) and streams 20 Hz snapshots; guest interpolates and
+   prediction-lites its own fighter. No rollback, no ranked/anti-cheat
+   claims — experimental until a real two-phone test passes. */
+interface PeerConnLike {
+  send: (data: unknown) => void; close: () => void; open: boolean;
+  on: (ev: string, cb: (arg?: unknown) => void) => void;
+  peerConnection?: RTCPeerConnection;
+}
+interface PeerLike {
+  on: (ev: string, cb: (arg?: unknown) => void) => void;
+  connect: (id: string, opts?: unknown) => PeerConnLike;
+  destroy: () => void; reconnect?: () => void; disconnected?: boolean; destroyed?: boolean;
+}
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:openrelay.metered.ca:80'] },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:eu-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+  { urls: 'turn:us-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+];
+const PEER_PREFIX = 'elemental-legends-';
+const online = {
+  peer: null as PeerLike | null,
+  conn: null as PeerConnLike | null,
+  isHost: false,
+  code: '',
+  stage: 'idle',
+  diag: '',
+  oppEl: null as ElementId | null,
+  myReady: false,
+  oppReady: false,
+  started: false,
+  endShown: false,
+  myRematch: false,
+  oppRematch: false,
+  pingMs: -1,
+  pingT: 0,
+  snapT: 0,
+  inputT: 0,
+  snapCount: 0,
+  inputCount: 0,
+  remoteMove: new THREE.Vector3(),
+  remoteBlock: false,
+  candTypes: {} as Record<string, number>,
+  joinTimeout: 0 as ReturnType<typeof setTimeout> | 0,
+  signalTimeout: 0 as ReturnType<typeof setTimeout> | 0,
+  codeRetries: 0,
+  hostWaiting: false,
+  wakeLock: null as { release: () => Promise<void> } | null,
+  snap: null as Record<string, unknown> | null,
+  snapAt: 0,
+  guestProj: [] as THREE.Group[],
+  lastPhase: '' as string,
+  lastHpP: -1,
+  lastHpE: -1,
+};
+function isOnlineGuest() { return mode === 'online' && !online.isHost && !!online.conn; }
+function isOnlineHost() { return mode === 'online' && online.isHost && !!online.conn; }
+let PeerCtor: (new (id?: string, opts?: unknown) => PeerLike) | null = null;
+async function loadPeer(): Promise<new (id?: string, opts?: unknown) => PeerLike> {
+  if (!PeerCtor) {
+    const mod = await import('peerjs');
+    PeerCtor = mod.default as unknown as new (id?: string, opts?: unknown) => PeerLike;
+  }
+  return PeerCtor;
+}
+function peerOpts(): Record<string, unknown> {
+  const q = new URLSearchParams(location.search);
+  const host = q.get('peerHost');
+  if (host) return { host, port: Number(q.get('peerPort') ?? 9000), path: q.get('peerPath') ?? '/', secure: q.get('peerSecure') === '1', debug: 0, config: { iceServers: [] } };
+  return { debug: 0, config: { iceServers: ICE_SERVERS, iceTransportPolicy: 'all', iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle' } };
+}
+function onlineStatus(text: string) { const el = document.getElementById('onlineStatus'); if (el) el.textContent = text; }
+function onlineDiag(text: string) {
+  online.diag = text;
+  const el = document.getElementById('onlineDiag');
+  if (el) el.textContent = text;
+}
+function setOnlineStage(stage: string, text: string) { online.stage = stage; onlineStatus(text); }
+function onlineSend(msg: Record<string, unknown>) {
+  try { if (online.conn && online.conn.open) online.conn.send(msg); } catch { /* peer gone */ }
+}
+function makeRoomCode(): string {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+function extractRoomCode(raw: string): string {
+  const text = (raw ?? '').trim();
+  const fromLink = text.match(/[?&]room=([A-Za-z0-9]{6})/) ?? text.match(/room=([A-Za-z0-9]{6})/);
+  if (fromLink) return fromLink[1].toUpperCase();
+  const cleaned = text.toUpperCase().replace(/^ELEMENTAL-LEGENDS-/, '').replace(/[^A-Z0-9]/g, '');
+  return cleaned.length === 6 ? cleaned : cleaned.slice(0, 6);
+}
+function inviteLink(): string {
+  return `${location.origin}${location.pathname}?room=${online.code}`;
+}
+async function copyTextOnline(text: string, okMsg: string) {
+  try { await navigator.clipboard.writeText(text); toast(okMsg, 2200); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast(okMsg, 2200); } catch { toast(text, 4000); }
+    ta.remove();
+  }
+}
+async function requestWakeLockOnline() {
+  try {
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } };
+    if (nav.wakeLock && !online.wakeLock) online.wakeLock = await nav.wakeLock.request('screen');
+  } catch { /* harmless */ }
+}
+function releaseWakeLockOnline() {
+  try { void online.wakeLock?.release(); } catch { /* */ }
+  online.wakeLock = null;
+}
+function clearOnlineTimers() {
+  if (online.joinTimeout) { clearTimeout(online.joinTimeout); online.joinTimeout = 0; }
+  if (online.signalTimeout) { clearTimeout(online.signalTimeout); online.signalTimeout = 0; }
+}
+function refreshOnlineUI() {
+  const connected = !!online.conn?.open;
+  $('roomRow').classList.toggle('hidden', !(online.isHost && online.code));
+  if (online.code) $('roomCode').textContent = online.code;
+  const ready = $('onlineReady') as HTMLButtonElement;
+  ready.classList.toggle('hidden', !connected || online.started);
+  ready.classList.toggle('readyOn', online.myReady);
+  ready.textContent = online.myReady
+    ? (online.oppReady ? 'الطرفان جاهزان — كنبداو…' : 'جاهز ✓ — كنتسنى صديقك')
+    : 'أنا جاهز';
+  $('onlineLeave').classList.toggle('hidden', !online.peer);
+  ($('onlineCreate') as HTMLButtonElement).disabled = !!online.peer;
+  ($('onlineJoin') as HTMLButtonElement).disabled = !!online.peer;
+  const ping = $('pingHud');
+  const showPing = mode === 'online' && connected && (phase === 'fight' || phase === 'intro' || phase === 'roundEnd');
+  ping.classList.toggle('hidden', !showPing);
+  if (showPing) ping.textContent = online.pingMs >= 0 ? `بينغ ${online.pingMs}ms • غرفة ${online.code}` : `غرفة ${online.code} • كنقيس البينغ…`;
+}
+function onlineLobbyUpdate() {
+  if (mode !== 'online' || !online.conn?.open || online.started) return;
+  onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady });
+  refreshOnlineUI();
+}
+function onlineToggleReady() {
+  if (!online.conn?.open || online.started) return;
+  online.myReady = !online.myReady;
+  audio.ensure(); audio.play('uiConfirm');
+  onlineLobbyUpdate();
+  maybeStartOnline();
+}
+function maybeStartOnline() {
+  if (!online.isHost || online.started || !online.myReady || !online.oppReady || !online.oppEl) return;
+  const arena: MapId = selectedMap === 'random'
+    ? (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[])[Math.floor(Math.random() * 7)]
+    : selectedMap;
+  selectedMap = arena;
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena });
+  beginOnlineMatch();
+}
+function beginOnlineMatch() {
+  online.started = true;
+  online.endShown = false;
+  online.myRematch = false; online.oppRematch = false;
+  online.snap = null; online.lastPhase = ''; online.lastHpP = -1; online.lastHpE = -1;
+  refreshOnlineUI();
+  void startMatch();
+}
+async function onlineCreateRoom(reuseCode?: string) {
+  if (online.peer && !reuseCode) { toast(`عندك غرفة مفتوحة — الكود ${online.code}`, 2400); return; }
+  mode = 'online';
+  document.querySelectorAll('#modeGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === 'online'));
+  refreshMatchup();
+  setOnlineStage('signalling', 'كنتصل بخادم الإشارة…');
+  const Peer = await loadPeer().catch(() => null);
+  if (!Peer) { setOnlineStage('error', 'ما قدرناش نحمّلو مكتبة الاتصال — تأكد من الإنترنت وعاود.'); return; }
+  online.isHost = true;
+  online.hostWaiting = true;
+  online.code = reuseCode ?? makeRoomCode();
+  online.candTypes = {};
+  const peer = new Peer(PEER_PREFIX + online.code, peerOpts());
+  online.peer = peer;
+  void requestWakeLockOnline();
+  let reconnects = 0;
+  peer.on('open', () => {
+    online.codeRetries = 0; reconnects = 0;
+    setOnlineStage('waiting', `الغرفة جاهزة! شارك الكود ${online.code} ولا رابط الدعوة مع صديقك — وخلي هاد الصفحة مفتوحة قدامك حتى يدخل. اختر عنصرك والساحة، وملي يدخل اضغطو بجوج «أنا جاهز».`);
+    onlineDiag(`room ${online.code} · signalling ok · waiting for guest`);
+    refreshOnlineUI();
+  });
+  peer.on('connection', (arg) => {
+    const conn = arg as PeerConnLike;
+    if (online.conn) {
+      conn.on('open', () => { try { conn.send({ t: 'full' }); } catch { /* */ } setTimeout(() => conn.close(), 250); });
+      return;
+    }
+    online.conn = conn;
+    setOnlineStage('connecting', 'صديقك وصل! كنفتحو الاتصال بيناتكم (مباشر ولا عبر وسيط TURN)…');
+    wireOnlineConn(conn);
+    conn.on('open', () => {
+      online.hostWaiting = false;
+      setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك والساحة واضغط «أنا جاهز». كنتسنى صديقك يجهز حتى هو.');
+      onlineSend({ t: 'hello', el: playerEl, arena: selectedMap, ready: online.myReady });
+      refreshOnlineUI(); refreshMatchup();
+    });
+  });
+  peer.on('error', (arg) => onOnlinePeerError(arg as { type?: string }));
+  peer.on('disconnected', () => {
+    if (online.peer !== peer || online.started) return;
+    reconnects++;
+    setOnlineStage('signalling', 'تقطع الاتصال بخادم الإشارة — كنعاودو الاتصال بنفس الكود…');
+    onlineDiag(`signalling disconnected · reconnect ${reconnects}`);
+    setTimeout(() => { try { peer.reconnect?.(); } catch { /* recreated on visibility return */ } }, Math.min(8000, 1000 * reconnects));
+  });
+  refreshOnlineUI();
+}
+async function onlineJoinRoom(codeRaw: string, attempt = 0) {
+  const code = extractRoomCode(codeRaw);
+  if (code.length !== 6) { setOnlineStage('error', 'الكود خاصو يكون 6 ديال الحروف/الأرقام — ولا لصق رابط الدعوة كامل.'); return; }
+  if (online.peer && online.isHost && online.code === code && !online.started) {
+    setOnlineStage('error', 'هادا الكود ديال الغرفة ديالك نتا! صيفطو لصديقك يدخل بيه من جهاز آخر، ولا غادر الغرفة ودخّل كود آخر.');
+    return;
+  }
+  if (online.peer) cleanupOnline(false);
+  mode = 'online';
+  document.querySelectorAll('#modeGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === 'online'));
+  refreshMatchup();
+  online.isHost = false;
+  online.hostWaiting = false;
+  online.code = code;
+  online.candTypes = {};
+  setOnlineStage('signalling', attempt === 0
+    ? `كنتصل بخادم الإشارة باش ندخلو للغرفة ${code}…`
+    : 'المحاولة الأولى تعطلات — كنعاودو باتصال جديد…');
+  onlineDiag(`join ${code} · attempt ${attempt + 1}/2 · signalling…`);
+  const Peer = await loadPeer().catch(() => null);
+  if (!Peer) { setOnlineStage('error', 'ما قدرناش نحمّلو مكتبة الاتصال — تأكد من الإنترنت وعاود.'); return; }
+  const peer = new Peer(undefined, peerOpts());
+  online.peer = peer;
+  void requestWakeLockOnline();
+  let opened = false;
+  online.signalTimeout = setTimeout(() => {
+    if (online.peer !== peer || opened || online.started) return;
+    if (attempt === 0) { cleanupOnline(false); void onlineJoinRoom(code, 1); return; }
+    setOnlineStage('error', 'ما وصلناش لخادم الإشارة — الإنترنت ضعيفة ولا محجوبة. جرّب Wi-Fi ولا الباقة الأخرى وعاود.');
+    onlineDiag('signalling timeout after 2 attempts');
+    cleanupOnline(false);
+  }, 12000);
+  peer.on('open', () => {
+    opened = true;
+    if (online.signalTimeout) { clearTimeout(online.signalTimeout); online.signalTimeout = 0; }
+    setOnlineStage('searching', 'متصل بخادم الإشارة ✓ — كنقلبو على الغرفة…');
+    onlineDiag(`signalling ok · contacting room ${code}…`);
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+    online.conn = conn;
+    wireOnlineConn(conn);
+    conn.on('open', () => {
+      clearOnlineTimers();
+      setOnlineStage('connected', 'الاتصال تفتح ✓ — اختر عنصرك واضغط «أنا جاهز». الساحة يختارها المضيف.');
+      onlineSend({ t: 'hello', el: playerEl, ready: online.myReady });
+      refreshOnlineUI(); refreshMatchup();
+    });
+    if (online.joinTimeout) clearTimeout(online.joinTimeout);
+    online.joinTimeout = setTimeout(() => {
+      if (online.started || online.peer !== peer || conn.open) return;
+      if (attempt === 0) {
+        setOnlineStage('retry', 'الغرفة لقيناها ولكن الاتصال تعطل — كنعاودو مرة أخرى بمسار آخر (TURN)…');
+        cleanupOnline(false);
+        void onlineJoinRoom(code, 1);
+        return;
+      }
+      setOnlineStage('error', 'لقينا الغرفة ولكن الشبكة حبسات الاتصال بيناتكم. تأكد أن صديقك خلا الصفحة مفتوحة قدامو، وجرّب Wi-Fi ولا الباقة الأخرى (نتا ولا هو)، وعاود. صوّر سطر التشخيص تحت إلا بقى المشكل.');
+      onlineDiag(`ICE never opened after 2 attempts · ${online.diag}`);
+      cleanupOnline(false);
+    }, attempt === 0 ? 15000 : 20000);
+  });
+  peer.on('error', (arg) => onOnlinePeerError(arg as { type?: string }));
+  peer.on('disconnected', () => { try { peer.reconnect?.(); } catch { /* join timers cover it */ } });
+  refreshOnlineUI();
+}
+function onOnlinePeerError(err: { type?: string }) {
+  const type = err?.type ?? '';
+  if (type === 'unavailable-id' && online.isHost && online.codeRetries < 5 && !online.started) {
+    online.codeRetries++;
+    const old = online.peer;
+    online.peer = null;
+    try { old?.destroy(); } catch { /* */ }
+    void onlineCreateRoom();
+    return;
+  }
+  if (type === 'peer-unavailable') {
+    setOnlineStage('error', 'ما لقيناش هاد الغرفة — الكود غلط، ولا صديقك سكّر الغرفة ولا خرج من الصفحة. خليه يعاود ينشئ غرفة ويبقى فاتح الصفحة قدامو.');
+    onlineDiag('room not found (peer-unavailable)');
+    cleanupOnline(false);
+    return;
+  }
+  if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
+    setOnlineStage('error', 'مشكل في الاتصال بخادم الإشارة — تأكد من الإنترنت، جرّب Wi-Fi ولا الباقة الأخرى، وعاود.');
+    onlineDiag(`signalling error: ${type}`);
+    if (!online.started) cleanupOnline(false);
+    return;
+  }
+  if (type) onlineStatus(`خطأ في الاتصال (${type}) — عاود المحاولة.`);
+}
+function wireOnlineConn(conn: PeerConnLike) {
+  conn.on('data', (arg) => onOnlineMsg(arg as Record<string, unknown>));
+  conn.on('close', () => onOnlineGone());
+  conn.on('error', () => onOnlineGone());
+  attachIceDiag(conn);
+}
+function attachIceDiag(conn: PeerConnLike) {
+  let tries = 0;
+  const timer = setInterval(() => {
+    const pc = conn.peerConnection;
+    if (!pc) { if (++tries > 40) clearInterval(timer); return; }
+    clearInterval(timer);
+    const report = () => {
+      const cands = Object.entries(online.candTypes).map(([k, v]) => `${k}:${v}`).join(' ') || 'none yet';
+      const relay = (online.candTypes.relay ?? 0) > 0;
+      onlineDiag(`ICE ${pc.iceConnectionState} · conn ${pc.connectionState} · candidates ${cands}${conn.open ? (relay ? ' · relay TURN' : ' · direct') : ''}`);
+      if ((pc.iceConnectionState === 'checking' || pc.iceConnectionState === 'connected') && !online.started && !conn.open) {
+        setOnlineStage('connecting', online.isHost
+          ? 'صديقك وصل! كنفتحو الاتصال بيناتكم (مباشر ولا عبر وسيط TURN)…'
+          : 'لقينا الغرفة ✓ — كنفتحو الاتصال (مباشر ولا عبر وسيط TURN)…');
+      }
+    };
+    pc.addEventListener('iceconnectionstatechange', report);
+    pc.addEventListener('connectionstatechange', report);
+    pc.addEventListener('icecandidate', (ev) => {
+      const cand = (ev as RTCPeerConnectionIceEvent).candidate;
+      if (cand?.candidate) {
+        const m = cand.candidate.match(/ typ (\w+)/);
+        const typ = m ? m[1] : 'other';
+        online.candTypes[typ] = (online.candTypes[typ] ?? 0) + 1;
+        report();
+      }
+    });
+    pc.addEventListener('icecandidateerror', () => report());
+    report();
+  }, 250);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (mode === 'online' && online.isHost && online.hostWaiting && !online.started) {
+    void requestWakeLockOnline();
+    const peer = online.peer;
+    if (!peer || peer.destroyed) {
+      const code = online.code;
+      online.peer = null;
+      setOnlineStage('signalling', 'رجعتي للصفحة — كنعاودو نفتحو الغرفة بنفس الكود…');
+      void onlineCreateRoom(code);
+    } else if (peer.disconnected) {
+      try { peer.reconnect?.(); } catch { /* */ }
+    }
+  }
+});
+function cleanupOnline(toSelect: boolean) {
+  clearOnlineTimers();
+  online.hostWaiting = false;
+  releaseWakeLockOnline();
+  try { online.conn?.close(); } catch { /* */ }
+  try { online.peer?.destroy(); } catch { /* */ }
+  online.conn = null;
+  online.peer = null;
+  online.started = false;
+  online.myReady = false; online.oppReady = false;
+  online.myRematch = false; online.oppRematch = false;
+  online.oppEl = null;
+  online.pingMs = -1;
+  online.snap = null;
+  online.remoteMove.set(0, 0, 0);
+  online.guestProj.forEach(m => releaseProjectileMesh(m));
+  online.guestProj = [];
+  $('pingHud').classList.add('hidden');
+  refreshOnlineUI();
+  if (toSelect) backToSelect();
+}
+function onlineLeave(toSelect: boolean) {
+  onlineSend({ t: 'leave' });
+  cleanupOnline(toSelect);
+  setOnlineStage('idle', 'غادرتي الغرفة. أنشئ غرفة جديدة ولا ادخل بكود آخر.');
+  onlineDiag('');
+  refreshMatchup();
+}
+function onOnlineGone() {
+  if (!online.peer && !online.conn) return;
+  const wasPlaying = online.started && phase !== 'matchEnd' && phase !== 'select';
+  const wasLobby = !!online.conn;
+  cleanupOnline(false);
+  if (wasPlaying) {
+    toast('انقطع الاتصال بصديقك — رجعنا للاختيار', 3600);
+    announce('انقطع الاتصال!', 1600, '#ff8a80', true);
+    setTimeout(() => { if (mode === 'online') backToSelect(); }, 900);
+  } else if (wasLobby) {
+    setOnlineStage('idle', 'انقطع الاتصال. أنشئ غرفة جديدة ولا ادخل بكود آخر.');
+  }
+  refreshMatchup();
+}
+function onlineRequestRematch() {
+  if (!online.conn?.open) { onlineLeave(true); return; }
+  online.myRematch = true;
+  onlineSend({ t: 'rematch' });
+  ($('rematchBtn') as HTMLButtonElement).textContent = online.oppRematch ? 'كنبداو الإعادة…' : 'طلبتي الإعادة — كنتسنى صديقك يوافق';
+  maybeRematchOnline();
+}
+function maybeRematchOnline() {
+  if (!online.isHost || !online.myRematch || !online.oppRematch || !online.oppEl) return;
+  const arena: MapId = selectedMap === 'random' ? currentMap : selectedMap;
+  selectedMap = arena;
+  onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena });
+  $('endOverlay').classList.add('hidden');
+  beginOnlineMatch();
+}
+function onOnlineMsg(msg: Record<string, unknown>) {
+  if (!msg || typeof msg.t !== 'string') return;
+  if (msg.t === 'full') {
+    setOnlineStage('error', 'هاد الغرفة عامرة — فيها جوج لاعبين أصلاً. اطلب من صديقك ينشئ غرفة جديدة.');
+    cleanupOnline(false);
+    return;
+  }
+  if (msg.t === 'leave') { onOnlineGone(); return; }
+  if (msg.t === 'ping') { onlineSend({ t: 'pong', at: msg.at }); return; }
+  if (msg.t === 'pong') {
+    if (typeof msg.at === 'number') online.pingMs = Math.max(1, Math.round(performance.now() - msg.at));
+    refreshOnlineUI();
+    return;
+  }
+  if (msg.t === 'hello' || msg.t === 'lobby') {
+    if (typeof msg.el === 'string') online.oppEl = msg.el as ElementId;
+    online.oppReady = !!msg.ready;
+    if (!online.isHost && typeof msg.arena === 'string' && msg.arena !== 'random') {
+      selectedMap = msg.arena as MapId;
+      setMap(selectedMap);
+      document.querySelectorAll('#arenaGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === selectedMap));
+    }
+    if (msg.t === 'hello') onlineSend({ t: 'lobby', el: playerEl, arena: online.isHost ? selectedMap : undefined, ready: online.myReady });
+    if (online.oppEl) {
+      setOnlineStage('connected', online.oppReady
+        ? `صديقك جاهز بـ${ELEMENTS[online.oppEl].title}! ${online.myReady ? 'كنبداو…' : 'اضغط «أنا جاهز» باش تبدا المباراة.'}`
+        : `صديقك اختار ${ELEMENTS[online.oppEl].title}. اختر عنصرك واضغط «أنا جاهز».`);
+    }
+    refreshOnlineUI(); refreshMatchup();
+    maybeStartOnline();
+    return;
+  }
+  if (msg.t === 'start' && !online.isHost) {
+    online.oppEl = msg.hostEl as ElementId;
+    playerEl = msg.guestEl as ElementId;
+    selectedMap = msg.arena as MapId;
+    setMap(selectedMap);
+    $('endOverlay').classList.add('hidden');
+    beginOnlineMatch();
+    return;
+  }
+  if (msg.t === 'rematch') {
+    online.oppRematch = true;
+    if (phase === 'matchEnd') {
+      toast('صديقك بغى الإعادة!', 2600);
+      if (!online.myRematch) ($('rematchBtn') as HTMLButtonElement).textContent = 'وافق على الإعادة';
+    }
+    maybeRematchOnline();
+    return;
+  }
+  /* Host receives guest inputs */
+  if (online.isHost) {
+    if (msg.t === 'input') {
+      online.inputCount++;
+      const mv = msg.move as number[];
+      if (Array.isArray(mv)) online.remoteMove.set(clamp(mv[0] || 0, -1, 1), 0, clamp(mv[1] || 0, -1, 1));
+      const blk = !!msg.block;
+      if (blk !== online.remoteBlock) { online.remoteBlock = blk; setBlockP2(blk); }
+      return;
+    }
+    if (msg.t === 'action') { queueActionP2(msg.action as ActionName); return; }
+    if (msg.t === 'block') {
+      const blk = !!msg.on;
+      if (blk !== online.remoteBlock) { online.remoteBlock = blk; setBlockP2(blk); }
+      return;
+    }
+  }
+  /* Guest receives authoritative snapshots */
+  if (!online.isHost && msg.t === 'snap') {
+    online.snap = msg;
+    online.snapAt = performance.now() / 1000;
+    online.snapCount++;
+  }
+}
+function onlineSendAction(action: ActionName) {
+  onlineSend({ t: 'action', action });
+}
+function packFighter(f: Fighter): unknown[] {
+  const p = f.pos();
+  const flags = (f.blocking ? 1 : 0) | (f.dead ? 2 : 0) | (f.frozenTime > 0 ? 4 : 0)
+    | (f.wetTime > 0 ? 8 : 0) | (f.burnTime > 0 ? 16 : 0) | (f.avatarState > 0 ? 32 : 0)
+    | (f.armorTime > 0 ? 64 : 0) | (f.stun > 0 ? 128 : 0) | (f.grounded ? 256 : 0);
+  return [
+    Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100,
+    Math.round(f.facing * 100) / 100, Math.round(f.hp), Math.round(f.energy), Math.round(f.stamina),
+    f.current || 'stance', flags, f.comboCount, Math.round(f.comboDamage),
+    Math.round(f.vel.x * 10) / 10, Math.round(f.vel.z * 10) / 10,
+  ];
+}
+function sendSnapshot() {
+  if (!player || !enemy) return;
+  onlineSend({
+    t: 'snap',
+    ph: phase, round, timer: Math.round(timer * 10) / 10,
+    wh: winsP, wg: winsE,
+    host: packFighter(player),
+    guest: packFighter(enemy),
+    proj: projectiles.slice(0, 24).map(pr => [
+      Math.round(pr.mesh.position.x * 100) / 100,
+      Math.round(pr.mesh.position.y * 100) / 100,
+      Math.round(pr.mesh.position.z * 100) / 100,
+      pr.el, pr.kind, pr.mesh.scale.x > 1.4 ? 1 : 0,
+    ]),
+  });
+}
+function onlineTick(dt: number) {
+  if (mode !== 'online' || !online.conn?.open) return;
+  online.pingT -= dt;
+  if (online.pingT <= 0) { online.pingT = 1; onlineSend({ t: 'ping', at: performance.now() }); }
+  if (online.isHost && online.started && player && enemy && phase !== 'select') {
+    online.snapT -= dt;
+    if (online.snapT <= 0) { online.snapT = 0.05; sendSnapshot(); }
+  }
+  if (!online.isHost && online.started && (phase === 'fight' || phase === 'intro')) {
+    online.inputT -= dt;
+    if (online.inputT <= 0) {
+      online.inputT = 0.05;
+      const dir = currentMoveDir();
+      onlineSend({ t: 'input', move: [Math.round(dir.x * 100) / 100, Math.round(dir.z * 100) / 100], block: blockHeld });
+    }
+  }
+  if (online.started) refreshOnlineUI();
+}
+const LOOP_ANIMS = new Set(['stance', 'walk', 'run', 'strafeL', 'strafeR', 'block']);
+function applySnapFighter(f: Fighter, data: unknown[], dt: number, predictDir: THREE.Vector3 | null) {
+  const tx = data[0] as number, ty = data[1] as number, tz = data[2] as number;
+  const p = f.pos();
+  if (predictDir && phase === 'fight' && !f.dead) {
+    p.x += predictDir.x * f.def.speed * 0.82 * dt;
+    p.z += predictDir.z * f.def.speed * 0.82 * dt;
+  }
+  const dist = Math.hypot(tx - p.x, tz - p.z);
+  const k = dist > 3.5 ? 1 : 1 - Math.exp(-(predictDir ? 7.5 : 13) * dt);
+  p.x += (tx - p.x) * k;
+  p.z += (tz - p.z) * k;
+  p.y += (ty - p.y) * Math.min(1, 1 - Math.exp(-16 * dt));
+  let dyaw = (data[3] as number) - f.facing;
+  while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+  while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+  f.facing += dyaw * Math.min(1, 1 - Math.exp(-14 * dt));
+  f.group.rotation.y = f.facing;
+  f.hp = data[4] as number;
+  f.energy = data[5] as number;
+  f.stamina = data[6] as number;
+  const anim = data[7] as string;
+  if (anim && anim !== f.current) f.play(anim, LOOP_ANIMS.has(anim), 1.12);
+  const flags = data[8] as number;
+  f.blocking = !!(flags & 1);
+  f.dead = !!(flags & 2);
+  f.frozenTime = flags & 4 ? Math.max(f.frozenTime, 0.2) : 0;
+  f.wetTime = flags & 8 ? Math.max(f.wetTime, 0.2) : 0;
+  f.burnTime = flags & 16 ? Math.max(f.burnTime, 0.2) : 0;
+  f.avatarState = flags & 32 ? Math.max(f.avatarState, 0.2) : 0;
+  f.armorTime = flags & 64 ? Math.max(f.armorTime, 0.2) : 0;
+  f.stun = flags & 128 ? Math.max(f.stun, 0.15) : 0;
+  f.grounded = !!(flags & 256);
+  f.comboCount = data[9] as number;
+  f.comboDamage = data[10] as number;
+  f.vel.set(data[11] as number, 0, data[12] as number);
+}
+function onlineGuestFrame(t: number, dt: number) {
+  if (!player || !enemy) return;
+  const snap = online.snap;
+  if (snap) {
+    const prevPhase = online.lastPhase;
+    const newPhase = snap.ph as string;
+    round = snap.round as number;
+    timer = snap.timer as number;
+    winsP = snap.wg as number;
+    winsE = snap.wh as number;
+    if (newPhase !== phase && newPhase !== 'vs' && newPhase !== 'select') {
+      phase = newPhase as Phase;
+      if (newPhase === 'intro' && prevPhase !== 'intro') {
+        announce(`الجولة ${round}`, 1100, '#fff', true);
+        audio.play('roundStart'); audio.play('annRound');
+        setTimeout(() => { if (phase === 'intro') { announce('قاتل!', 750, '#ffd54f', true); audio.play('annFight'); } }, 1150);
+      }
+      if (newPhase === 'roundEnd' && prevPhase === 'fight') {
+        const iWonRound = player.hp > enemy.hp;
+        announce(iWonRound ? 'الضربة القاضية!' : 'سقطت!', 1900, iWonRound ? '#ffd54f' : '#ff8a80', true);
+        audio.play('koBoom'); audio.play('annKO');
+        shake = Math.max(shake, 0.7);
+      }
+      if (newPhase === 'matchEnd' && !online.endShown) {
+        online.endShown = true;
+        const won = winsP >= 2;
+        audio.sting(won);
+        if (won) { progress.wins++; progress.save(); unlockAchievement('firstWin'); }
+        const xpMsg = recordMatchEnd(won);
+        if (xpMsg) setTimeout(() => toast(xpMsg, 3800), 800);
+        $('endTitle').textContent = won ? 'النصر! فزت على صديقك' : 'فاز صديقك… الانتقام في الإعادة؟';
+        $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
+        $('endSub').textContent = `${ELEMENTS[playerEl].title} ${winsP} — ${winsE} ${ELEMENTS[enemyEl].title} • ${MAP_INFO[currentMap].ar} • أونلاين`;
+        fillEndStats();
+        online.myRematch = false; online.oppRematch = false;
+        ($('rematchBtn') as HTMLButtonElement).textContent = 'إعادة — بموافقة الطرفين';
+        $('endOverlay').classList.remove('hidden');
+        refreshSelectMeta();
+      }
+    }
+    online.lastPhase = newPhase;
+    applySnapFighter(player, snap.guest as unknown[], dt, currentMoveDir());
+    applySnapFighter(enemy, snap.host as unknown[], dt, null);
+    /* hit feedback from authoritative HP drops */
+    if (online.lastHpP >= 0 && player.hp < online.lastHpP - 0.5) {
+      damageNumber(player.chestPos(), online.lastHpP - player.hp, '#ff8a80');
+      audio.play('hitFlesh', { pan: -0.2 });
+      vibrate(35);
+      shake = Math.max(shake, 0.3);
+    }
+    if (online.lastHpE >= 0 && enemy.hp < online.lastHpE - 0.5) {
+      damageNumber(enemy.chestPos(), online.lastHpE - enemy.hp, '#ffe082');
+      audio.play('hitFlesh', { pan: 0.2 });
+    }
+    online.lastHpP = player.hp;
+    online.lastHpE = enemy.hp;
+    /* combo counter for own combo */
+    if (player.comboCount >= 2) {
+      $('comboN').textContent = String(player.comboCount);
+      $('comboDmg').textContent = `${Math.round(player.comboDamage)} ضرر`;
+      $('combo').classList.add('show');
+    } else $('combo').classList.remove('show');
+    /* visual-only projectiles synced by index */
+    const proj = (snap.proj as unknown[][]) || [];
+    while (online.guestProj.length > proj.length) {
+      const m = online.guestProj.pop()!;
+      releaseProjectileMesh(m);
+    }
+    proj.forEach((pr, i) => {
+      let mesh = online.guestProj[i];
+      const key = `${pr[4]}|${pr[3]}|${pr[5] ? 1 : 0}`;
+      if (!mesh || mesh.userData.poolKey !== key) {
+        if (mesh) releaseProjectileMesh(mesh);
+        mesh = acquireProjectileMesh(pr[3] as ElementId, !!pr[5], pr[4] as string);
+        scene.add(mesh);
+        online.guestProj[i] = mesh;
+        audio.throwEl(pr[3] as ElementId, !!pr[5], 0);
+      }
+      mesh.position.x += ((pr[0] as number) - mesh.position.x) * 0.65;
+      mesh.position.y += ((pr[1] as number) - mesh.position.y) * 0.65;
+      mesh.position.z += ((pr[2] as number) - mesh.position.z) * 0.65;
+      mesh.rotation.y += dt * 7;
+    });
+    updateHUD();
+  }
+  player.updateVisual(t, dt);
+  enemy.updateVisual(t, dt);
+}
+/* Lobby wiring + invite link */
+$('onlineCreate').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); void onlineCreateRoom(); });
+$('onlineJoin').addEventListener('click', () => {
+  audio.ensure(); audio.play('uiConfirm');
+  void onlineJoinRoom(($('joinCode') as HTMLInputElement).value);
+});
+$('joinCode').addEventListener('keydown', (e) => {
+  if ((e as KeyboardEvent).key === 'Enter') void onlineJoinRoom(($('joinCode') as HTMLInputElement).value);
+});
+$('copyCode').addEventListener('click', () => void copyTextOnline(online.code, 'تنسخ الكود — صيفطو لصديقك'));
+$('copyLink').addEventListener('click', () => void copyTextOnline(inviteLink(), 'تنسخ رابط الدعوة — صيفطو لصديقك'));
+$('shareRoom').addEventListener('click', () => {
+  const url = inviteLink();
+  const text = `تعال قاتلني في أسطورة العناصر! كود الغرفة: ${online.code}`;
+  if (navigator.share) void navigator.share({ title: 'أسطورة العناصر — أونلاين', text, url }).catch(() => undefined);
+  else void copyTextOnline(`${text}\n${url}`, 'تنسخات الدعوة — صيفطها لصديقك');
+});
+$('onlineReady').addEventListener('click', onlineToggleReady);
+$('onlineLeave').addEventListener('click', () => onlineLeave(false));
+{
+  const roomParam = new URLSearchParams(location.search).get('room');
+  if (roomParam) {
+    const code = extractRoomCode(roomParam);
+    if (code.length === 6) {
+      mode = 'online';
+      ($('joinCode') as HTMLInputElement).value = code;
+      setTimeout(() => {
+        if (heroMode) enterSelect();
+        document.querySelectorAll('#modeGroup button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === 'online'));
+        refreshMatchup();
+        setOnlineStage('idle', `وصلك رابط دعوة للغرفة ${code} — اختر عنصرك ثم اضغط «ادخل».`);
+        $('onlinePanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 600);
+    }
+  }
 }
 
 /* ================= Gamepad ================= */
@@ -5252,7 +6003,7 @@ $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
   showTip(); setInterval(showTip, 2600);
 }
 pillGroup('diffGroup', v => { userDifficulty = v as Difficulty; difficulty = userDifficulty; setupStore.save(); refreshMatchup(); });
-pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; setupStore.save(); refreshMatchup(); });
+pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; if (mode !== 'online') setupStore.save(); refreshMatchup(); });
 pillGroup('dummyGroup', v => {
   train.dummy = v as typeof train.dummy;
   if (enemy && train.dummy !== 'block') enemy.blocking = false;
@@ -5269,7 +6020,7 @@ pillGroup('opponentGroup', v => { opponentChoice = v as ElementId | 'random'; se
 pillGroup('arenaGroup', v => {
   selectedMap = v as MapId | 'random';
   if (selectedMap !== 'random') setMap(selectedMap);
-  setupStore.save(); refreshMatchup();
+  setupStore.save(); refreshMatchup(); onlineLobbyUpdate();
 });
 pillGroup('skinGroup', v => {
   skinVariant = parseInt(v, 10);
@@ -5374,4 +6125,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get achievements() { return achState; },
   get lifeStats() { return lifeStats; },
   shareGame,
+  get online() { return { code: online.code, isHost: online.isHost, connected: !!online.conn?.open, stage: online.stage, diag: online.diag, pingMs: online.pingMs, oppEl: online.oppEl, myReady: online.myReady, oppReady: online.oppReady, started: online.started, snaps: online.snapCount, inputs: online.inputCount, iceServers: ICE_SERVERS }; },
+  onlineCreate: () => onlineCreateRoom(), onlineJoin: (c: string) => onlineJoinRoom(c), onlineReady: () => onlineToggleReady(),
 };
