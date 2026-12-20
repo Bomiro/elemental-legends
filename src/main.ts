@@ -42,6 +42,17 @@ const settings: Settings = Object.assign(
   (() => { try { return JSON.parse(localStorage.getItem('el-settings-v2') || '{}'); } catch { return {}; } })(),
 );
 function saveSettings() { try { localStorage.setItem('el-settings-v2', JSON.stringify(settings)); } catch { /* ignore */ } }
+{ // clamp persisted values so corrupt/old storage can never break the UI or controls
+  const num = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : dflt);
+  settings.btnScale = num(settings.btnScale, 0.8, 1.4, 1.15);
+  settings.btnOpacity = num(settings.btnOpacity, 0.45, 1, 0.94);
+  settings.camSens = num(settings.camSens, 0.5, 1.8, 1);
+  settings.music = num(settings.music, 0, 1, 0.7);
+  settings.sfx = num(settings.sfx, 0, 1, 1);
+  settings.ambient = num(settings.ambient, 0, 1, 0.8);
+  settings.padDeadzone = num(settings.padDeadzone, 0.05, 0.4, 0.18);
+  if (!settings.layout || typeof settings.layout !== 'object') settings.layout = {};
+}
 
 /* ================= Audio (procedural) ================= */
 class GameAudio {
@@ -661,20 +672,47 @@ function updateDecals(dt: number) {
 }
 
 /* ================= Model loading ================= */
-const loader = new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder); // fighter GLBs are Meshopt-compressed (v1.3: 15.7MB -> 6.9MB total)
+// fighter GLBs are Meshopt-compressed (v1.3: 15.7MB -> 6.9MB total); loader created per attempt in loadModelOnce
 interface LoadedModel { scene: THREE.Group; animations: THREE.AnimationClip[] }
 const modelCache = new Map<ElementId, Promise<LoadedModel>>();
+const modelProgressCbs = new Map<ElementId, Set<(f: number) => void>>();
+function loadModelOnce(el: ElementId): Promise<LoadedModel> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('model timeout')); } }, 60000);
+    // fresh loader per attempt so a failed attempt leaves no stale manager state behind
+    const attemptLoader = new GLTFLoader();
+    attemptLoader.setMeshoptDecoder(MeshoptDecoder);
+    attemptLoader.load(ELEMENTS[el].model,
+      g => { if (!settled) { settled = true; clearTimeout(timer); resolve({ scene: g.scene, animations: g.animations }); } },
+      ev => { if (ev.total > 0) modelProgressCbs.get(el)?.forEach(cb => cb(ev.loaded / ev.total)); },
+      err => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
+  });
+}
 function loadModel(el: ElementId, onProgress?: (f: number) => void): Promise<LoadedModel> {
+  if (onProgress) {
+    if (!modelProgressCbs.has(el)) modelProgressCbs.set(el, new Set());
+    modelProgressCbs.get(el)!.add(onProgress);
+  }
   let p = modelCache.get(el);
   if (!p) {
-    p = new Promise((resolve, reject) => {
-      loader.load(ELEMENTS[el].model,
-        g => resolve({ scene: g.scene, animations: g.animations }),
-        ev => { if (onProgress && ev.total > 0) onProgress(ev.loaded / ev.total); },
-        err => reject(err));
-    });
+    p = (async () => {
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { return await loadModelOnce(el); }
+        catch (e) {
+          lastErr = e;
+          if (attempt < 2) {
+            $('loadText').textContent = `الاتصال بطيء… كنعاود تحميل ${ELEMENTS[el].title} (${attempt + 2}/3)`;
+            await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+          }
+        }
+      }
+      throw lastErr;
+    })();
     modelCache.set(el, p);
+    // never cache a failure forever: evict so the retry button can really retry
+    p.catch(() => { if (modelCache.get(el) === p) modelCache.delete(el); });
   }
   return p;
 }
@@ -1385,7 +1423,14 @@ let phase: Phase = 'select';
 let prevPhase: Phase = 'fight';
 let playerEl: ElementId = 'fire';
 let enemyEl: ElementId = 'water';
-let difficulty: 'easy' | 'normal' | 'hard' | 'master' = 'normal';
+type Difficulty = 'easy' | 'normal' | 'hard' | 'master';
+let difficulty: Difficulty = 'normal'; // effective (story/daily may override per match)
+let userDifficulty: Difficulty = 'normal'; // what the player picked — never overwritten by modes
+let opponentChoice: ElementId | 'random' = 'random';
+let lastEnemyEl: ElementId | null = null;
+let rematchSame = false;
+let startInFlight = false;
+let storyDialogueOpen = false;
 let mode: 'duel' | 'training' | 'story' | 'survival' | 'daily' = 'duel';
 let dailyModifier = '';
 function dailySeed(): number { const d = new Date(); const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); let h = key * 2654435761 % 4294967296; h ^= h >> 13; return h >>> 0; }
@@ -1403,7 +1448,18 @@ const matchStats = { dealt: 0, taken: 0, maxCombo: 0, shots: 0, hits: 0, startAt
 let ladderStage = 0, survivalWave = 1;
 const progress = {
   wins: parseInt(localStorage.getItem('el-wins') || '0', 10) || 0,
-  save() { localStorage.setItem('el-wins', String(this.wins)); },
+  save() { try { localStorage.setItem('el-wins', String(this.wins)); } catch { /* private mode */ } },
+};
+/* Persisted versus setup (element / opponent / difficulty / mode / arena / skin) */
+const setupStore = {
+  load(): Record<string, string> { try { return JSON.parse(localStorage.getItem('el-setup-v1') || '{}'); } catch { return {}; } },
+  save() {
+    try {
+      localStorage.setItem('el-setup-v1', JSON.stringify({
+        playerEl, opponentChoice, userDifficulty, mode, selectedMap, skinVariant,
+      }));
+    } catch { /* private mode */ }
+  },
 };
 /* ================= Achievements ================= */
 const ACH_ICON = (path: string, color: string) => `<svg viewBox="0 0 24 24" fill="${color}"><path d="${path}"/></svg>`;
@@ -1945,8 +2001,10 @@ function afterRound() {
       if (progress.wins === 16) unlockMsg = 'فتحت: زي الأرواح!';
       if (mode === 'daily') {
         const today = new Date().toDateString();
-        if (localStorage.getItem('el-daily-win') !== today) {
-          localStorage.setItem('el-daily-win', today);
+        let dailyAlready = false;
+        try { dailyAlready = localStorage.getItem('el-daily-win') === today; } catch { /* ignore */ }
+        if (!dailyAlready) {
+          try { localStorage.setItem('el-daily-win', today); } catch { /* ignore */ }
           const yesterday = new Date(Date.now() - 86400000).toDateString();
           lifeStats.dailyStreak = lifeStats.lastDaily === yesterday ? lifeStats.dailyStreak + 1 : 1;
           lifeStats.lastDaily = today; saveLifeStats();
@@ -1997,6 +2055,7 @@ function storyLines(): { who: string; el: ElementId | null; text: string }[] {
   ];
 }
 function showStoryDialogue(): Promise<void> {
+  storyDialogueOpen = true;
   return new Promise(resolve => {
     const lines = storyLines();
     let i = 0;
@@ -2013,6 +2072,7 @@ function showStoryDialogue(): Promise<void> {
       ($('storyNext') as HTMLButtonElement).textContent = i >= lines.length - 1 ? 'ابدأ القتال!' : 'التالي';
     };
     const done = () => {
+      storyDialogueOpen = false;
       overlay.classList.add('hidden'); bossCine = false;
       $('storyNext').removeEventListener('click', next);
       $('storySkip').removeEventListener('click', done);
@@ -2025,10 +2085,18 @@ function showStoryDialogue(): Promise<void> {
   });
 }
 async function startMatch() {
+  if (startInFlight) return;
+  startInFlight = true;
+  try { await startMatchInner(); } finally { startInFlight = false; }
+}
+async function startMatchInner() {
   audio.ensure();
   $('startBtn').setAttribute('disabled', 'true');
+  $('loadBtns').classList.add('hidden');
   $('loading').classList.remove('hidden');
+  $('loadBar').style.width = '0%';
   $('loadText').textContent = 'كنجهّز الساحة والمقاتلين…';
+  difficulty = userDifficulty; // modes below may override for this match only
   const map: MapId = selectedMap === 'random'
     ? (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[])[Math.floor(Math.random() * 7)]
     : selectedMap;
@@ -2048,17 +2116,27 @@ async function startMatch() {
     setMap(dailyMaps[Math.floor(seed / 7) % dailyMaps.length]);
     difficulty = 'hard';
     dailyModifier = ['خصم أشرس (+15% ضرر)', 'طاقة البداية ممتلئة جزئياً', 'خصم أسرع'][Math.floor(seed / 49) % 3];
+  } else if (rematchSame && lastEnemyEl) {
+    enemyEl = lastEnemyEl; // «مباراة أخرى» = same matchup, not a surprise new opponent
+  } else if (opponentChoice !== 'random') {
+    enemyEl = opponentChoice; // explicit versus setup (mirror matches allowed)
   } else {
     enemyEl = others[Math.floor(Math.random() * others.length)];
   }
+  rematchSame = false;
+  lastEnemyEl = enemyEl;
   try {
-    let done = 0;
-    const tick = () => { done++; $('loadBar').style.width = `${done * 50}%`; };
-    await Promise.all([loadModel(playerEl).then(tick), loadModel(enemyEl).then(tick)]);
+    const frac = new Map<ElementId, number>();
+    const showFrac = () => {
+      const vals = [...new Set([playerEl, enemyEl])].map(e => frac.get(e) ?? 0);
+      $('loadBar').style.width = `${Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100)}%`;
+    };
+    await Promise.all([...new Set([playerEl, enemyEl])].map(e =>
+      loadModel(e, f => { frac.set(e, f); showFrac(); }).then(() => { frac.set(e, 1); showFrac(); })));
   } catch {
     $('loadText').textContent = 'تعذّر تحميل المقاتلين — تحقق من الاتصال وحاول مجدداً';
     $('startBtn').removeAttribute('disabled');
-    setTimeout(() => $('loading').classList.add('hidden'), 2200);
+    showLoadFailure(() => void startMatch());
     return;
   }
   if (previewFighter) { previewFighter.group.visible = false; previewFighter.group.scale.setScalar(1); }
@@ -2094,7 +2172,7 @@ async function startMatch() {
     : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`;
   $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? '▲ أفضلية +25%' : '';
   $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? '▲ أفضلية +25%' : '';
-  if (map === playerEl) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
+  if (currentMap === playerEl) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
   winsP = 0; winsE = 0; round = 1;
   if (!lifeStats.arenas.includes(currentMap)) {
     lifeStats.arenas.push(currentMap); saveLifeStats();
@@ -2116,6 +2194,11 @@ async function startMatch() {
   }
   startRound();
   maybeShowTutorial();
+}
+let loadRetryAction: (() => void) | null = null;
+function showLoadFailure(retry: () => void) {
+  loadRetryAction = retry;
+  $('loadBtns').classList.remove('hidden');
 }
 function backToSelect() {
   phase = 'select';
@@ -2352,6 +2435,7 @@ function setPhotoMode(on: boolean) {
   if (on) { $('pauseOverlay').classList.add('hidden'); toast('وضع التصوير — انقر للخروج', 1800); }
 }
 function togglePause(on: boolean) {
+  if (on && storyDialogueOpen) return; // dialogue owns the screen; pausing here orphaned its promise
   if (on && (phase === 'fight' || phase === 'intro')) {
     prevPhase = phase; phase = 'paused'; $('pauseOverlay').classList.remove('hidden');
   } else if (!on && phase === 'paused') {
@@ -2363,13 +2447,20 @@ function toggleMute() {
   ($('muteWaves') as unknown as SVGElement).style.opacity = audio.muted ? '0.15' : '1';
 }
 $('pauseBtn').addEventListener('click', () => togglePause(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
 $('muteBtn').addEventListener('click', toggleMute);
 $('resumeBtn').addEventListener('click', () => togglePause(false));
 $('photoBtn')?.addEventListener('click', () => setPhotoMode(true));
 addEventListener('pointerdown', () => { if (photoMode) setPhotoMode(false); });
 $('restartBtn').addEventListener('click', () => { $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
 $('quitBtn').addEventListener('click', backToSelect);
-$('rematchBtn').addEventListener('click', () => { $('endOverlay').classList.add('hidden'); void startMatch(); });
+$('rematchBtn').addEventListener('click', () => {
+  $('endOverlay').classList.add('hidden');
+  rematchSame = mode !== 'story';
+  void startMatch();
+});
+$('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
+$('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', backToSelect);
 $('startBtn').addEventListener('click', () => void startMatch());
 
@@ -2596,7 +2687,29 @@ function explodeAt(pos: THREE.Vector3, pr: Projectile) {
 }
 
 /* ================= Select screen ================= */
+function refreshMatchup() {
+  const me = ELEMENTS[playerEl];
+  const auto = mode === 'story' || mode === 'daily';
+  $('opponentGroup').classList.toggle('off', auto);
+  $('diffGroup').classList.toggle('off', auto);
+  $('arenaGroup').classList.toggle('off', auto);
+  const foeTxt = mode === 'story' ? 'سادة العناصر بالترتيب… والزعيم الأخير'
+    : mode === 'daily' ? 'خصم اليوم وساحته (يتجدد كل يوم)'
+    : opponentChoice === 'random' ? 'خصم عشوائي'
+    : ELEMENTS[opponentChoice].title + (opponentChoice === playerEl ? ' (مرآة!)' : '');
+  let adv = '';
+  if (!auto && opponentChoice !== 'random') {
+    if (me.beats === opponentChoice) adv = ' • أفضليتك +25%';
+    else if (ELEMENTS[opponentChoice].beats === playerEl) adv = ' • أفضلية الخصم +25%';
+    else if (opponentChoice === playerEl) adv = ' • بلا أفضلية — المهارة تحسم';
+  }
+  const arenaTxt = auto ? '' : ` • ${selectedMap === 'random' ? 'ساحة عشوائية' : MAP_INFO[selectedMap].ar}`;
+  const diffTxt = auto ? '' : ` • ${DIFF[userDifficulty].label}`;
+  $('matchup').innerHTML =
+    `<span style="color:${me.colorCss}">${me.title}</span><span class="vs">ضد</span><span>${foeTxt}</span><span style="opacity:.85">${adv}${arenaTxt}${diffTxt}</span>`;
+}
 function refreshSelectMeta() {
+  refreshMatchup();
   $('winsLine').textContent = progress.wins > 0 ? `انتصاراتك: ${progress.wins}` : '';
   const milestones: [number, string][] = [[1, 'الهالة الذهبية'], [3, 'صعوبة سيد العناصر'], [5, 'هالة قوس قزح'], [8, 'الزي الملكي'], [12, 'الزي الليلي'], [16, 'زي الأرواح']];
   const nextM = milestones.find(([n]) => progress.wins < n);
@@ -2633,6 +2746,7 @@ function buildCards() {
       audio.ensure(); playerEl = def.id;
       document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
       card.classList.add('sel');
+      setupStore.save(); refreshMatchup();
       void showPreview(def.id);
     });
     wrap.appendChild(card);
@@ -2667,7 +2781,13 @@ async function showPreview(el: ElementId) {
   $('loadText').textContent = `كنحمّل ${ELEMENTS[el].title}…`;
   try {
     await loadModel(el, f => { $('loadBar').style.width = `${f * 100}%`; });
-  } catch { $('loadText').textContent = 'تعذّر تحميل النموذج'; return; }
+  } catch {
+    if (token !== previewToken) return;
+    $('loading').classList.remove('hidden');
+    $('loadText').textContent = `تعذّر تحميل ${ELEMENTS[el].title} — تحقق من الاتصال`;
+    showLoadFailure(() => { $('loadBtns').classList.add('hidden'); void showPreview(el); });
+    return;
+  }
   if (token !== previewToken) return;
   if (!previewFighter || previewFighter.def.id !== el) {
     if (previewFighter) scene.remove(previewFighter.group);
@@ -2685,6 +2805,7 @@ async function showPreview(el: ElementId) {
   camera.lookAt(0, 0.72, 0);
   rimLight.color.set(ELEMENTS[el].color);
   previewFighter.energy = 100;
+  $('loadBtns').classList.add('hidden');
   $('loading').classList.add('hidden');
   $('select').classList.remove('hidden');
 }
@@ -3191,16 +3312,46 @@ $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
   const showTip = () => { $('loadTip').textContent = tips[ti++ % tips.length]; };
   showTip(); setInterval(showTip, 2600);
 }
-pillGroup('diffGroup', v => { difficulty = v as typeof difficulty; });
-pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; });
+pillGroup('diffGroup', v => { userDifficulty = v as Difficulty; difficulty = userDifficulty; setupStore.save(); refreshMatchup(); });
+pillGroup('modeGroup', v => { mode = v as typeof mode; ladderStage = 0; survivalWave = 1; setupStore.save(); refreshMatchup(); });
+pillGroup('opponentGroup', v => { opponentChoice = v as ElementId | 'random'; setupStore.save(); refreshMatchup(); });
 pillGroup('arenaGroup', v => {
   selectedMap = v as MapId | 'random';
   if (selectedMap !== 'random') setMap(selectedMap);
+  setupStore.save(); refreshMatchup();
 });
 pillGroup('skinGroup', v => {
   skinVariant = parseInt(v, 10);
+  setupStore.save();
   if (previewFighter) void previewFighter.load(skinVariant);
 });
+/* Restore last versus setup (validated; locked skins/difficulty fall back safely) */
+{
+  const saved = setupStore.load();
+  const els: ElementId[] = ['water', 'earth', 'fire', 'air'];
+  if (els.includes(saved.playerEl as ElementId)) playerEl = saved.playerEl as ElementId;
+  if (saved.opponentChoice === 'random' || els.includes(saved.opponentChoice as ElementId)) opponentChoice = saved.opponentChoice as ElementId | 'random';
+  if (['easy', 'normal', 'hard', 'master'].includes(saved.userDifficulty)) {
+    userDifficulty = saved.userDifficulty as Difficulty;
+    if (userDifficulty === 'master' && progress.wins < 3) userDifficulty = 'normal';
+    difficulty = userDifficulty;
+  }
+  if (['duel', 'story', 'survival', 'training', 'daily'].includes(saved.mode)) mode = saved.mode as typeof mode;
+  if (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'random'].includes(saved.selectedMap)) {
+    selectedMap = saved.selectedMap as MapId | 'random';
+    if (selectedMap !== 'random') setMap(selectedMap);
+  }
+  const skinReq: Record<number, number> = { 1: 1, 2: 5, 3: 8, 4: 12, 5: 16 };
+  const sv = parseInt(saved.skinVariant || '0', 10);
+  if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv])) skinVariant = sv;
+  const mark = (groupId: string, v: string) => {
+    $(groupId).querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === v));
+  };
+  mark('diffGroup', userDifficulty); mark('modeGroup', mode);
+  mark('opponentGroup', opponentChoice); mark('arenaGroup', selectedMap);
+  mark('skinGroup', String(skinVariant));
+  buildCards(); refreshSelectMeta();
+}
 animate();
 void showPreview(playerEl);
 /* Offline-lite cache: models/fonts/assets cache-first (versioned), page network-first */
@@ -3227,7 +3378,12 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get phase() { return phase; },
   setPlayerEl(el: ElementId) { playerEl = el; },
   setSelectedMap(m: MapId | 'random') { selectedMap = m; if (m !== 'random') setMap(m); },
-  setDifficulty(d: typeof difficulty) { difficulty = d; },
+  setDifficulty(d: Difficulty) { difficulty = d; userDifficulty = d; },
+  setOpponent(o: ElementId | 'random') { opponentChoice = o; refreshMatchup(); },
+  get opponentChoice() { return opponentChoice; },
+  get enemyEl() { return enemyEl; },
+  get userDifficulty() { return userDifficulty; },
+  loadModel,
   fillEnergy() { if (player) player.energy = 100; },
   padEdgeActions, padKind, padButtonNames,
   get settings() { return settings; },
