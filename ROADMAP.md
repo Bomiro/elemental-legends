@@ -247,3 +247,15 @@ haptic patterns per hit weight/block/parry/KO/ultimate + intensity
 slider. Still gated: 2v2 (controls verdict), real online leaderboard
 (backend decision), real two-phone online test, Amine's verdicts on
 lag/quality/text/sound/fullscreen.
+
+## Round 22 — shipped v3.2.0 (2026-12-20)
+Named rival who remembers habits across matches (taunts, adaptation,
+level growth, weekly rival match + rewards), elemental shrine hub
+(5 statues, lore/mastery/trials shortcuts), combo style rank D→SSS
+(variety/reaction/air/wall, end grade + XP), arena hazards editor
+(type + intensity slider, presets/share codes, fair telegraphs),
+English toggle (Arabic default, RTL/LTR, per profile; story/lore
+prose stays Arabic). Still gated: 2v2 (controls verdict), real online
+leaderboard (backend decision), spectator (protocol redesign), real
+two-phone online test, Amine's verdicts on lag/quality/text/sound/
+fullscreen.
