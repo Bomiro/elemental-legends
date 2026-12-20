@@ -1,5 +1,57 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.2.0 — Round 12 (2026-12-20): story ch.2, missions, boons, a11y, minimal fight text, audio pass 2, perf audit
+- **Fight text decisively minimal (Amine repeat complaint):** default
+  «نصوص القتال: مصغّرة» — one slim 11.5px transparent line at the very top
+  edge, announce/prompt never stack, combo inline at the top corner, damage
+  numbers 11/14px above the head and gone in 0.52s, toasts deferred until
+  round end/select (never mid-fight), compact names/timer, portrait camera
+  framing raised so fighters sit middle-lower and the HUD zone stays sky.
+  Settings: مصغّرة (default) / كاملة (old look) / مخفية (health bars only),
+  persisted. Measured overlay boxes portrait + landscape in verification.
+- **Audio pass 2 (Amine: sounds need fixing):** warmth lowpass + sane
+  limiter on the whole SFX bus, music routed through the limiter and
+  ducked under big SFX/KO, lower default music/ambient (existing saves
+  migrated once), high-frequency hiss tamed (noise/crack caps), per-element
+  realism (liquid water body, glassy ice, deep earth, controlled metal,
+  balanced fire, lightning rumble tail, soft air), announcer triangle
+  formants + warm body (less robotic), pitch/velocity variation, same-kind
+  caps + voice-stealing priority, distance attenuation + pan. Offline
+  peak/RMS audit before/after, no clipping. Still synth, not recordings —
+  Amine's ears are the verdict.
+- **Story chapter 2 «العودة»:** unlocks after chapter 1 (or any ending);
+  rematch masters in altered order with new dialogue, per-stage modifiers
+  (low-gravity air temple, burning arena eruptions, storm wind pushes,
+  energy surge), harder scaling, chapter select with progress + modifier
+  info, persisted ch2Best/ch2Done, ending variant line.
+- **Daily missions + weekly challenge:** 3 date-seeded missions + 1 weekly
+  (win with element X, sub-bending, perfect parries, combo, reactions,
+  daily/survival/story), XP + mastery rewards auto-claimed, streak counter,
+  missions panel in select + hero line, stats rows.
+- **Survival depth:** boss wave every 5 (scaled HP/damage, phase 2),
+  between-wave choice of 3 boons from 6 (heal/damage/speed/energy/max-HP/
+  stamina), carried HP (boon + 35% heal, no silent full reset), survival
+  best persisted + stats.
+- **Animation blending polish:** crossfades by action class (loco 0.24s,
+  run-to-stop 0.30–0.38s, hits 0.06s), locomotion speed-matched playback
+  with run/walk hysteresis (no popping), turn-in-place lean, landing
+  squash/recovery by fall speed, hit-dip + direction/height flinch variety,
+  block shake. No new clips — blending/procedural only.
+- **Accessibility pass 2:** colorblind-safe element shapes + names
+  (● ماء ▲ أرض ◆ نار ■ هواء) on cards/HUD/advantage/missions, announcer
+  captions, hold-vs-toggle block, screen-shake slider, flash-intensity
+  slider, larger touch targets (pills ≥40px, share ≥44px, system ≥40px).
+- **Performance audit:** static decor merged by root/material/shadow/
+  quadrant bucket (animated bits, crates, crystals, ponds, ground, instanced
+  detail excluded), three 1024 overlay noise textures → 512. Draw calls,
+  triangles, meshes and bundle measured before/after in the round report;
+  v1.9 quality floors untouched.
+- Service worker v13. Lock-on, FF buttons + drag layout, gamepad, v1.9
+  quality, hero, VS/reactions/personalities/XP, 2P/training/tech/boss/
+  mastery, online, endings/replay/arenas/outfits/photo untouched.
+  2v2 still gated on Amine's controls verdict; leaderboard still needs a
+  backend decision.
+
 ## v2.1.0 — Round 11 (2026-12-20): endings, replay ghost, 2 arenas, outfits, photo upgrade
 - **Arcade endings:** finishing the story ladder with each element now plays
   an original Arabic ending sequence (3 illustrated cards per element —
