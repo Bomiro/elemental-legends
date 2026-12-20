@@ -66,7 +66,10 @@ class GameAudio {
     try {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.55 * settings.sfx;
-      this.master.connect(this.ctx.destination);
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 8;
+      comp.attack.value = 0.003; comp.release.value = 0.24;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
       this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.muted ? 0 : 0.5 * settings.music;
       this.musicGain.connect(this.ctx.destination);
       this.startAmbient();
@@ -79,55 +82,364 @@ class GameAudio {
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55 * settings.sfx, t, 0.03);
     if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.5 * settings.music, t, 0.03);
   }
-  private _noise: AudioBuffer | null = null;
-  private noiseBuf(): AudioBuffer {
-    // cached: allocating a fresh 1.2s buffer on every whoosh/thud/shaker was a GC spike source
-    if (this._noise) return this._noise;
-    const c = this.ctx!; const b = c.createBuffer(1, c.sampleRate * 1.2, c.sampleRate);
-    const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this._noise = b;
+  private noiseBuf(): AudioBuffer { return this.noiseBufFor(this.ctx!); }
+  /* ===== Round 7: realistic per-action SFX recipes (procedural, no samples) =====
+     Every action gets layered synth that imitates the real thing: a thrown
+     water ball is a liquid whoosh + droplets, rock is rumble + gravel, fire
+     crackles, lightning cracks then rumbles, metal zings/clangs, ice cracks
+     like glass. Recipes are pure (ctx, dest, t) so they can also render in an
+     OfflineAudioContext for objective waveform checks. Cached noise buffer
+     (v1.6 no-realloc rule), voice cap, stereo pan + distance volume. */
+  sfxLog: string[] = [];
+  private voices = 0;
+  private noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+  private noiseBufFor(c: BaseAudioContext): AudioBuffer {
+    let b = this.noiseCache.get(c);
+    if (b) return b;
+    b = c.createBuffer(1, Math.floor(c.sampleRate * 1.2), c.sampleRate);
+    const d = b.getChannelData(0);
+    // pinkish tilt (integrated white) reads more like water/wind/fire than hiss
+    let last = 0;
+    for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = (last * 3.2 + w * 0.55) * 0.72; }
+    this.noiseCache.set(c, b);
     return b;
   }
-  metal() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    [1244, 1866, 2489].forEach((fr, i) => {
-      const o = c.createOscillator(); o.type = 'square'; o.frequency.value = fr * rand(0.97, 1.03);
-      const g = c.createGain(); g.gain.setValueAtTime(0.07 / (i + 1), t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28 - i * 0.06);
-      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 900;
-      o.connect(f); f.connect(g); g.connect(this.master!); o.start(t); o.stop(t + 0.3);
+  private out(c: BaseAudioContext, dest: AudioNode, pan: number): AudioNode {
+    if (pan && typeof c.createStereoPanner === 'function') {
+      const p = c.createStereoPanner(); p.pan.value = clamp(pan, -0.85, 0.85); p.connect(dest); return p;
+    }
+    return dest;
+  }
+  private nz(c: BaseAudioContext, dest: AudioNode, t: number, o: { dur: number; type?: BiquadFilterType; f0: number; f1?: number; q?: number; g: number; atk?: number; pan?: number; rate?: number }) {
+    const src = c.createBufferSource(); src.buffer = this.noiseBufFor(c); src.loop = true;
+    src.playbackRate.value = o.rate ?? rand(0.92, 1.08);
+    const f = c.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 0.9;
+    f.frequency.setValueAtTime(Math.max(30, o.f0), t);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1), t + o.dur);
+    const g = c.createGain(); const atk = o.atk ?? 0.012;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(o.g, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + o.dur);
+    src.connect(f); f.connect(g); g.connect(this.out(c, dest, o.pan || 0));
+    src.start(t, rand(0, 0.5)); src.stop(t + o.dur + 0.05);
+  }
+  private tn(c: BaseAudioContext, dest: AudioNode, t: number, o: { type?: OscillatorType; f0: number; f1?: number; dur: number; g: number; atk?: number; pan?: number }) {
+    const osc = c.createOscillator(); osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(Math.max(24, o.f0), t);
+    if (o.f1) osc.frequency.exponentialRampToValueAtTime(Math.max(24, o.f1), t + o.dur);
+    const g = c.createGain(); const atk = o.atk ?? 0.008;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(o.g, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + o.dur);
+    osc.connect(g); g.connect(this.out(c, dest, o.pan || 0));
+    osc.start(t); osc.stop(t + o.dur + 0.05);
+  }
+  /** short random bursts: fire crackle, gravel, ice/glass crack, sparks */
+  private crack(c: BaseAudioContext, dest: AudioNode, t: number, n: number, span: number, freq: number, g: number, pan = 0, type: BiquadFilterType = 'highpass') {
+    for (let i = 0; i < n; i++) {
+      this.nz(c, dest, t + Math.random() * span, { dur: rand(0.02, 0.07), type, f0: freq * rand(0.7, 1.5), q: 0.7, g: g * rand(0.4, 1), atk: 0.002, pan: pan + rand(-0.15, 0.15) });
+    }
+  }
+  /** water droplets: tiny pitch-dropping sine blips */
+  private drops(c: BaseAudioContext, dest: AudioNode, t: number, n: number, span: number, g: number, pan = 0) {
+    for (let i = 0; i < n; i++) {
+      const f0 = rand(950, 2500);
+      this.tn(c, dest, t + Math.random() * span, { f0, f1: f0 * rand(0.42, 0.6), dur: rand(0.05, 0.11), g: g * rand(0.5, 1), atk: 0.003, pan: pan + rand(-0.2, 0.2) });
+    }
+  }
+  /** inharmonic metallic partials (blades, clang, parry ring, ice crystal) */
+  private partials(c: BaseAudioContext, dest: AudioNode, t: number, base: number, ratios: number[], dur: number, g: number, pan = 0, type: OscillatorType = 'triangle') {
+    ratios.forEach((r, i) => {
+      this.tn(c, dest, t + i * 0.012, { type, f0: base * r * rand(0.995, 1.005), dur: dur * (1 - i * 0.14), g: g / (i + 1), atk: 0.003, pan });
     });
   }
-  lightning() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf();
-    const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.setValueAtTime(5200, t);
-    f.frequency.exponentialRampToValueAtTime(700, t + 0.32);
-    const g = c.createGain(); g.gain.setValueAtTime(0.65, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 0.45);
-    this.thud(true);
+  private recipe(name: string, c: BaseAudioContext, dest: AudioNode, t: number, o: { pan?: number; vol?: number; big?: boolean }) {
+    const v = o.vol ?? 1, p = o.pan ?? 0, big = !!o.big, s = big ? 1.45 : 1;
+    switch (name) {
+      /* ---- throws: each element sounds like the real material in flight ---- */
+      case 'throwWater': // liquid whoosh + droplets trailing
+        this.nz(c, dest, t, { dur: 0.42 * s, type: 'bandpass', f0: 520, f1: 1750, q: 1.15, g: 0.46 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t, { dur: 0.3 * s, type: 'lowpass', f0: 950, f1: 420, g: 0.2 * v, atk: 0.04, pan: p });
+        this.tn(c, dest, t, { f0: 330, f1: 175, dur: 0.24, g: 0.1 * v, atk: 0.03, pan: p }); // liquid glug
+        this.drops(c, dest, t + 0.05, big ? 9 : 6, 0.34, 0.055 * v, p);
+        break;
+      case 'waveCast': // a wall of water surging forward
+        this.nz(c, dest, t, { dur: 0.85, type: 'lowpass', f0: 1500, f1: 380, g: 0.5 * v, atk: 0.14, pan: p });
+        this.nz(c, dest, t + 0.08, { dur: 0.7, type: 'bandpass', f0: 700, f1: 1900, q: 0.8, g: 0.3 * v, atk: 0.16, pan: p });
+        this.drops(c, dest, t + 0.1, 14, 0.6, 0.06 * v, p);
+        this.tn(c, dest, t, { f0: 150, f1: 62, dur: 0.6, g: 0.22 * v, atk: 0.1, pan: p });
+        break;
+      case 'splash': // water impact burst
+        this.nz(c, dest, t, { dur: 0.38 * s, type: 'lowpass', f0: 2600, f1: 480, g: 0.42 * v, atk: 0.008, pan: p });
+        this.nz(c, dest, t, { dur: 0.22, type: 'bandpass', f0: 1100, f1: 2400, q: 0.9, g: 0.22 * v, atk: 0.006, pan: p });
+        this.drops(c, dest, t + 0.02, big ? 16 : 10, 0.42, 0.07 * v, p);
+        this.tn(c, dest, t, { f0: 165, f1: 68, dur: 0.26, g: 0.2 * v, pan: p });
+        break;
+      case 'throwEarth': // heavy rock: low rumble + gravel shedding
+        this.nz(c, dest, t, { dur: 0.5 * s, type: 'bandpass', f0: 130, f1: 330, q: 1.3, g: 0.42 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t, { dur: 0.36, type: 'lowpass', f0: 620, f1: 240, g: 0.26 * v, atk: 0.04, pan: p });
+        this.crack(c, dest, t + 0.03, 7, 0.3, 900, 0.07 * v, p, 'bandpass');
+        this.tn(c, dest, t, { f0: 96, f1: 54, dur: 0.4, g: 0.2 * v, atk: 0.05, pan: p });
+        break;
+      case 'rockImpact': // stone slam + crumble
+        this.tn(c, dest, t, { f0: 128, f1: 36, dur: 0.34 * s, g: 0.55 * v, pan: p });
+        this.nz(c, dest, t, { dur: 0.26 * s, type: 'lowpass', f0: 820, f1: 190, g: 0.42 * v, atk: 0.005, pan: p });
+        this.crack(c, dest, t + 0.02, big ? 14 : 9, 0.34, 1100, 0.1 * v, p, 'bandpass');
+        this.nz(c, dest, t + 0.1, { dur: 0.4, type: 'lowpass', f0: 420, f1: 140, g: 0.16 * v, atk: 0.03, pan: p }); // settling dust
+        break;
+      case 'eruptionEarth': // ground tearing up
+        this.nz(c, dest, t, { dur: 0.75, type: 'lowpass', f0: 900, f1: 160, g: 0.55 * v, atk: 0.02, pan: p });
+        this.tn(c, dest, t, { f0: 110, f1: 30, dur: 0.7, g: 0.6 * v, atk: 0.02, pan: p });
+        this.crack(c, dest, t, 16, 0.5, 800, 0.12 * v, p, 'bandpass');
+        break;
+      case 'armorUp': // stone plates clacking into place
+        for (let i = 0; i < 5; i++) {
+          this.nz(c, dest, t + i * 0.09, { dur: 0.09, type: 'bandpass', f0: rand(500, 950), q: 2.2, g: 0.2 * v, atk: 0.004, pan: p });
+          this.tn(c, dest, t + i * 0.09, { f0: rand(180, 260), f1: 90, dur: 0.12, g: 0.14 * v, pan: p });
+        }
+        this.nz(c, dest, t, { dur: 0.6, type: 'lowpass', f0: 500, f1: 180, g: 0.2 * v, atk: 0.08, pan: p });
+        break;
+      case 'throwFire': // fireball: roaring whoosh + crackle
+        this.nz(c, dest, t, { dur: 0.48 * s, type: 'bandpass', f0: 380, f1: 1250, q: 0.85, g: 0.38 * v, atk: 0.045, pan: p });
+        this.nz(c, dest, t, { dur: 0.4 * s, type: 'lowpass', f0: 720, f1: 300, g: 0.28 * v, atk: 0.04, pan: p });
+        this.crack(c, dest, t + 0.02, big ? 16 : 10, 0.4, 2600, 0.06 * v, p);
+        this.tn(c, dest, t, { type: 'sawtooth', f0: 92, f1: 58, dur: 0.42, g: 0.07 * v, atk: 0.05, pan: p });
+        break;
+      case 'fireImpact':
+        this.nz(c, dest, t, { dur: 0.42 * s, type: 'lowpass', f0: 1900, f1: 320, g: 0.44 * v, atk: 0.008, pan: p });
+        this.crack(c, dest, t, big ? 18 : 11, 0.45, 2400, 0.08 * v, p);
+        this.tn(c, dest, t, { f0: 140, f1: 44, dur: 0.34, g: 0.34 * v, pan: p });
+        break;
+      case 'explosion':
+        this.tn(c, dest, t, { f0: 125, f1: 27, dur: 0.95, g: 0.72 * v, atk: 0.006, pan: p });
+        this.nz(c, dest, t, { dur: 0.85, type: 'lowpass', f0: 3200, f1: 170, g: 0.58 * v, atk: 0.005, pan: p });
+        this.nz(c, dest, t, { dur: 0.3, type: 'bandpass', f0: 900, f1: 260, q: 0.7, g: 0.34 * v, atk: 0.004, pan: p });
+        this.crack(c, dest, t + 0.05, 14, 0.6, 2000, 0.07 * v, p);
+        this.tn(c, dest, t + 0.16, { f0: 84, f1: 34, dur: 0.6, g: 0.3 * v, atk: 0.01, pan: p }); // echo thump
+        break;
+      case 'meteorFall': // descending scream of fire
+        this.nz(c, dest, t, { dur: 0.78, type: 'bandpass', f0: 2400, f1: 480, q: 1.6, g: 0.5 * v, atk: 0.1, pan: p });
+        this.crack(c, dest, t + 0.1, 12, 0.6, 2400, 0.06 * v, p);
+        this.tn(c, dest, t, { type: 'sawtooth', f0: 320, f1: 90, dur: 0.78, g: 0.05 * v, atk: 0.12, pan: p });
+        break;
+      case 'throwAir': // wind blade gust
+        this.nz(c, dest, t, { dur: 0.4 * s, type: 'bandpass', f0: 850, f1: 2500, q: 2.4, g: 0.52 * v, atk: 0.05, pan: p });
+        this.nz(c, dest, t + 0.12, { dur: 0.34, type: 'bandpass', f0: 2100, f1: 760, q: 2.2, g: 0.36 * v, atk: 0.05, pan: p });
+        break;
+      case 'airImpact':
+        this.nz(c, dest, t, { dur: 0.36 * s, type: 'bandpass', f0: 1600, f1: 520, q: 1.7, g: 0.34 * v, atk: 0.01, pan: p });
+        this.tn(c, dest, t, { f0: 210, f1: 88, dur: 0.22, g: 0.16 * v, pan: p });
+        break;
+      case 'vortex': // tornado: layered swirling wind
+        this.nz(c, dest, t, { dur: 1.15, type: 'bandpass', f0: 620, f1: 1500, q: 2.6, g: 0.34 * v, atk: 0.22, pan: p });
+        this.nz(c, dest, t + 0.18, { dur: 1.0, type: 'bandpass', f0: 1400, f1: 560, q: 2.8, g: 0.26 * v, atk: 0.25, pan: p });
+        this.nz(c, dest, t, { dur: 1.1, type: 'lowpass', f0: 480, f1: 220, g: 0.22 * v, atk: 0.3, pan: p });
+        break;
+      case 'vacuum': // suction: pitch collapses inward
+        this.nz(c, dest, t, { dur: 1.2, type: 'bandpass', f0: 2600, f1: 300, q: 2.4, g: 0.4 * v, atk: 0.14, pan: p });
+        this.tn(c, dest, t, { type: 'sine', f0: 880, f1: 110, dur: 1.05, g: 0.12 * v, atk: 0.16, pan: p });
+        this.crack(c, dest, t + 0.15, 8, 0.8, 3000, 0.035 * v, p);
+        break;
+      /* ---- sub-bending ---- */
+      case 'iceCast': // crystal spikes erupting
+        this.partials(c, dest, t, 1568, [1, 1.335, 1.782, 2.67], 0.55, 0.13 * v, p, 'sine');
+        this.crack(c, dest, t, 12, 0.3, 4200, 0.08 * v, p);
+        this.nz(c, dest, t, { dur: 0.4, type: 'highpass', f0: 3200, f1: 1500, g: 0.14 * v, atk: 0.02, pan: p }); // frost hiss
+        break;
+      case 'iceFreeze': // prison snapping shut
+        this.crack(c, dest, t, 18, 0.22, 4600, 0.11 * v, p);
+        this.partials(c, dest, t + 0.04, 1175, [1, 1.5, 2.02, 2.99], 0.8, 0.15 * v, p, 'sine');
+        this.nz(c, dest, t, { dur: 0.55, type: 'bandpass', f0: 2400, f1: 700, q: 1.4, g: 0.2 * v, atk: 0.03, pan: p });
+        this.tn(c, dest, t, { f0: 196, f1: 82, dur: 0.4, g: 0.18 * v, pan: p });
+        break;
+      case 'iceCrack': // shattering
+        this.crack(c, dest, t, 16, 0.26, 4800, 0.1 * v, p);
+        this.partials(c, dest, t, 2093, [1, 1.26, 1.68], 0.4, 0.09 * v, p, 'sine');
+        this.drops(c, dest, t + 0.05, 5, 0.3, 0.04 * v, p);
+        break;
+      case 'metalZing': // blade slicing air
+        this.nz(c, dest, t, { dur: 0.24, type: 'bandpass', f0: 1800, f1: 5200, q: 3.2, g: 0.36 * v, atk: 0.02, pan: p });
+        this.partials(c, dest, t, 2637, [1, 1.51, 2.09], 0.3, 0.12 * v, p);
+        break;
+      case 'metalClang':
+        this.partials(c, dest, t, 1244, [1, 1.5, 2.02, 2.74, 3.76], 0.5, 0.16 * v, p, 'square');
+        this.nz(c, dest, t, { dur: 0.08, type: 'highpass', f0: 3800, g: 0.16 * v, atk: 0.002, pan: p });
+        this.crack(c, dest, t + 0.02, 6, 0.18, 5200, 0.05 * v, p); // sparks
+        break;
+      case 'cableWhip':
+        this.nz(c, dest, t, { dur: 0.3, type: 'bandpass', f0: 3400, f1: 620, q: 2.6, g: 0.3 * v, atk: 0.03, pan: p });
+        this.nz(c, dest, t + 0.24, { dur: 0.05, type: 'highpass', f0: 2400, g: 0.3 * v, atk: 0.002, pan: p }); // snap
+        this.partials(c, dest, t + 0.24, 1568, [1, 1.5, 2.02], 0.34, 0.1 * v, p, 'square');
+        break;
+      case 'lightningCharge': // crackling build-up
+        this.crack(c, dest, t, 22, 0.32, 5200, 0.12 * v, p);
+        this.tn(c, dest, t, { type: 'sawtooth', f0: 190, f1: 1450, dur: 0.34, g: 0.045 * v, atk: 0.1, pan: p });
+        this.nz(c, dest, t, { dur: 0.34, type: 'highpass', f0: 4200, f1: 6800, g: 0.17 * v, atk: 0.12, pan: p });
+        break;
+      case 'thunder': // crack + rolling rumble
+        this.nz(c, dest, t, { dur: 0.34, type: 'highpass', f0: 5600, f1: 900, g: 0.62 * v, atk: 0.002, pan: p });
+        this.crack(c, dest, t, 10, 0.16, 6000, 0.12 * v, p);
+        this.nz(c, dest, t + 0.06, { dur: 1.15, type: 'lowpass', f0: 640, f1: 90, g: 0.5 * v, atk: 0.03, pan: p });
+        this.tn(c, dest, t, { f0: 118, f1: 30, dur: 0.8, g: 0.5 * v, atk: 0.004, pan: p });
+        break;
+      /* ---- body / combat ---- */
+      case 'meleeSwing':
+        this.nz(c, dest, t, { dur: 0.2 * s, type: 'bandpass', f0: 700, f1: 1900, q: 1.8, g: 0.22 * v, atk: 0.03, pan: p });
+        break;
+      case 'hitFlesh':
+        this.tn(c, dest, t, { f0: big ? 150 : 128, f1: 48, dur: 0.24 * s, g: 0.42 * v, pan: p });
+        this.nz(c, dest, t, { dur: 0.14, type: 'bandpass', f0: 820, f1: 380, q: 0.9, g: 0.3 * v, atk: 0.004, pan: p }); // slap
+        break;
+      case 'grabThrow':
+        this.nz(c, dest, t, { dur: 0.34, type: 'bandpass', f0: 480, f1: 1300, q: 1.5, g: 0.26 * v, atk: 0.04, pan: p }); // cloth whoosh
+        this.tn(c, dest, t + 0.05, { f0: 170, f1: 95, dur: 0.2, g: 0.16 * v, pan: p });
+        break;
+      case 'blockWater':
+        this.nz(c, dest, t, { dur: 0.26, type: 'lowpass', f0: 2000, f1: 600, g: 0.3 * v, atk: 0.006, pan: p });
+        this.drops(c, dest, t + 0.02, 7, 0.26, 0.05 * v, p);
+        this.tn(c, dest, t, { f0: 392, f1: 262, dur: 0.18, g: 0.12 * v, pan: p });
+        break;
+      case 'blockEarth':
+        this.nz(c, dest, t, { dur: 0.16, type: 'bandpass', f0: 640, f1: 300, q: 2, g: 0.32 * v, atk: 0.004, pan: p });
+        this.crack(c, dest, t, 5, 0.12, 1300, 0.07 * v, p, 'bandpass');
+        this.tn(c, dest, t, { f0: 147, f1: 74, dur: 0.2, g: 0.24 * v, pan: p });
+        break;
+      case 'blockFire': // sizzle against flame shield
+        this.nz(c, dest, t, { dur: 0.3, type: 'highpass', f0: 3400, f1: 5200, g: 0.2 * v, atk: 0.006, pan: p });
+        this.crack(c, dest, t, 9, 0.24, 2800, 0.06 * v, p);
+        this.tn(c, dest, t, { f0: 330, f1: 196, dur: 0.18, g: 0.13 * v, pan: p });
+        break;
+      case 'blockAir':
+        this.nz(c, dest, t, { dur: 0.28, type: 'bandpass', f0: 1900, f1: 700, q: 2, g: 0.28 * v, atk: 0.01, pan: p });
+        this.tn(c, dest, t, { f0: 523, f1: 349, dur: 0.16, g: 0.1 * v, pan: p });
+        break;
+      case 'parry': // perfect deflect ring
+        this.partials(c, dest, t, 1760, [1, 1.5, 2.01, 2.99], 0.6, 0.16 * v, p, 'sine');
+        this.nz(c, dest, t, { dur: 0.22, type: 'bandpass', f0: 2600, f1: 900, q: 2, g: 0.2 * v, atk: 0.004, pan: p });
+        break;
+      case 'dashWater':
+        this.nz(c, dest, t, { dur: 0.32, type: 'bandpass', f0: 620, f1: 1600, q: 1.2, g: 0.42 * v, atk: 0.04, pan: p });
+        this.drops(c, dest, t + 0.04, 5, 0.24, 0.045 * v, p);
+        break;
+      case 'dashEarth':
+        this.nz(c, dest, t, { dur: 0.34, type: 'lowpass', f0: 700, f1: 260, g: 0.46 * v, atk: 0.04, pan: p });
+        this.crack(c, dest, t + 0.03, 6, 0.24, 1000, 0.09 * v, p, 'bandpass');
+        break;
+      case 'dashFire':
+        this.nz(c, dest, t, { dur: 0.34, type: 'bandpass', f0: 460, f1: 1400, q: 0.9, g: 0.48 * v, atk: 0.04, pan: p });
+        this.crack(c, dest, t, 8, 0.28, 2600, 0.05 * v, p);
+        break;
+      case 'dashAir':
+        this.nz(c, dest, t, { dur: 0.32, type: 'bandpass', f0: 950, f1: 2600, q: 2.4, g: 0.46 * v, atk: 0.04, pan: p });
+        break;
+      case 'jump':
+        this.nz(c, dest, t, { dur: 0.26, type: 'bandpass', f0: 760, f1: 1700, q: 1.9, g: 0.28 * v, atk: 0.04, pan: p });
+        break;
+      case 'land':
+        this.tn(c, dest, t, { f0: 112, f1: 46, dur: 0.2, g: 0.3 * v, pan: p });
+        this.nz(c, dest, t, { dur: 0.2, type: 'lowpass', f0: 560, f1: 200, g: 0.2 * v, atk: 0.006, pan: p }); // dust
+        break;
+      case 'ultSurge': // Avatar-State: rising choir + sub swell + wind
+        [110, 164.8, 220, 329.6].forEach((fr, i) => {
+          this.tn(c, dest, t, { type: i % 2 ? 'triangle' : 'sawtooth', f0: fr, f1: fr * 4, dur: 1.25, g: 0.075 * v, atk: 0.55, pan: p });
+          this.tn(c, dest, t, { type: 'sine', f0: fr * 2.005, f1: fr * 8.02, dur: 1.25, g: 0.04 * v, atk: 0.6, pan: p });
+        });
+        this.tn(c, dest, t, { f0: 55, f1: 110, dur: 1.2, g: 0.3 * v, atk: 0.5, pan: p });
+        this.nz(c, dest, t, { dur: 1.25, type: 'bandpass', f0: 500, f1: 2800, q: 1.6, g: 0.24 * v, atk: 0.5, pan: p });
+        this.partials(c, dest, t + 1.02, 1318, [1, 1.5, 2.02], 0.7, 0.12 * v, p, 'sine'); // arrival chime
+        break;
+      case 'koBoom':
+        this.tn(c, dest, t, { f0: 135, f1: 26, dur: 1.0, g: 0.7 * v, atk: 0.005, pan: p });
+        this.nz(c, dest, t, { dur: 0.8, type: 'lowpass', f0: 2600, f1: 150, g: 0.5 * v, atk: 0.005, pan: p });
+        this.nz(c, dest, t + 0.05, { dur: 0.7, type: 'bandpass', f0: 600, f1: 2400, q: 1.2, g: 0.22 * v, atk: 0.08, pan: p });
+        break;
+      /* ---- UI / stingers ---- */
+      case 'uiClick':
+        this.tn(c, dest, t, { type: 'triangle', f0: 740, f1: 560, dur: 0.09, g: 0.2 * v, atk: 0.004, pan: p });
+        this.nz(c, dest, t, { dur: 0.04, type: 'highpass', f0: 3000, g: 0.06 * v, atk: 0.002, pan: p });
+        break;
+      case 'uiSelect': // element-tinted confirm (pitch set by vol sign hack: use pan as index)
+        [523.25, 659.25, 783.99].forEach((fr, i) => this.tn(c, dest, t + i * 0.07, { type: 'triangle', f0: fr, dur: 0.34, g: 0.13 * v, atk: 0.008, pan: p }));
+        break;
+      case 'uiConfirm':
+        [392, 523.25, 659.25, 783.99].forEach((fr, i) => this.tn(c, dest, t + i * 0.09, { type: 'triangle', f0: fr, dur: 0.5, g: 0.16 * v, atk: 0.01, pan: p }));
+        this.tn(c, dest, t, { f0: 98, f1: 65, dur: 0.5, g: 0.22 * v, atk: 0.02, pan: p });
+        break;
+      case 'roundStart': // war drums + horn
+        [0, 0.17, 0.4].forEach((off, i) => {
+          this.tn(c, dest, t + off, { f0: i === 2 ? 138 : 92, f1: 38, dur: 0.42, g: 0.6 * v, atk: 0.005, pan: p });
+          this.nz(c, dest, t + off, { dur: 0.12, type: 'lowpass', f0: 900, f1: 300, g: 0.2 * v, atk: 0.004, pan: p });
+        });
+        this.tn(c, dest, t + 0.4, { type: 'sawtooth', f0: 220, f1: 220, dur: 0.55, g: 0.07 * v, atk: 0.08, pan: p });
+        this.tn(c, dest, t + 0.4, { type: 'sawtooth', f0: 331, dur: 0.55, g: 0.05 * v, atk: 0.08, pan: p });
+        break;
+      case 'winSting':
+        [523.25, 659.25, 783.99, 1046.5].forEach((fr, i) => {
+          this.tn(c, dest, t + i * 0.16, { type: 'triangle', f0: fr, dur: 0.75, g: 0.2 * v, atk: 0.015, pan: p });
+          this.tn(c, dest, t + i * 0.16, { type: 'sine', f0: fr * 2, dur: 0.5, g: 0.06 * v, atk: 0.015, pan: p });
+        });
+        this.tn(c, dest, t, { f0: 130.8, dur: 1.1, g: 0.18 * v, atk: 0.05, pan: p });
+        break;
+      case 'loseSting':
+        [392, 329.63, 261.63, 196].forEach((fr, i) => {
+          this.tn(c, dest, t + i * 0.2, { type: 'triangle', f0: fr, f1: fr * 0.985, dur: 0.8, g: 0.18 * v, atk: 0.02, pan: p });
+        });
+        this.tn(c, dest, t, { f0: 98, f1: 73.4, dur: 1.2, g: 0.16 * v, atk: 0.06, pan: p });
+        break;
+      default: // generic element whoosh fallback
+        this.nz(c, dest, t, { dur: 0.36 * s, type: 'bandpass', f0: 650, f1: 1700, q: 1.2, g: 0.28 * v, atk: 0.04, pan: p });
+    }
   }
-  ice() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    [2093, 2637, 3520].forEach((fr, i) => {
-      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
-      const g = c.createGain(); const s = t + i * 0.05;
-      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.11, s + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, s + 0.5);
-      o.connect(g); g.connect(this.master!); o.start(s); o.stop(s + 0.55);
-    });
-    this.whoosh('water', true);
+  /** Play a named recipe with voice cap + log (log is the headless proof). */
+  play(name: string, o: { pan?: number; vol?: number; big?: boolean } = {}) {
+    this.sfxLog.push(name);
+    if (this.sfxLog.length > 90) this.sfxLog.shift();
+    if (!this.ctx || !this.master || this.muted) return;
+    if (this.voices > 26) return;
+    this.voices++;
+    const durMs = /explosion|thunder|ultSurge|koBoom|vacuum|vortex/.test(name) ? 1500 : 850;
+    setTimeout(() => { this.voices = Math.max(0, this.voices - 1); }, durMs);
+    try { this.recipe(name, this.ctx, this.master, this.ctx.currentTime, o); } catch { /* audio is best-effort */ }
   }
-  vacuum() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf(); src.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.2;
-    f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(320, t + 1.1);
-    const g = c.createGain(); g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.42, t + 0.16); g.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
-    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 1.3);
+  /** Objective check: render a recipe offline, report peak/RMS (no clipping). */
+  async renderOffline(name: string): Promise<{ peak: number; rms: number; dur: number }> {
+    const sr = 44100;
+    const oc = new OfflineAudioContext(2, sr * 2, sr);
+    const g = oc.createGain(); g.gain.value = 0.55;
+    const comp = oc.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.24;
+    g.connect(comp); comp.connect(oc.destination);
+    this.recipe(name, oc, g, 0.02, {});
+    const buf = await oc.startRendering();
+    let peak = 0, sum = 0, n = 0, last = 0;
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) {
+        const a = Math.abs(d[i]);
+        if (a > peak) peak = a;
+        sum += d[i] * d[i]; n++;
+        if (a > 0.004) last = Math.max(last, i);
+      }
+    }
+    return { peak: Math.round(peak * 1000) / 1000, rms: Math.round(Math.sqrt(sum / n) * 10000) / 10000, dur: Math.round(last / sr * 100) / 100 };
   }
+  /* Element dispatch helpers */
+  throwEl(el: ElementId, big = false, pan = 0) {
+    this.play(el === 'water' ? 'throwWater' : el === 'earth' ? 'throwEarth' : el === 'fire' ? 'throwFire' : 'throwAir', { big, pan });
+  }
+  impactEl(el: ElementId, big = false, pan = 0) {
+    this.play(el === 'water' ? 'splash' : el === 'earth' ? 'rockImpact' : el === 'fire' ? 'fireImpact' : 'airImpact', { big, pan });
+  }
+  blockEl(el: ElementId, pan = 0) {
+    this.play(el === 'water' ? 'blockWater' : el === 'earth' ? 'blockEarth' : el === 'fire' ? 'blockFire' : 'blockAir', { pan });
+  }
+  dashEl(el: ElementId, pan = 0) {
+    this.play(el === 'water' ? 'dashWater' : el === 'earth' ? 'dashEarth' : el === 'fire' ? 'dashFire' : 'dashAir', { pan });
+  }
+  metal() { this.play('metalClang'); }
+  lightning() { this.play('thunder'); }
+  ice() { this.play('iceCast'); }
+  vacuum() { this.play('vacuum'); }
   private startAmbient() {
     if (!this.ctx || !this.master || this.ambientOn) return; this.ambientOn = true;
     const c = this.ctx; const src = c.createBufferSource(); src.buffer = this.noiseBuf(); src.loop = true;
@@ -174,59 +486,12 @@ class GameAudio {
     this.ambientGain.gain.setTargetAtTime(gain * settings.ambient, t, 0.6);
     if (this.rumbleGain) this.rumbleGain.gain.setTargetAtTime(rumble * settings.ambient, t, 0.6);
   }
-  whoosh(el: ElementId, big = false) {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf();
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
-    const base = { water: 700, earth: 240, fire: 480, air: 1300 }[el];
-    f.frequency.setValueAtTime(base * 0.6, t);
-    f.frequency.exponentialRampToValueAtTime(base * (big ? 2.6 : 1.9), t + (big ? 0.5 : 0.22));
-    const g = c.createGain(); const vol = big ? 0.5 : 0.28;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.06);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (big ? 0.75 : 0.38));
-    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 0.85);
-  }
-  thud(big = false) {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const o = c.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(big ? 130 : 105, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
-    const g = c.createGain(); g.gain.setValueAtTime(big ? 0.65 : 0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.32);
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf();
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = big ? 900 : 600;
-    const ng = c.createGain(); ng.gain.setValueAtTime(big ? 0.4 : 0.22, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    src.connect(f); f.connect(ng); ng.connect(this.master); src.start(t); src.stop(t + 0.2);
-  }
-  block() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(620, t);
-    o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
-    const g = c.createGain(); g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.18);
-  }
-  riser() {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    [110, 165, 220, 330].forEach((fr, i) => {
-      const o = c.createOscillator(); o.type = i % 2 ? 'triangle' : 'sawtooth';
-      o.frequency.setValueAtTime(fr, t); o.frequency.exponentialRampToValueAtTime(fr * 4, t + 1.15);
-      const g = c.createGain(); g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.09, t + 0.9); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
-      o.connect(g); g.connect(this.master!); o.start(t); o.stop(t + 1.35);
-    });
-    this.whoosh('air', true);
-  }
-  sting(win: boolean) {
-    if (!this.ctx || !this.master) return; const c = this.ctx; const t = c.currentTime;
-    const notes = win ? [523, 659, 784, 1047] : [392, 330, 262, 196];
-    notes.forEach((fr, i) => {
-      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = fr;
-      const g = c.createGain(); const s = t + i * 0.17;
-      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.22, s + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.001, s + 0.65);
-      o.connect(g); g.connect(this.master!); o.start(s); o.stop(s + 0.7);
-    });
-  }
-  jump() { this.whoosh('air'); }
+  whoosh(el: ElementId, big = false) { this.throwEl(el, big); }
+  thud(big = false) { this.play('hitFlesh', { big }); }
+  block() { this.play('parry'); }
+  riser() { this.play('ultSurge'); }
+  sting(win: boolean) { this.play(win ? 'winSting' : 'loseSting'); }
+  jump() { this.play('jump'); }
   musicOn = false; musicStep = 0; musicTimer: ReturnType<typeof setInterval> | null = null;
   intensity = 0; // 0 menu, 1 fight, 2 climax
   startMusic() {
@@ -295,6 +560,7 @@ class GameAudio {
   }
 }
 const audio = new GameAudio();
+const panOf = (f: Fighter) => (f.isPlayer ? -0.28 : 0.28); // stereo side per fighter
 
 /* ================= Renderer / Scene ================= */
 let renderer: THREE.WebGLRenderer;
@@ -1838,6 +2104,10 @@ let skinVariant = 0;
 let player: Fighter | null = null;
 let enemy: Fighter | null = null;
 let previewFighter: Fighter | null = null;
+/* Round 7 hero header: entry screen over the live arena (no HUD/buttons in bg) */
+let heroMode = true;
+let heroFighter: Fighter | null = null;
+let heroToken = 0;
 let round = 1, winsP = 0, winsE = 0, timer = 99, phaseTimer = 0;
 let hitstop = 0, shake = 0, slowmo = 1, slowmoTimer = 0, fovKick = 0;
 let camYaw = 0, camPitch = 0.34, camDist = 8.6;
@@ -1903,8 +2173,12 @@ const DIFF = {
 };
 
 let announceTimer = 0;
-function announce(text: string, ms = 1100, color = '#fff') {
+/* In-fight text lives in the top strip under the health bars so it never
+   covers the opponent (Amine, 2026-12-20); big=true is only for pre-fight /
+   round-end moments when play is paused. */
+function announce(text: string, ms = 1100, color = '#fff', big = false) {
   const el = $('announce'); el.textContent = text; el.style.color = color;
+  el.classList.toggle('big', big);
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(announceTimer);
   announceTimer = window.setTimeout(() => el.classList.remove('show'), ms);
@@ -1920,7 +2194,7 @@ function damageNumber(worldPos: THREE.Vector3, amount: number, colorCss: string,
   const d = document.createElement('div'); d.className = 'dmg';
   d.textContent = String(Math.round(amount));
   d.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; d.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
-  d.style.color = colorCss; d.style.fontSize = big ? '34px' : '22px';
+  d.style.color = colorCss; d.style.fontSize = big ? '25px' : '17px';
   $('dmgLayer').appendChild(d);
   setTimeout(() => d.remove(), 880);
 }
@@ -1978,7 +2252,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (target.blocking && now - target.blockStart < 0.22 && target.stamina > 5) {
     spawnRing(target.pos(), 0xffffff, 2.6, 0.4, 1.1);
     spawnParticles(target.chestPos(), 0xffffff, 26, 5, 0.5, 3, -2);
-    audio.block(); announce(target.isPlayer ? 'صدّ مثالي!' : 'صدّ الخصم!', 650, '#b3e5fc');
+    audio.play('parry', { pan: panOf(target) }); announce(target.isPlayer ? 'صدّ مثالي!' : 'صدّ الخصم!', 650, '#b3e5fc');
     attacker.stun = Math.max(attacker.stun, 0.85);
     attacker.play('hit'); target.energy = clamp(target.energy + 14, 0, 100);
     if (target.isPlayer) { vibrate(35); lifeStats.parries++; saveLifeStats(); if (lifeStats.parries >= 10) unlockAchievement('parryMaster'); }
@@ -1990,11 +2264,12 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
   if (blocked) {
     dmg *= 0.18; target.stamina = Math.max(0, target.stamina - 26);
     spawnParticles(target.chestPos(), target.def.color, 16, 3.4, 0.45, 2.4, -3);
-    audio.block();
+    audio.blockEl(target.def.id, panOf(target));
   } else {
     target.stun = Math.max(target.stun, opts.heavy ? 0.55 : 0.3);
     if (!target.busy || opts.heavy) target.play(opts.heavy ? 'knockdown' : 'hit', false, opts.heavy ? 1.25 : 1.5);
-    audio.thud(!!opts.heavy);
+    audio.impactEl(attacker.def.id, !!opts.heavy, panOf(target));
+    if (opts.heavy) audio.play('hitFlesh', { big: true, pan: panOf(target), vol: 0.7 });
   }
   if (!attacker.isPlayer) dmg *= DIFF[difficulty].dmg * attacker.dmgMult * (mode === 'training' ? 0 : 1);
   if (target.armorTime > 0 && !blocked) dmg *= 0.45;
@@ -2002,7 +2277,7 @@ function dealDamage(target: Fighter, attacker: Fighter, rawDmg: number, knockDir
     target.frozenTime = 0;
     spawnDebris(target.chestPos(), 'ice', 14, 4.5);
     spawnParticles(target.chestPos(), 0xb3e5fc, 30, 4.5, 0.7, 3.5, -6);
-    audio.ice();
+    audio.play('iceCrack', { pan: panOf(target) });
     announce(target.isPlayer ? 'تحررت من الجليد!' : 'كسرت سجن الجليد!', 700, '#b3e5fc');
   }
   if (opts.slow) target.slowTime = Math.max(target.slowTime, 2.2);
@@ -2048,7 +2323,7 @@ function damageCrates(pos: THREE.Vector3, radius: number, dmg: number, el: Eleme
         c.alive = false; c.mesh.visible = false;
         spawnParticles(c.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), ELEMENTS[el].color, 30, 5.5, 0.9, 4.5, -8);
         spawnParticles(c.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x8d6e63, 34, 5, 1, 5, -9);
-        audio.thud(true); shake = Math.max(shake, 0.3);
+        audio.play('rockImpact', { big: true, pan: clamp(c.mesh.position.x / 16, -0.6, 0.6) }); shake = Math.max(shake, 0.3);
       } else {
         c.mesh.rotation.z += rand(-0.08, 0.08);
       }
@@ -2086,7 +2361,7 @@ function castLight(f: Fighter, foe: Fighter) {
   if (distToFoe < 2.45 && !foe.dead) {
     const dir = foe.pos().clone().sub(f.pos()).setY(0).normalize();
     f.facing = Math.atan2(dir.x, dir.z);
-    audio.whoosh(f.def.id, finisher);
+    audio.play(finisher ? 'grabThrow' : 'meleeSwing', { big: finisher, pan: panOf(f) });
     if (finisher) {
       f.play('throw', false, 1.35);
       announce(f.isPlayer ? 'إمساك ورمي!' : 'أمسك بك!', 800, '#ffd54f');
@@ -2110,12 +2385,11 @@ function castLight(f: Fighter, foe: Fighter) {
   to.add(foe.vel.clone().multiplyScalar(clamp(dist / 26, 0, 0.4) * 0.55)).normalize();
   f.facing = Math.atan2(to.x, to.z);
   f.play(f.def.id === 'earth' ? 'throw' : f.def.id === 'air' ? 'kick' : 'punch', false, 1.65);
-  audio.whoosh(f.def.id);
+  audio.throwEl(f.def.id, finisher, panOf(f));
   const speed = { water: 27, earth: 21, fire: 24, air: 32 }[f.def.id];
   const dmg = { water: 7.5, earth: 10.5, fire: 9, air: 6.5 }[f.def.id];
   if (finisher) {
     announce(f.isPlayer ? 'ضربة ختامية!' : 'ضربة ختامية من الخصم!', 750, f.def.colorCss);
-    audio.whoosh(f.def.id, true);
   }
   spawnProjectile(f, to, { dmg: finisher ? dmg * 1.75 : dmg, speed: finisher ? speed * 1.12 : speed, knock: finisher ? 7.5 : f.def.id === 'earth' ? 4.6 : 2.6, big: finisher });
   spawnParticles(f.handPos(), f.def.color, 14, 2.2, 0.4, 1.6, -1);
@@ -2129,7 +2403,7 @@ function castHeavy(f: Fighter, foe: Fighter) {
   f.cooldowns.heavy = 3.4; f.castLock = 0.5;
   const to = foe.chestPos().sub(f.handPos()); to.y = 0; to.normalize();
   f.facing = Math.atan2(to.x, to.z);
-  audio.whoosh(f.def.id, true);
+  audio.play(f.def.id === 'water' ? 'waveCast' : f.def.id === 'earth' ? 'throwEarth' : f.def.id === 'fire' ? 'throwFire' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.25);
     const from = f.pos().clone().add(new THREE.Vector3(to.x * 1.1, 1, to.z * 1.1));
@@ -2164,7 +2438,7 @@ function castSpecial(f: Fighter, foe: Fighter) {
   if (f.isPlayer) matchStats.shots++;
   const to = foe.pos().clone().sub(f.pos()).setY(0).normalize();
   f.facing = Math.atan2(to.x, to.z);
-  audio.whoosh(f.def.id, true);
+  audio.play(f.def.id === 'water' ? 'iceCast' : f.def.id === 'earth' ? 'armorUp' : f.def.id === 'fire' ? 'meteorFall' : 'vortex', { big: true, pan: panOf(f) });
   if (f.def.id === 'water') {
     f.play('push', false, 1.3);
     announce(f.isPlayer ? 'أشواك الجليد!' : 'أشواك جليد الخصم!', 800, '#81d4fa');
@@ -2265,7 +2539,7 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
   if (f.def.id === 'earth') {
     // METAL: blade volley + cable pull
     f.play('combo', false, 1.45);
-    audio.metal(); audio.whoosh('earth', true);
+    audio.play('metalZing', { pan: panOf(f) });
     spawnDebris(f.handPos(), 'metal', 10, 3);
     for (let i = 0; i < 5; i++) {
       setTimeout(() => {
@@ -2274,7 +2548,7 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
         dir.x += rand(-0.05, 0.05); dir.y += rand(-0.02, 0.05); dir.z += rand(-0.05, 0.05);
         dir.normalize();
         spawnProjectile(f, dir, { dmg: 5.6, speed: 34, knock: 2.2, kind: 'metal', radius: 0.5 });
-        audio.metal();
+        audio.play('metalZing', { pan: panOf(f), vol: 0.8 });
       }, i * 95);
     }
     setTimeout(() => {
@@ -2285,14 +2559,14 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
         const strength = foe.blocking ? 2.2 : 7.5;
         foe.vel.x += pull.x * strength; foe.vel.z += pull.z * strength;
         spawnParticles(foe.chestPos(), 0xffd54f, 22, 4.5, 0.5, 2.6, -4);
-        audio.metal();
+        audio.play('cableWhip', { pan: panOf(foe) });
       }
     }, 560);
     arenaReact(f.pos(), 'earth', true);
   } else if (f.def.id === 'water') {
     // ICE PRISON: freeze briefly, breaks on damage, block resists
     f.play('push', false, 1.35);
-    audio.ice();
+    audio.play('iceFreeze', { pan: panOf(foe) });
     const dist = f.pos().distanceTo(foe.pos());
     spawnSpikes(foe.pos(), 'water', 2.1, 11);
     spawnImpact(foe.chestPos(), 'water', true, 'ice');
@@ -2314,14 +2588,14 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
   } else if (f.def.id === 'fire') {
     // LIGHTNING: charge then instant arc, brief stun, dash/invuln dodges
     f.play('combo', false, 1.15);
-    audio.riser();
+    audio.play('lightningCharge', { pan: panOf(f) });
     spawnParticles(f.handPos(), 0x90caf9, 26, 2.4, 0.5, 2.2, -0.5, 1.3);
     setTimeout(() => {
       if (phase !== 'fight' || f.dead) return;
       const from = f.handPos();
       const targetPos = foe.chestPos();
       spawnLightning(from, targetPos);
-      audio.lightning();
+      audio.play('thunder', { pan: panOf(foe) });
       shake = Math.max(shake, 0.55);
       flashScreen(0.34);
       const dist = f.pos().distanceTo(foe.pos());
@@ -2341,7 +2615,7 @@ function castSubBending(f: Fighter, foe: Fighter): boolean {
   } else {
     // VACUUM: travelling sphere that pulls and drains
     f.play('combo', false, 1.4);
-    audio.vacuum();
+    audio.play('vacuum', { pan: panOf(f) });
     const from = f.pos().clone().add(new THREE.Vector3(to.x * 1.6, 1.35, to.z * 1.6));
     spawnProjectile(f, to.clone(), { dmg: 3.8, speed: 11.5, knock: 1.4, kind: 'vacuum', radius: 2.5, pull: true, from, life: 2.4 });
     spawnRing(f.pos(), 0xfff59d, 4.6, 0.55, 0.4);
@@ -2358,7 +2632,7 @@ function castUltimate(f: Fighter, foe: Fighter) {
   }
   f.energy = 0; f.avatarState = 6; f.castLock = 1.25; f.invuln = 1.25;
   f.play('cheer', false, 0.85);
-  audio.riser(); flashScreen(0.5); shake = Math.max(shake, 0.65); fovKick = 9;
+  audio.play('ultSurge', { pan: panOf(f) }); flashScreen(0.5); shake = Math.max(shake, 0.65); fovKick = 9;
   if (f.isPlayer) { slowmo = 0.35; slowmoTimer = 0.85; vibrate(90); }
   announce(f.isPlayer ? 'حالة الأفاتار!' : 'الخصم في حالة الأفاتار!', 1300, '#b3e5fc');
   spawnRing(f.pos(), 0xffffff, 8, 0.9, 0.2);
@@ -2369,14 +2643,14 @@ function castUltimate(f: Fighter, foe: Fighter) {
   setTimeout(() => {
     if (phase !== 'fight' || f.dead) return;
     const to = foe.chestPos().sub(f.handPos()); to.normalize();
-    f.play('combo', false, 1.2); audio.whoosh(f.def.id, true); audio.thud(true);
+    f.play('combo', false, 1.2); audio.play('explosion', { pan: panOf(f), vol: 0.75 });
     for (let i = 0; i < 7; i++) {
       setTimeout(() => {
         if (phase !== 'fight' || f.dead) return;
         const spread = to.clone();
         spread.x += rand(-0.16, 0.16); spread.y += rand(-0.05, 0.14); spread.z += rand(-0.16, 0.16);
         spawnProjectile(f, spread.normalize(), { dmg: 6.2, speed: 26, knock: 4.4, big: i % 2 === 0, kind: 'ult', elOverride: f.isBoss ? (['water', 'earth', 'fire', 'air'] as ElementId[])[i % 4] : undefined });
-        audio.whoosh(f.def.id);
+        audio.throwEl(f.def.id, i % 2 === 0, panOf(f));
       }, i * 130);
     }
     spawnEruption(f, foe.pos().clone(), 15, 3.6, 0.7);
@@ -2390,7 +2664,7 @@ function doDash(f: Fighter, dir: THREE.Vector3) {
   f.dashTime = 0.24; f.invuln = Math.max(f.invuln, 0.3);
   f.dashDir.copy(dir).setY(0).normalize();
   if (f.dashDir.lengthSq() < 0.01) f.dashDir.set(Math.sin(f.facing), 0, Math.cos(f.facing));
-  f.play('dodge', false, 1.7); audio.whoosh('air');
+  f.play('dodge', false, 1.7); audio.dashEl(f.def.id, panOf(f));
   spawnParticles(f.chestPos(), f.def.color, 20, 2.6, 0.5, 1.8, -1, 1.4);
 }
 function doJump(f: Fighter) {
@@ -2399,7 +2673,7 @@ function doJump(f: Fighter) {
   const coyote = performance.now() / 1000 - f.lastGroundedAt < 0.13;
   if (f.grounded || coyote || f.jumps < maxJumps) {
     f.vy = f.jumps === 0 ? 8.6 : 7.6; f.grounded = false; f.jumps++;
-    f.play('jump', false, 1.25); audio.jump();
+    f.play('jump', false, 1.25); audio.play('jump', { pan: panOf(f) });
     spawnRing(f.pos(), f.def.color, 2.2, 0.4, Math.max(0.15, f.pos().y + 0.1));
     spawnParticles(f.pos().clone().add(new THREE.Vector3(0, 0.2, 0)), f.def.soft, 14, 2.6, 0.5, 1.4, -2);
   }
@@ -2444,12 +2718,12 @@ function onKO(loser: Fighter, winner: Fighter) {
   loser.dead = true; loser.play('death', false, 0.92);
   if (winner.isPlayer && winner.avatarState > 0) unlockAchievement('avatarKO');
   slowmo = 0.28; slowmoTimer = 1.5; shake = Math.max(shake, 0.9); hitstop = 0.12;
-  flashScreen(0.4); audio.thud(true); audio.whoosh(winner.def.id, true);
+  flashScreen(0.4); audio.play('koBoom', { pan: panOf(loser) });
   spawnRing(loser.pos(), winner.def.color, 9, 1, 0.25);
   spawnParticles(loser.chestPos(), winner.def.color, 80, 7, 1.2, 6, -4);
   arenaReact(loser.pos(), winner.def.id, true);
   if (mode === 'survival' && winner.isPlayer) {
-    announce(`الموجة ${survivalWave} سقطت!`, 1500, '#ffd54f');
+    announce(`الموجة ${survivalWave} سقطت!`, 1500, '#ffd54f', true);
     survivalWave++;
     phase = 'roundEnd'; phaseTimer = 2.4;
     updateHUD();
@@ -2462,13 +2736,13 @@ function onKO(loser: Fighter, winner: Fighter) {
   }
   phase = 'roundEnd'; phaseTimer = 2.6;
   if (winner.isPlayer) winsP++; else winsE++;
-  announce(loser.isPlayer ? 'سقطت!' : 'الضربة القاضية!', 1900, loser.isPlayer ? '#ff8a80' : '#ffd54f');
+  announce(loser.isPlayer ? 'سقطت!' : 'الضربة القاضية!', 1900, loser.isPlayer ? '#ff8a80' : '#ffd54f', true);
   updateHUD();
 }
 function endRoundByTime() {
   if (!player || !enemy || phase !== 'fight') return;
   const pFrac = player.hp / player.maxHp, eFrac = enemy.hp / enemy.maxHp;
-  if (Math.abs(pFrac - eFrac) < 0.001) { announce('تعادل!', 1600); phase = 'roundEnd'; phaseTimer = 2.2; return; }
+  if (Math.abs(pFrac - eFrac) < 0.001) { announce('تعادل!', 1600, '#fff', true); phase = 'roundEnd'; phaseTimer = 2.2; return; }
   onKO(pFrac < eFrac ? player : enemy, pFrac < eFrac ? enemy : player);
 }
 function startRound() {
@@ -2481,9 +2755,9 @@ function startRound() {
   if (mode === 'training') enemy.energy = 0;
   timer = 99; camYaw = -Math.PI / 2; camPitch = 0.32;
   phase = 'intro'; phaseTimer = 1.7;
-  announce(mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff');
-  audio.drumSting();
-  setTimeout(() => { if (phase === 'intro') announce('قاتل!', 750, '#ffd54f'); }, 1150);
+  announce(mode === 'training' ? 'تدرّب بحرية!' : mode === 'survival' ? `الموجة ${survivalWave}` : `الجولة ${round}`, 1100, '#fff', true);
+  audio.play('roundStart');
+  setTimeout(() => { if (phase === 'intro') announce('قاتل!', 750, '#ffd54f', true); }, 1150);
   updateHUD();
 }
 function fillEndStats() {
@@ -2504,8 +2778,8 @@ function afterRound() {
       enemy.dmgMult = 1 + (survivalWave - 1) * 0.12;
       player.hp = clamp(player.hp + player.maxHp * 0.35, 0, player.maxHp);
       $('nameE').textContent = `${ELEMENTS[enemyEl].title} • موجة ${survivalWave}`;
-      announce(`الموجة ${survivalWave}!`, 1300, '#ff8a65');
-      audio.drumSting();
+      announce(`الموجة ${survivalWave}!`, 1300, '#ff8a65', true);
+      audio.play('roundStart');
       startRound();
       return;
     }
@@ -2714,6 +2988,8 @@ async function startMatchInner() {
     return;
   }
   if (previewFighter) { previewFighter.group.visible = false; previewFighter.group.scale.setScalar(1); }
+  heroMode = false; heroToken++; $('hero').classList.add('hidden');
+  if (heroFighter) heroFighter.group.visible = false;
   pedestal.visible = false; rimLight.visible = false; keyLight.visible = false;
   if (!player || player.def.id !== playerEl) {
     if (player) scene.remove(player.group);
@@ -2760,7 +3036,7 @@ async function startMatchInner() {
   $('touch').classList.remove('hidden');
   $('loading').classList.add('hidden');
   $('startBtn').removeAttribute('disabled');
-  announce(MAP_INFO[currentMap].ar, 1400, '#ffe0b2');
+  announce(MAP_INFO[currentMap].ar, 1400, '#ffe0b2', true);
   if (mode === 'story') {
     player.reset(-6.5, 0, Math.PI / 2);
     enemy.reset(6.5, 0, -Math.PI / 2);
@@ -2777,6 +3053,9 @@ function showLoadFailure(retry: () => void) {
 }
 function backToSelect() {
   phase = 'select';
+  heroMode = false; heroToken++;
+  $('hero').classList.add('hidden');
+  if (heroFighter) heroFighter.group.visible = false;
   document.body.classList.remove('fighting');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   $('pauseOverlay').classList.add('hidden'); $('endOverlay').classList.add('hidden');
@@ -2821,7 +3100,7 @@ function updateAI(dt: number) {
     else if (e.cooldowns.heavy <= 0 && e.energy >= 18 && dist > 3.5 && dist < 15 && r < 0.5 * d.skill) castHeavy(e, p);
     else if (e.cooldowns.light <= 0 && dist > 2.2 && dist < 16 && r < 0.85 * d.aggression + 0.25) castLight(e, p);
     else if (dist < 2.6 && r < 0.6) { // melee punch
-      e.play('punch', false, 1.6); e.castLock = 0.35; audio.whoosh(e.def.id);
+      e.play('punch', false, 1.6); e.castLock = 0.35; audio.play('meleeSwing', { pan: panOf(e) });
       setTimeout(() => { if (phase === 'fight' && player && enemy && player.pos().distanceTo(enemy.pos()) < 3) dealDamage(player, enemy, 8, toP, 4.5); }, 180);
     }
     if (Math.random() < 0.16 * d.aggression && e.stamina > 30) doDash(e, Math.random() < 0.6 ? toP : new THREE.Vector3(-toP.z * ai.strafeSign, 0, toP.x * ai.strafeSign));
@@ -2888,6 +3167,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if ([' ', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault();
   if (keys.has(k)) return; keys.add(k);
+  if (heroMode && (k === 'enter' || k === ' ')) { enterSelect(); return; }
   if (phase === 'paused' && (k === 'p' || k === 'escape')) { togglePause(false); return; }
   if (phase !== 'fight' || !player || !enemy) {
     if ((k === 'p' || k === 'escape') && (phase === 'fight')) togglePause(true);
@@ -3038,7 +3318,8 @@ $('rematchBtn').addEventListener('click', () => {
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', backToSelect);
-$('startBtn').addEventListener('click', () => void startMatch());
+$('startBtn').addEventListener('click', () => { audio.ensure(); audio.play('uiConfirm'); void startMatch(); });
+$('heroPlay').addEventListener('click', enterSelect);
 
 /* ================= Physics / updates ================= */
 function updateFighter(f: Fighter, foe: Fighter, dt: number) {
@@ -3082,7 +3363,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   if (!f.grounded || p.y > gh + 0.02) {
     f.vy -= 21 * dt; p.y += f.vy * dt;
     if (p.y <= gh) {
-      if (!f.grounded && f.vy < -5) { spawnParticles(p.clone().setY(gh + 0.15), 0xd7ccc8, 16, 3, 0.6, 1.6, -3); audio.thud(false); }
+      if (!f.grounded && f.vy < -5) { spawnParticles(p.clone().setY(gh + 0.15), 0xd7ccc8, 16, 3, 0.6, 1.6, -3); audio.play('land', { pan: panOf(f), vol: 0.8 }); }
       p.y = gh; f.vy = 0; f.grounded = true; f.jumps = 0;
       if (!f.busy && !f.dead) f.play('stance', true);
     }
@@ -3190,8 +3471,8 @@ function updateProjectiles(dt: number) {
             explodeAt(hitPos, pr);
           } else {
             dealDamage(target, pr.owner, pr.dmg, dir, pr.knock, { launch: pr.el === 'air' && Math.random() < 0.4, fx: pr.kind === 'metal' ? 'metal' : pr.kind === 'ice' ? 'ice' : undefined });
-            if (pr.kind === 'metal') { audio.metal(); spawnParticles(hitPos, 0xffe082, 18, 5, 0.4, 3, -5); }
-            if (pr.kind === 'ice') audio.ice();
+            if (pr.kind === 'metal') { audio.play('metalClang', { pan: panOf(target), vol: 0.85 }); spawnParticles(hitPos, 0xffe082, 18, 5, 0.4, 3, -5); }
+            if (pr.kind === 'ice') audio.play('iceCrack', { pan: panOf(target) });
             arenaReact(hitPos, pr.el);
           }
           remove = true;
@@ -3200,6 +3481,7 @@ function updateProjectiles(dt: number) {
         explodeAt(hitPos, pr); remove = true;
       }
       if (remove && pr.life > 0 && pr.kind !== 'explosive' && pr.kind !== 'wave') {
+        audio.impactEl(pr.el, false, clamp(hitPos.x / 16, -0.6, 0.6));
         spawnParticles(hitPos, ELEMENTS[pr.el].color, 16, 3.6, 0.55, 2.8, -4);
         arenaReact(hitPos.clone().setY(0.2), pr.el);
         damageCrates(hitPos, 1.6, pr.dmg, pr.el);
@@ -3223,7 +3505,9 @@ function updateProjectiles(dt: number) {
       spawnRing(er.pos, ELEMENTS[er.owner.def.id].color, er.radius * 1.7, 0.55, 0.2);
       spawnParticles(er.pos.clone().setY(0.5), ELEMENTS[er.owner.def.id].color, 58, 6, 0.95, 7, -7, 2.4);
       arenaReact(er.pos, er.owner.def.id, true);
-      audio.thud(true); shake = Math.max(shake, 0.55); hitstop = Math.max(hitstop, 0.05);
+      audio.play(er.owner.def.id === 'earth' ? 'eruptionEarth' : er.owner.def.id === 'water' ? 'iceCast' : er.owner.def.id === 'fire' ? 'explosion' : 'vortex',
+        { pan: clamp(er.pos.x / 16, -0.6, 0.6), vol: er.owner.def.id === 'fire' ? 0.85 : 1 });
+      shake = Math.max(shake, 0.55); hitstop = Math.max(hitstop, 0.05);
       damageCrates(er.pos, er.radius + 0.6, 34, er.owner.def.id);
       const d = Math.hypot(target.pos().x - er.pos.x, target.pos().z - er.pos.z);
       if (d < er.radius + 0.5 && target.invuln <= 0 && !target.dead) {
@@ -3279,7 +3563,7 @@ function explodeAt(pos: THREE.Vector3, pr: Projectile) {
   spawnParticles(pos, ELEMENTS[pr.el].color, 64, 7.5, 0.95, 5.5, -3.5, 1.6);
   spawnParticles(pos, 0xffffff, 22, 5, 0.6, 4, -2);
   arenaReact(pos, pr.el, true);
-  audio.thud(true); shake = Math.max(shake, 0.6); hitstop = Math.max(hitstop, 0.055);
+  audio.play(pr.kind === 'wave' ? 'splash' : 'explosion', { big: true, pan: clamp(pos.x / 16, -0.6, 0.6) }); shake = Math.max(shake, 0.6); hitstop = Math.max(hitstop, 0.055);
   damageCrates(pos, radius, 36, pr.el);
   const d = target.chestPos().distanceTo(pos);
   if (d < radius + 0.6 && target.invuln <= 0 && !target.dead) {
@@ -3348,7 +3632,7 @@ function buildCards() {
       <div class="stat"><span>صحة</span><div class="bar"><i style="width:${def.hp / 120 * 100}%"></i></div></div>
       <div style="font-size:11px;opacity:.85;margin-top:4px">يتفوق على ${ELEMENTS[def.beats].ar} +25%</div>`;
     card.addEventListener('click', () => {
-      audio.ensure(); playerEl = def.id;
+      audio.ensure(); audio.play('uiSelect'); playerEl = def.id;
       document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
       card.classList.add('sel');
       setupStore.save(); refreshMatchup();
@@ -3362,7 +3646,7 @@ function pillGroup(id: string, cb: (v: string) => void) {
   g.querySelectorAll('button').forEach(b => {
     b.addEventListener('click', () => {
       if ((b as HTMLButtonElement).disabled) return;
-      audio.ensure();
+      audio.ensure(); audio.play('uiClick');
       g.querySelectorAll('button').forEach(x => x.classList.remove('on'));
       b.classList.add('on'); cb(b.dataset.v || '');
     });
@@ -3401,6 +3685,24 @@ async function showPreview(el: ElementId) {
     if (token !== previewToken) return;
   }
   previewFighter.group.visible = true;
+  rimLight.color.set(ELEMENTS[el].color);
+  $('loadBtns').classList.add('hidden');
+  $('loading').classList.add('hidden');
+  if (heroMode) {
+    // gameplay background: your fighter faces the opposing master in the arena
+    const gap = innerWidth < innerHeight ? 2.05 : 3.1;
+    previewFighter.reset(-gap, 0, Math.PI / 2);
+    previewFighter.group.scale.setScalar(1.28);
+    crates.forEach(c => { c.mesh.visible = false; }); // clean face-off, no props in the way
+    previewFighter.energy = 40;
+    pedestal.visible = false; rimLight.visible = true; keyLight.visible = true;
+    $('select').classList.add('hidden');
+    $('hero').classList.remove('hidden');
+    void loadHeroFoe(el, gap);
+    return;
+  }
+  if (heroFighter) heroFighter.group.visible = false;
+  $('hero').classList.add('hidden');
   previewFighter.reset(0, 0, 0.4);
   previewFighter.group.position.y = 0.42;
   previewFighter.group.scale.setScalar(1.5);
@@ -3408,11 +3710,35 @@ async function showPreview(el: ElementId) {
   pedestal.visible = true; rimLight.visible = true; keyLight.visible = true;
   camera.position.set(0, 1.8, innerWidth < innerHeight ? 7.6 : 6.4);
   camera.lookAt(0, 0.72, 0);
-  rimLight.color.set(ELEMENTS[el].color);
   previewFighter.energy = 100;
-  $('loadBtns').classList.add('hidden');
-  $('loading').classList.add('hidden');
   $('select').classList.remove('hidden');
+}
+
+/* Hero foe loads in the background so the header appears fast, then the
+   opposing master fades into the arena facing the player's fighter. */
+async function loadHeroFoe(el: ElementId, gap: number) {
+  const token = ++heroToken;
+  const foeEl: ElementId = opponentChoice !== 'random' && opponentChoice !== el ? opponentChoice : ELEMENTS[el].beats;
+  try { await loadModel(foeEl); } catch { return; }
+  if (!heroMode || token !== heroToken) return;
+  if (!heroFighter || heroFighter.def.id !== foeEl) {
+    if (heroFighter) scene.remove(heroFighter.group);
+    heroFighter = new Fighter(ELEMENTS[foeEl], false);
+    await heroFighter.load(0);
+    if (!heroMode || token !== heroToken) { heroFighter.group.visible = false; return; }
+  }
+  heroFighter.reset(gap, 0, -Math.PI / 2);
+  heroFighter.group.scale.setScalar(1.28);
+  heroFighter.energy = 40;
+  heroFighter.group.visible = true;
+}
+function enterSelect() {
+  if (!heroMode) return;
+  heroMode = false; heroToken++;
+  audio.ensure(); audio.play('uiConfirm');
+  $('hero').classList.add('hidden');
+  if (heroFighter) heroFighter.group.visible = false;
+  void showPreview(playerEl);
 }
 
 /* ================= Main loop ================= */
@@ -3499,15 +3825,30 @@ function animate() {
   }
 
   if (phase === 'select') {
-    if (previewFighter) {
-      previewFighter.group.rotation.y += dt * 0.55;
-      previewFighter.updateVisual(t, dt);
-      if (Math.random() < 0.5) spawnParticles(previewFighter.chestPos(), previewFighter.def.color, 2, 1.1, 0.9, 2.2, 0.6, 1.5);
+    if (heroMode) {
+      // slow cinematic drift around the face-off; fighters idle in stance
+      const R = camera.aspect < 0.9 ? 11.4 : 8.3;
+      const a = Math.sin(t * 0.085) * 0.42;
+      camera.position.lerp(new THREE.Vector3(Math.sin(a) * R, 2.25 + Math.sin(t * 0.13) * 0.3, Math.cos(a) * R), 0.045);
+      camera.lookAt(0, 1.28, 0);
+      const heroFov = camera.aspect < 0.9 ? 63 : 52;
+      if (Math.abs(camera.fov - heroFov) > 0.05) { camera.fov += (heroFov - camera.fov) * 0.06; camera.updateProjectionMatrix(); }
+      for (const f of [previewFighter, heroFighter]) {
+        if (!f || !f.group.visible) continue;
+        f.updateVisual(t, dt);
+        if (Math.random() < 0.4) spawnParticles(f.handPos(), f.def.color, 2, 0.9, 0.8, 1.7, 0.4, 1.2);
+      }
+    } else {
+      if (previewFighter) {
+        previewFighter.group.rotation.y += dt * 0.55;
+        previewFighter.updateVisual(t, dt);
+        if (Math.random() < 0.5) spawnParticles(previewFighter.chestPos(), previewFighter.def.color, 2, 1.1, 0.9, 2.2, 0.6, 1.5);
+      }
+      const cr = innerWidth < innerHeight ? 7.6 : 6.4;
+      camera.position.lerp(new THREE.Vector3(Math.sin(t * 0.16) * 1.1, 1.8, cr), 0.14);
+      camera.lookAt(0, 0.72, 0);
+      if (camera.fov !== 50) { camera.fov += (50 - camera.fov) * 0.06; camera.updateProjectionMatrix(); }
     }
-    const cr = innerWidth < innerHeight ? 7.6 : 6.4;
-    camera.position.lerp(new THREE.Vector3(Math.sin(t * 0.16) * 1.1, 1.8, cr), 0.14);
-    camera.lookAt(0, 0.72, 0);
-    if (camera.fov !== 50) { camera.fov += (50 - camera.fov) * 0.06; camera.updateProjectionMatrix(); }
   } else if (player && enemy) {
     if (phase === 'intro' || phase === 'roundEnd') {
       phaseTimer -= dt;
@@ -3670,7 +4011,7 @@ function updatePadSettingsUI(pad: Gamepad | null) {
 /* Menu navigation focus */
 let padFocusIdx = -1;
 function padFocusables(): HTMLElement[] {
-  const sels = '#select:not(.hidden) .card, #select:not(.hidden) .pillgroup button:not(:disabled), #select:not(.hidden) #startBtn, .overlay:not(.hidden) button:not(:disabled)';
+  const sels = '#hero:not(.hidden) #heroPlay, #select:not(.hidden) .card, #select:not(.hidden) .pillgroup button:not(:disabled), #select:not(.hidden) #startBtn, .overlay:not(.hidden) button:not(:disabled)';
   return [...document.querySelectorAll<HTMLElement>(sels)].filter(el => el.offsetParent !== null);
 }
 function padMenuNav(dir: number) {
@@ -3683,6 +4024,7 @@ function padMenuNav(dir: number) {
 function padMenuActivate() {
   const items = padFocusables();
   if (padFocusIdx >= 0 && items[padFocusIdx]) items[padFocusIdx].click();
+  else if (heroMode) enterSelect();
   else if (phase === 'select') void startMatch();
 }
 function pollGamepad(dt: number) {
@@ -4040,6 +4382,10 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   get ladderStage() { return ladderStage; },
   get survivalWave() { return survivalWave; },
   unlockAchievement, renderAchievements,
+  enterSelect,
+  get heroMode() { return heroMode; },
+  get sfxLog() { return audio.sfxLog; },
+  renderSfx(name: string) { return audio.renderOffline(name); },
   get achievements() { return achState; },
   get lifeStats() { return lifeStats; },
   shareGame,
