@@ -515,7 +515,7 @@ class GameAudio {
     this.setArena(this.arenaMap);
     const chirp = () => {
       if (!this.ctx || !this.master) return;
-      if (!this.muted && this.arenaMap === 'spirit' && Math.random() < 0.85) {
+      if (!this.muted && (this.arenaMap === 'spirit' || this.arenaMap === 'falls') && Math.random() < 0.85) {
         // spirit chimes: soft pentatonic bells
         const notes = [880, 1046.5, 1174.7, 1318.5, 1568];
         const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = notes[Math.floor(Math.random() * notes.length)];
@@ -539,6 +539,7 @@ class GameAudio {
     const presets: Record<string, [number, number, number]> = {
       balance: [380, 0.035, 0], water: [950, 0.075, 0], earth: [290, 0.03, 0],
       fire: [170, 0.055, 0.055], air: [680, 0.05, 0], night: [320, 0.024, 0], spirit: [540, 0.038, 0],
+      library: [240, 0.042, 0], falls: [880, 0.085, 0],
     };
     const [freq, gain, rumble] = presets[map] || presets.balance;
     const t = this.ctx.currentTime;
@@ -1261,6 +1262,45 @@ const clothTex: Record<ElementId, THREE.CanvasTexture> = (() => {
     air: make('rgba(255,255,255,.95)', swirl),
   };
 })();
+/* Alternate colorway cloth (Round 11): denser trim bands, gold/silver thread */
+const clothTexAlt: Record<ElementId, THREE.CanvasTexture> = (() => {
+  const makeAlt = (trim: string, band: string) => {
+    const t = canvasTexture((g, sz) => {
+      g.fillStyle = '#dedede'; g.fillRect(0, 0, sz, sz);
+      const cell = sz / 40;
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+        g.fillStyle = (x + y) % 2 ? 'rgba(105,105,105,.24)' : 'rgba(255,255,255,.26)';
+        g.fillRect(x * cell, y * cell, cell, cell);
+      }
+      for (const yy of [sz * 0.1, sz * 0.38, sz * 0.66, sz * 0.9]) {
+        g.fillStyle = band; g.fillRect(0, yy, sz, sz * 0.055);
+        g.fillStyle = trim;
+        for (let i = 0; i < 10; i++) {
+          const x = (i + 0.5) * sz / 10, y = yy + sz * 0.028, r = sz * 0.02;
+          g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill();
+        }
+      }
+      for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(70,70,70,${rand(0.03, 0.09)})`; g.fillRect(rand(0, sz), rand(0, sz), rand(1, 3), 1); }
+    }, 256);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+    return t;
+  };
+  return {
+    water: makeAlt('rgba(224,247,250,.98)', 'rgba(0,105,146,.9)'),
+    earth: makeAlt('rgba(255,236,179,.98)', 'rgba(62,39,35,.9)'),
+    fire: makeAlt('rgba(255,224,178,.98)', 'rgba(127,0,0,.92)'),
+    air: makeAlt('rgba(255,248,225,.98)', 'rgba(230,126,0,.9)'),
+  };
+})();
+/* Per-element alternate colorways (Round 11): 8 = dawn (mastery 2), 9 = legend (mastery 5) */
+const OUTFIT_NAMES: Record<ElementId, [string, string]> = {
+  water: ['فجر الشلال', 'أسطورة المدّ'], earth: ['فجر الوادي', 'أسطورة الجبل'],
+  fire: ['فجر اللهب', 'أسطورة البركان'], air: ['فجر النسيم', 'أسطورة العاصفة'],
+};
+const OUTFIT_COLS: Record<ElementId, [number, number]> = {
+  water: [0x4fc3f7, 0x0d2b5c], earth: [0xa1887f, 0x2e1a12],
+  fire: [0xff8a50, 0x4a0d0d], air: [0xfff59d, 0x7a4d00],
+};
 function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number) {
   root.traverse(o => {
     const mesh = o as THREE.Mesh;
@@ -1272,7 +1312,8 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
       const name = (c.name || '').toLowerCase();
       for (const [key, col] of def.recolor) {
         if (name.includes(key)) {
-          c.map = clothTex[def.id]; c.bumpMap = clothTex[def.id]; c.bumpScale = 0.6;
+          const tex = skinVariant >= 8 ? clothTexAlt[def.id] : clothTex[def.id];
+          c.map = tex; c.bumpMap = tex; c.bumpScale = 0.6;
           c.color.set(col).lerp(new THREE.Color(0xffffff), 0.12);
           c.emissive = new THREE.Color(col); c.emissiveIntensity = 0.14;
           if (skinVariant === 1) { c.emissive = new THREE.Color(0x664d00); c.emissiveIntensity = 0.55; }
@@ -1280,13 +1321,15 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
           if (skinVariant === 4) { c.color.set(0x14142b).lerp(new THREE.Color(col), 0.28); c.emissive = new THREE.Color(0x7c4dff); c.emissiveIntensity = 0.42; }
           if (skinVariant === 5) { c.color.set(0xe0f2f1).lerp(new THREE.Color(col), 0.35); c.emissive = new THREE.Color(0x26a69a); c.emissiveIntensity = 0.5; }
           if (skinVariant === 6) { c.color.set(0x1a1a3e).lerp(new THREE.Color(0xffd54f), 0.3); c.emissive = new THREE.Color(0xffb300); c.emissiveIntensity = 0.62; }
+          if (skinVariant === 8) { c.color.set(OUTFIT_COLS[def.id][0]).lerp(new THREE.Color(0xffffff), 0.38); c.emissive = new THREE.Color(OUTFIT_COLS[def.id][0]); c.emissiveIntensity = 0.34; }
+          if (skinVariant === 9) { c.color.set(OUTFIT_COLS[def.id][1]).lerp(new THREE.Color(0xffd54f), 0.2); c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.36; }
           break;
         }
       }
       const lname = name;
-      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.46; c.envMapIntensity = 0.78; c.metalness = 0; }
-      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.26; c.envMapIntensity = 1.05; }
-      else if (/eye/.test(lname)) { c.roughness = 0.08; c.envMapIntensity = 1.4; c.emissive = new THREE.Color(0x11131c); c.emissiveIntensity = 0.6; }
+      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.42; c.envMapIntensity = 0.86; c.metalness = 0; c.emissive = new THREE.Color(0x2a1408); c.emissiveIntensity = 0.16; } // warm subsurface-ish glow
+      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.2; c.envMapIntensity = 1.25; c.emissive = new THREE.Color(def.color); c.emissiveIntensity = 0.05; } // hair sheen + faint element tint
+      else if (/eye/.test(lname)) { c.roughness = 0.04; c.envMapIntensity = 1.9; c.emissive = new THREE.Color(0x1a2438); c.emissiveIntensity = 0.85; } // wet eye shine
       else if (/metal|gold|buckle|beaded/.test(lname)) { c.roughness = 0.3; c.metalness = Math.max(c.metalness ?? 0, 0.55); c.envMapIntensity = 1.15; }
       else { c.roughness = Math.min(c.roughness ?? 0.85, 0.82); c.envMapIntensity = Math.max(c.envMapIntensity ?? 0.5, 0.55); }
       // keep character texture detail sharp at grazing angles (was anisotropy 1)
@@ -1299,9 +1342,13 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
 }
 
 /* ================= Arena variants (4 elemental + balance) ================= */
-type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit';
+type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit' | 'library' | 'falls';
+const ALL_MAPS: MapId[] = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit', 'library', 'falls'];
+/* Arena synergy elements (Round 11 arenas resonate with two/one elements) */
+const MAP_SYNERGY: Partial<Record<MapId, ElementId[]>> = { library: ['earth', 'air'], falls: ['water'] };
+const mapSynergy = (map: MapId, el: ElementId) => map === el || (MAP_SYNERGY[map]?.includes(el) ?? false);
 const mapGroups: Record<MapId, THREE.Group> = {
-  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(),
+  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(), library: new THREE.Group(), falls: new THREE.Group(),
 };
 Object.values(mapGroups).forEach(g => { g.visible = false; arena.add(g); });
 const animatedBits: { obj: THREE.Object3D; kind: string; base: number; phase: number }[] = [];
@@ -1540,6 +1587,159 @@ function groundHeightAt(x: number, z: number): number {
   }
   const glow = new THREE.PointLight(0x26c6da, 130, 48, 1.8); glow.position.set(0, 5, -8); g.add(glow);
 }
+
+/* --- Library arena (Round 11): desert library ruins, earth/air synergy --- */
+{
+  const g = mapGroups.library;
+  const sandTex = canvasTexture((c2, sz) => {
+    c2.fillStyle = 'rgba(216,178,110,.92)'; c2.fillRect(0, 0, sz, sz);
+    for (let i = 0; i < 5200; i++) { c2.fillStyle = `rgba(${rand(170, 240)},${rand(130, 195)},${rand(70, 120)},${rand(0.12, 0.4)})`; c2.fillRect(rand(0, sz), rand(0, sz), rand(2, 6), rand(1, 3)); }
+    c2.strokeStyle = 'rgba(140,100,55,.35)';
+    for (let i = 0; i < 26; i++) { c2.lineWidth = rand(2, 5); c2.beginPath(); c2.arc(rand(0, sz), rand(0, sz), rand(60, 220), rand(0, 3), rand(3, 6)); c2.stroke(); }
+  }, 1024);
+  const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 52),
+    new THREE.MeshStandardMaterial({ map: sandTex, transparent: true, roughness: 1, depthWrite: false }));
+  overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.035; overlay.receiveShadow = true; g.add(overlay);
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xd8b26e, roughness: 1, flatShading: true });
+  const ruinMat = new THREE.MeshStandardMaterial({ color: 0xc9a86a, roughness: 0.95, flatShading: true });
+  const ruinMat2 = new THREE.MeshStandardMaterial({ color: 0xa8824f, roughness: 1, flatShading: true });
+  // dunes ring
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + rand(-0.12, 0.12), r = ARENA_R + rand(9, 20), h = rand(3.5, 8.5);
+    const dune = new THREE.Mesh(new THREE.ConeGeometry(rand(4.5, 8), h, 7), sandMat);
+    dune.position.set(Math.cos(a) * r, h / 2 - 2.6, Math.sin(a) * r); dune.scale.z = 0.62; dune.rotation.y = rand(0, 3); g.add(dune);
+  }
+  // broken columns + standing arches around the arena
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.31, r = ARENA_R + rand(3.6, 5.2);
+    const broken = i % 3 === 1;
+    const h = broken ? rand(1.6, 3) : rand(5.4, 7.6);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, h, 10), i % 2 ? ruinMat : ruinMat2);
+    col.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+    if (broken) col.rotation.z = rand(-0.16, 0.16);
+    col.castShadow = true; g.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 1.5), ruinMat2);
+    cap.position.set(Math.cos(a) * r, h + 0.2, Math.sin(a) * r); cap.rotation.y = -a; cap.castShadow = true; g.add(cap);
+    if (broken) { // fallen drum beside it
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.5, 10), ruinMat);
+      drum.rotation.z = Math.PI / 2; drum.rotation.y = rand(0, 3);
+      drum.position.set(Math.cos(a) * (r - 1.6), 0.55, Math.sin(a) * (r - 1.6)); drum.castShadow = true; g.add(drum);
+    }
+  }
+  // bookshelves with instanced book spines (1 draw call for all books)
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 0.9 });
+  const bookGeo = new THREE.BoxGeometry(0.16, 0.62, 0.42);
+  const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+  const books = new THREE.InstancedMesh(bookGeo, bookMat, 240);
+  const dummy = new THREE.Object3D(); const bookCols = [0xb71c1c, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x4e342e, 0x00838f, 0xef6c00];
+  let bi = 0;
+  for (let si = 0; si < 6; si++) {
+    const a = si * Math.PI / 3 + 0.52, r = ARENA_R + 6.4;
+    const sx = Math.cos(a) * r, sz2 = Math.sin(a) * r;
+    const shelf = new THREE.Group(); shelf.position.set(sx, 0, sz2); shelf.rotation.y = -a - Math.PI / 2;
+    for (const y of [0.35, 1.45, 2.55, 3.65]) {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 0.72), shelfMat);
+      board.position.y = y; board.castShadow = true; shelf.add(board);
+    }
+    for (const x of [-2.3, 0, 2.3]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.9, 0.72), shelfMat);
+      side.position.set(x, 1.95, 0); side.castShadow = true; shelf.add(side);
+    }
+    g.add(shelf);
+    shelf.updateMatrixWorld(true);
+    for (const y of [0.74, 1.84, 2.94]) for (let k = 0; k < 13 && bi < 240; k++) {
+      if (Math.random() < 0.14) continue; // gaps where scrolls were taken
+      dummy.position.set(-2.05 + k * 0.34 + rand(-0.03, 0.03), y, rand(-0.05, 0.05));
+      dummy.rotation.set(0, 0, Math.random() < 0.08 ? rand(-0.22, 0.22) : 0);
+      dummy.scale.set(1, rand(0.82, 1.12), 1);
+      dummy.updateMatrix();
+      dummy.matrix.premultiply(shelf.matrixWorld);
+      books.setMatrixAt(bi, dummy.matrix);
+      books.setColorAt(bi, new THREE.Color(bookCols[Math.floor(rand(0, bookCols.length))]));
+      bi++;
+    }
+  }
+  books.count = bi; books.instanceMatrix.needsUpdate = true;
+  if (books.instanceColor) books.instanceColor.needsUpdate = true;
+  g.add(books);
+  // giant open book monument behind the arena + floating pages
+  const pageMat = new THREE.MeshStandardMaterial({ color: 0xf3e5c3, roughness: 0.9, side: THREE.DoubleSide });
+  [-1, 1].forEach(side => {
+    const page = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4, 6, 1), pageMat);
+    page.position.set(side * 2.15, 4.4, -ARENA_R - 13);
+    page.rotation.y = side * -0.42; page.rotation.x = -0.12; page.castShadow = true; g.add(page);
+  });
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.8, 0.9), new THREE.MeshStandardMaterial({ color: 0x7b1f1f, roughness: 0.8 }));
+  spine.position.set(0, 4.2, -ARENA_R - 13.6); g.add(spine);
+  for (let i = 0; i < 22; i++) {
+    const pg = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), pageMat);
+    const a = rand(0, Math.PI * 2), r = rand(3, ARENA_R + 6);
+    pg.position.set(Math.cos(a) * r, rand(1, 6.5), Math.sin(a) * r);
+    pg.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+    g.add(pg);
+    animatedBits.push({ obj: pg, kind: 'page', base: pg.position.y, phase: rand(0, 9) });
+  }
+  const glow = new THREE.PointLight(0xffca7a, 110, 46, 1.8); glow.position.set(0, 6, -10); g.add(glow);
+}
+/* --- Falls arena (Round 11): moonlit waterfall, water synergy --- */
+{
+  const g = mapGroups.falls;
+  const poolMat = new THREE.MeshStandardMaterial({ color: 0x14406e, roughness: 0.06, transparent: true, opacity: 0.86, emissive: 0x0a2c52, emissiveIntensity: 0.8 });
+  const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 52), poolMat);
+  overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.04; overlay.receiveShadow = true; g.add(overlay);
+  const moonGlint = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32),
+    new THREE.MeshBasicMaterial({ map: spriteTex, color: 0xdceeff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
+  moonGlint.rotation.x = -Math.PI / 2; moonGlint.position.set(-3.4, 0.09, -4.6); g.add(moonGlint);
+  animatedBits.push({ obj: moonGlint, kind: 'poolglow', base: 0.4, phase: 2.2 });
+  // twin waterfalls + cliff
+  const fallTex2 = canvasTexture((c2, sz) => {
+    c2.fillStyle = 'rgba(150,210,255,.8)'; c2.fillRect(0, 0, sz, sz);
+    for (let i = 0; i < 320; i++) { c2.fillStyle = `rgba(255,255,255,${rand(0.2, 0.65)})`; c2.fillRect(rand(0, sz), rand(0, sz), rand(2, 5), rand(40, 150)); }
+  }, 512);
+  fallTex2.wrapS = fallTex2.wrapT = THREE.RepeatWrapping;
+  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x33465e, roughness: 1, flatShading: true });
+  [[-7.5, 10, 15], [7.5, 8.5, 12.5], [0, 13, 19]].forEach(([x, w, h], i) => {
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(w, h * 1.9),
+      new THREE.MeshBasicMaterial({ map: fallTex2, color: 0xeaf7ff, transparent: true, opacity: i === 2 ? 0.96 : 0.82, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+    fall.position.set(x, h * 0.72, -ARENA_R - 14 - i * 2.5); g.add(fall);
+    animatedBits.push({ obj: fall, kind: 'waterfall', base: 0, phase: i });
+    const cliff = new THREE.Mesh(new THREE.ConeGeometry(w * 0.95, h * 2, 7), cliffMat);
+    cliff.position.set(x, h * 0.55, -ARENA_R - 20 - i * 3); g.add(cliff);
+    // mist burst at the base
+    for (let k = 0; k < 5; k++) {
+      const mist = new THREE.Mesh(new THREE.SphereGeometry(rand(0.9, 1.7), 12, 10),
+        new THREE.MeshBasicMaterial({ map: spriteTex, color: 0xcfe9ff, transparent: true, opacity: 0.34, depthWrite: false }));
+      mist.position.set(x + rand(-w / 3, w / 3), rand(0.5, 1.7), -ARENA_R - rand(8, 12));
+      mist.scale.y = 0.55; g.add(mist);
+      animatedBits.push({ obj: mist, kind: 'mist', base: mist.position.y, phase: rand(0, 9) });
+    }
+  });
+  // wet rocks + glowing plants + fireflies orbs
+  const rockMat2 = new THREE.MeshStandardMaterial({ color: 0x3d5468, roughness: 0.55, flatShading: true });
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(ARENA_R + 3, ARENA_R + 9);
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.8, 2.1), 0), rockMat2);
+    rock.position.set(Math.cos(a) * r, rand(-0.4, 0.8), Math.sin(a) * r);
+    rock.rotation.set(rand(0, 3), rand(0, 3), 0); rock.castShadow = true; g.add(rock);
+  }
+  const glowPlant = new THREE.MeshStandardMaterial({ color: 0x26c6da, emissive: 0x26c6da, emissiveIntensity: 1.35, roughness: 0.4 });
+  for (let i = 0; i < 26; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(ARENA_R - 1.2, ARENA_R + 5);
+    const plant = new THREE.Mesh(new THREE.ConeGeometry(0.14, rand(0.5, 1.1), 6), glowPlant);
+    plant.position.set(Math.cos(a) * r, 0.35, Math.sin(a) * r);
+    plant.rotation.z = rand(-0.35, 0.35); g.add(plant);
+    animatedBits.push({ obj: plant, kind: 'glowplant', base: 0, phase: rand(0, 9) });
+  }
+  for (let i = 0; i < 18; i++) {
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(rand(0.08, 0.17), 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xb3e5fc, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const a = rand(0, Math.PI * 2), r = rand(3, ARENA_R + 7);
+    orb.position.set(Math.cos(a) * r, rand(0.7, 5.5), Math.sin(a) * r);
+    g.add(orb);
+    animatedBits.push({ obj: orb, kind: 'spiritorb', base: orb.position.y, phase: rand(0, 9) });
+  }
+  const glow = new THREE.PointLight(0x7ab8ff, 120, 48, 1.8); glow.position.set(0, 5.5, -9); g.add(glow);
+}
 /* --- Balance arena extras: banners + statues silhouettes --- */
 const bannerTex = canvasTexture((g, sz) => {
   g.fillStyle = '#f0ead8'; g.fillRect(0, 0, sz, sz);
@@ -1579,6 +1779,8 @@ const MAP_INFO: Record<MapId, { ar: string; sky: [number, number, number]; fog: 
   fire: { ar: 'ساحة البركان', sky: [0x14081e, 0x571f2e, 0xb23a17], fog: 0x3a1c20, sun: 0xff8a50, sunI: 1.9, hemiI: 0.62, ambient: 0xff7a30, ambientCol: 0xff9040, exp: 1.05, fogNear: 24, fogFar: 88, rim: 0xff7a30, pebble: 0x3a3230, tuft: null, shafts: false },
   night: { ar: 'معبد الليل', sky: [0x04061a, 0x14204d, 0x2c3e6e], fog: 0x0c1430, sun: 0xbdd2ff, sunI: 1.45, hemiI: 0.66, ambient: 0x9fd4ff, ambientCol: 0xbfe9ff, exp: 1.02, fogNear: 28, fogFar: 100, rim: 0x8fb7ff, pebble: 0x5d6a8a, tuft: 0x2c4a3a, shafts: true },
   air: { ar: 'معبد السماء', sky: [0x2a5aa8, 0x7ab8e8, 0xfdeec9], fog: 0xa8cbe8, sun: 0xfff2d8, sunI: 2.8, hemiI: 1.1, ambient: 0xffffff, ambientCol: 0xfff3b0, exp: 1.18, fogNear: 40, fogFar: 140, rim: 0xfff2d8, pebble: 0xb8c4cc, tuft: 0x6fae5a, shafts: true },
+  library: { ar: 'مكتبة الرمال', sky: [0x3a3a6e, 0xc97a4a, 0xf7cf8a], fog: 0xb08a5a, sun: 0xffd9a0, sunI: 2.65, hemiI: 0.92, ambient: 0xffca7a, ambientCol: 0xe8c184, exp: 1.15, fogNear: 30, fogFar: 108, rim: 0xffca7a, pebble: 0xc9a86a, tuft: 0xa88a4a, shafts: true },
+  falls: { ar: 'شلالات القمر', sky: [0x03081c, 0x12294d, 0x2e5a7a], fog: 0x10263e, sun: 0xcfe4ff, sunI: 1.55, hemiI: 0.72, ambient: 0x9fd4ff, ambientCol: 0xb3e5fc, exp: 1.06, fogNear: 24, fogFar: 96, rim: 0x9fd4ff, pebble: 0x4a6a86, tuft: 0x2e6a5e, shafts: true },
   spirit: { ar: 'عالم الأرواح', sky: [0x071a2e, 0x14586e, 0x7e57c2], fog: 0x123a4d, sun: 0x9ff5e0, sunI: 1.9, hemiI: 0.92, ambient: 0x64ffda, ambientCol: 0x64ffda, exp: 1.1, fogNear: 22, fogFar: 92, rim: 0x64ffda, pebble: 0x2e6a72, tuft: 0x3aa88f, shafts: true },
 };
 function setMap(map: MapId) {
@@ -1600,18 +1802,18 @@ function setMap(map: MapId) {
   if (shaftsGroup) { shaftsGroup.userData.arenaOk = info.shafts; shaftsGroup.visible = info.shafts && quality > 0; }
   if (dustMotes) (dustMotes.material as THREE.PointsMaterial).color.set(info.ambientCol);
   sun.color.set(info.sun); sun.intensity = info.sunI; hemi.intensity = info.hemiI;
-  sunDisc.visible = map === 'night';
-  (sunDisc.material as THREE.MeshBasicMaterial).color.set(map === 'night' ? 0xe8efff : 0xffd9a0);
-  sunDisc.scale.setScalar(map === 'night' ? 0.55 : 1);
-  (stars.material as THREE.PointsMaterial).opacity = map === 'night' || map === 'spirit' ? 1 : map === 'fire' ? 0.85 : 0.3;
-  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'night' || map === 'spirit' ? 1.9 : map === 'fire' ? 1.1 : 0.3));
-  torches.forEach(t => { if (t.light) t.light.intensity = map === 'night' ? 120 : map === 'fire' ? 95 : 55; });
-  pond.visible = pond2.visible = map === 'balance' || map === 'water';
-  treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air' || map === 'night';
+  sunDisc.visible = map === 'night' || map === 'falls';
+  (sunDisc.material as THREE.MeshBasicMaterial).color.set(map === 'night' || map === 'falls' ? 0xe8efff : 0xffd9a0);
+  sunDisc.scale.setScalar(map === 'night' || map === 'falls' ? 0.55 : 1);
+  (stars.material as THREE.PointsMaterial).opacity = map === 'night' || map === 'spirit' || map === 'falls' ? 1 : map === 'fire' ? 0.85 : 0.3;
+  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'night' || map === 'spirit' || map === 'falls' ? 1.9 : map === 'fire' ? 1.1 : 0.3));
+  torches.forEach(t => { if (t.light) t.light.intensity = map === 'night' ? 120 : map === 'fire' ? 95 : map === 'falls' ? 70 : 55; });
+  pond.visible = pond2.visible = map === 'balance' || map === 'water' || map === 'falls';
+  treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air' || map === 'night' || map === 'falls';
   ground.visible = map !== 'spirit' && map !== 'air';
   (skyMat.uniforms.sunCol.value as THREE.Color).set(info.sun);
   const eyeCol = (['water', 'earth', 'fire', 'air'] as string[]).includes(map) ? ELEMENTS[map as ElementId].color
-    : map === 'spirit' ? 0x64ffda : map === 'night' ? 0xb388ff : 0xffd54f;
+    : map === 'spirit' ? 0x64ffda : map === 'night' ? 0xb388ff : map === 'library' ? 0xffca7a : map === 'falls' ? 0x9fd4ff : 0xffd54f;
   for (const e of statueEyes) {
     const m = e.material as THREE.MeshStandardMaterial;
     m.color.set(eyeCol); m.emissive.set(eyeCol);
@@ -1632,6 +1834,9 @@ function updateArenaBits(t: number, dt: number) {
       case 'spiritring': b.obj.rotation.z += dt * 0.25; break;
       case 'portal': b.obj.position.y = b.base + Math.sin(t * 0.7) * 0.5; b.obj.rotation.z += dt * 0.16; break;
       case 'portalcore': (b.obj as THREE.Mesh).material && (((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = b.base + Math.sin(t * 1.8 + b.phase) * 0.12); break;
+      case 'page': b.obj.position.y = b.base + Math.sin(t * 0.9 + b.phase) * 0.65; b.obj.rotation.x += dt * 0.7; b.obj.rotation.y += dt * 0.9; break;
+      case 'mist': b.obj.position.y = b.base + Math.sin(t * 0.7 + b.phase) * 0.3; { const ms = 1 + Math.sin(t * 1.3 + b.phase) * 0.18; b.obj.scale.set(ms, 0.55 * ms, ms); } break;
+      case 'glowplant': b.obj.rotation.z = Math.sin(t * 1.8 + b.phase) * 0.16; break;
       case 'spiritorb': b.obj.position.y = b.base + Math.sin(t * 1.3 + b.phase) * 0.85; b.obj.position.x += Math.sin(t * 0.6 + b.phase) * dt * 0.7; break;
       case 'banner': b.obj.rotation.y = b.base + Math.sin(t * 2.1 + b.phase) * 0.3; b.obj.rotation.z = Math.sin(t * 2.7 + b.phase) * 0.055; b.obj.scale.x = 1 + Math.sin(t * 3.4 + b.phase) * 0.05; break;
       case 'poolglow': ((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = b.base + Math.sin(t * 1.7 + b.phase) * 0.13; break;
@@ -1688,7 +1893,7 @@ class Fighter {
   comboDamage = 0; leanFwd = 0; leanSide = 0; leanT = 0;
   dead = false; avatarState = 0; castLock = 0; comboCount = 0; comboTimer = 0;
   aura: THREE.Mesh; shield: THREE.Mesh; orbiters: THREE.Group; eyeGlow: THREE.Group;
-  contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = [];
+  contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = []; modelBaseY = 0; modelScale = 1; idlePhase = Math.random() * 9;
   handBone: THREE.Object3D | null = null; headBone: THREE.Object3D | null = null;
   skinVariant = 0; auraColor: number;
   constructor(def: ElementDef, isPlayer: boolean) {
@@ -1732,8 +1937,8 @@ class Fighter {
     const box = new THREE.Box3().setFromObject(clone);
     const h = box.max.y - box.min.y;
     const scale = this.def.height / (h > 0.1 ? h : 1.8);
-    clone.scale.setScalar(scale);
-    clone.position.y = -box.min.y * scale;
+    clone.scale.setScalar(scale); this.modelScale = scale;
+    clone.position.y = -box.min.y * scale; this.modelBaseY = clone.position.y;
     this.model = clone; this.group.add(clone);
     this.mixer = new THREE.AnimationMixer(clone);
     this.actions.clear();
@@ -1795,6 +2000,32 @@ class Fighter {
     addTo(hips, belt, [0, 0.055, 0], [Math.PI / 2, 0, 0]);
     // flowing scarf tails from the neck (animated in updateVisual)
     this.scarves = [];
+    /* Per-element accessory variants (Round 11) */
+    const accMat = new THREE.MeshStandardMaterial({ color: this.skinVariant >= 8 ? 0xffd54f : this.def.color, roughness: 0.32, metalness: 0.55, emissive: this.def.color, emissiveIntensity: 0.5 });
+    if (this.def.id === 'water') { // droplet circlet: three hanging drops
+      [-0.07, 0, 0.07].forEach((x, i) => {
+        const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), accMat);
+        drop.scale.y = 1.7; addTo(head, drop, [x, 0.005 - (i === 1 ? 0.03 : 0), 0.105]);
+      });
+    } else if (this.def.id === 'earth') { // stone shoulder guards
+      const shoulderL = findBone(['leftarm', 'shoulder_l', 'clavicle_l', 'leftshoulder']);
+      const shoulderR = findBone(['rightarm', 'shoulder_r', 'clavicle_r', 'rightshoulder']);
+      [shoulderL, shoulderR].forEach(b => {
+        const guard = new THREE.Mesh(new THREE.DodecahedronGeometry(0.105, 0),
+          new THREE.MeshStandardMaterial({ color: 0x6d5138, roughness: 0.95, flatShading: true, emissive: 0x33691e, emissiveIntensity: 0.22 }));
+        guard.scale.set(1.15, 0.72, 1.15); addTo(b, guard, [0, 0.055, 0]);
+      });
+    } else if (this.def.id === 'fire') { // ember crest spikes on the headband
+      [-0.06, 0, 0.06].forEach((x, i) => {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.02, i === 1 ? 0.11 : 0.08, 6), accMat);
+        addTo(head, spike, [x, 0.085, 0.055], [-0.35, 0, x * 2.2]);
+      });
+    } else { // air: feather-like side fins
+      [-1, 1].forEach(side => {
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 5), accMat);
+        fin.scale.z = 0.4; addTo(head, fin, [side * 0.105, 0.045, -0.01], [0.5, 0, side * -1.15]);
+      });
+    }
     const neck = findBone(['neck', 'spine2', 'chest']);
     for (let i = 0; i < 2; i++) {
       const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.62, 1, 5),
@@ -1850,9 +2081,20 @@ class Fighter {
     const cs = 1 + airH * 0.34;
     this.contactShadow.scale.set(cs, cs, 1);
     (this.contactShadow.material as THREE.MeshBasicMaterial).opacity = clamp(0.52 - airH * 0.13, 0.12, 0.52);
+    const speedNow = Math.hypot(this.vel.x, this.vel.z);
     this.scarves.forEach((sc, i) => {
-      sc.rotation.x = 0.5 + Math.sin(t * 5.2 + i * 1.9 + (this.isPlayer ? 0 : 2.4)) * 0.3 + clamp(this.vel.length() * 0.05, 0, 0.65);
+      sc.rotation.x = 0.5 + Math.sin(t * 5.2 + i * 1.9 + (this.isPlayer ? 0 : 2.4)) * 0.3 + clamp(speedNow * 0.055, 0, 0.7);
       sc.rotation.z = (i ? 0.16 : -0.16) + Math.sin(t * 4.1 + i * 2.7) * 0.18;
+      /* scarf cloth physics-lite: travelling wave down the segments, stronger with speed */
+      const posAttr = sc.geometry.attributes.position as THREE.BufferAttribute;
+      const amp = 0.028 + clamp(speedNow * 0.012, 0, 0.075);
+      for (let v = 0; v < posAttr.count; v++) {
+        const y = posAttr.getY(v); // 0 at neck .. -0.62 at tip
+        const k = clamp(-y / 0.62, 0, 1);
+        posAttr.setZ(v, Math.sin(t * 7.5 + i * 2.1 - k * 4.2) * amp * k * k);
+        posAttr.setX(v, (v % 2 ? 0.065 : -0.065) + Math.sin(t * 5.6 + i * 1.4 - k * 3) * amp * 0.55 * k);
+      }
+      posAttr.needsUpdate = true;
     });
     const bossP2 = this.isBoss && bossPhase2;
     const pulse = 1 + Math.sin(t * 4 + (this.isPlayer ? 0 : 2)) * 0.08 + (this.avatarState > 0 || bossP2 ? 0.55 : 0);
@@ -1865,8 +2107,14 @@ class Fighter {
     /* Hit-direction flinch: lean away from the blow, decaying fast */
     if (this.model) {
       const k = this.leanT > 0 ? Math.sin(clamp(this.leanT / 0.34, 0, 1) * Math.PI) : 0;
-      this.model.rotation.x = this.leanFwd * k;
-      this.model.rotation.z = this.leanSide * k;
+      /* idle breathing + weight shift micro-motion (stance, grounded, alive) */
+      const idle = this.current === 'stance' && this.grounded && !this.dead && speedNow < 0.4;
+      const breath = idle ? Math.sin(t * 1.9 + this.idlePhase) : 0;
+      this.model.rotation.x = this.leanFwd * k + breath * 0.012;
+      this.model.rotation.z = this.leanSide * k + (idle ? Math.sin(t * 0.62 + this.idlePhase) * 0.02 : 0);
+      this.model.position.y = this.modelBaseY + (idle ? breath * 0.011 : 0);
+      const bs = 1 + (idle ? breath * 0.006 : 0);
+      this.model.scale.set(this.modelScale * bs, this.modelScale, this.modelScale * bs);
     }
     this.iceShell.visible = this.frozenTime > 0 && !this.dead;
     if (this.iceShell.visible) { const s = 1 + Math.sin(t * 9) * 0.02; this.iceShell.scale.set(s, 1.18 * s, s); this.iceShell.rotation.y += dt * 0.4; }
@@ -2321,11 +2569,13 @@ const setupStore = {
 /* ================= Player profile: level / XP / lifetime stats (Round 8) ================= */
 const profile = Object.assign(
   { xp: 0, matches: 0, losses: 0, bestCombo: 0, reactions: 0, fav: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
-    mastery: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number> },
+    mastery: { water: 0, earth: 0, fire: 0, air: 0 } as Record<ElementId, number>,
+    endings: {} as Partial<Record<ElementId, string>> },
   (() => { try { return JSON.parse(localStorage.getItem('el-profile-v1') || '{}'); } catch { return {}; } })(),
 );
 if (!profile.fav || typeof profile.fav !== 'object') profile.fav = { water: 0, earth: 0, fire: 0, air: 0 };
 if (!profile.mastery || typeof profile.mastery !== 'object') profile.mastery = { water: 0, earth: 0, fire: 0, air: 0 };
+if (!profile.endings || typeof profile.endings !== 'object') profile.endings = {};
 for (const e of ['water', 'earth', 'fire', 'air'] as ElementId[])
   if (typeof profile.mastery[e] !== 'number' || !isFinite(profile.mastery[e])) profile.mastery[e] = 0;
 /* Per-element mastery (Round 9): XP from playing/winning with an element */
@@ -2343,7 +2593,9 @@ function awardMastery(el: ElementId, amount: number): string {
   saveProfile();
   const after = masteryLevelOf(profile.mastery[el]);
   if (after > before) {
+    if (after === 2) return `إتقان ${ELEMENTS[el].ar} مستوى ${after} — ${masteryTitle(el)}! فتحت زي «${OUTFIT_NAMES[el][0]}»`;
     if (after === 3) return `إتقان ${ELEMENTS[el].ar} مستوى ${after} — ${masteryTitle(el)}! فتحت هالة الإتقان`;
+    if (after === 5) return `إتقان ${ELEMENTS[el].ar} مستوى ${after} — ${masteryTitle(el)}! فتحت زي «${OUTFIT_NAMES[el][1]}»`;
     return `إتقان ${ELEMENTS[el].ar} مستوى ${after} — ${masteryTitle(el)}!`;
   }
   return '';
@@ -2407,6 +2659,7 @@ function renderStats() {
     [profile.reactions, 'تفاعل عنصري نفّذته'],
     [ELEMENTS[favEl].title, 'عنصرك المفضل'],
     [lifeStats.parries, 'صدّة مثالية'],
+    [`${Object.keys(profile.endings).length}/4`, 'نهايات قصة شاهدتها'],
     ...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e =>
       [`${masteryTitle(e)} • ${masteryLevelOf(profile.mastery[e] || 0)}`, `إتقان ${ELEMENTS[e].ar} (${profile.mastery[e] || 0} XP)`] as [string, string]),
   ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
@@ -2420,7 +2673,7 @@ const ACHIEVEMENTS: { id: string; name: string; desc: string; icon: string }[] =
   { id: 'parryMaster', name: 'سيد الصدّ المثالي', desc: 'نفّذ 10 صدّات مثالية (باري)', icon: ACH_ICON('M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5zm0 4.2L7 7.9V11c0 3.4 2.1 6 5 7.6 2.9-1.6 5-4.2 5-7.6V7.9z', '#81d4fa') },
   { id: 'avatarKO', name: 'غضب الأفاتار', desc: 'اسقط خصمك وأنت في حالة الأفاتار', icon: ACH_ICON('M12 2l2.4 6.9L21 11l-6.6 2.1L12 20l-2.4-6.9L3 11l6.6-2.1z', '#b388ff') },
   { id: 'dailyStreak', name: 'المثابر اليومي', desc: 'أنجز تحدي اليوم 3 أيام متتالية', icon: ACH_ICON('M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.2-2.6 5.7-.9 1-1.4 1.8-1.4 3.3h-6c0-1.5-.5-2.3-1.4-3.3C6.2 13.2 5 11.4 5 9a7 7 0 0 1 7-7zM9 20h6v2H9z', '#ffab40') },
-  { id: 'explorer', name: 'مستكشف الساحات', desc: 'قاتل في الساحات السبع كلها', icon: ACH_ICON('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.9 5.1l-2 6-6 2 2-6zM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', '#64ffda') },
+  { id: 'explorer', name: 'مستكشف الساحات', desc: 'قاتل في الساحات التسع كلها', icon: ACH_ICON('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.9 5.1l-2 6-6 2 2-6zM12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', '#64ffda') },
   { id: 'storyDone', name: 'سيد العناصر الأربعة', desc: 'أكمل نمط القصة واهزم الزعيم الأخير', icon: ACH_ICON('M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z', '#ffd54f') },
   { id: 'subBend', name: 'التسخير الفرعي', desc: 'نفّذ كومبو التسخير الفرعي (خفيف، خفيف، خاص): حديد أو جليد أو برق أو فراغ', icon: ACH_ICON('M12 2l2 5.5L20 5l-3.6 4.4L21 12l-4.6 2.6L20 19l-6-2.5L12 22l-2-5.5L4 19l3.6-4.4L3 12l4.6-2.6L4 5l6 2.5z', '#cfd8dc') },
   { id: 'survivor', name: 'الصامد', desc: 'اصمد حتى الموجة الخامسة في نمط البقاء', icon: ACH_ICON('M12 2c1.2 4.5-4.5 6.8-4.5 11a4.8 4.8 0 0 0 9.6 0c0-2.2-1.1-3.9-2.3-5.6-.3 1.4-1.1 2.3-2.2 2.9C13.4 7.6 13.2 4.4 12 2z', '#ff7043') },
@@ -2440,7 +2693,7 @@ function unlockAchievement(id: string) {
 }
 function renderAchievements() {
   const got = ACHIEVEMENTS.filter(a => achState[a.id]).length;
-  $('achCount').textContent = `فتحت ${got} من ${ACHIEVEMENTS.length} إنجازات • صدّات مثالية: ${lifeStats.parries}/10 • ساحات زرتها: ${lifeStats.arenas.length}/7 • سلسلة التحدي اليومي: ${lifeStats.dailyStreak} أيام`;
+  $('achCount').textContent = `فتحت ${got} من ${ACHIEVEMENTS.length} إنجازات • صدّات مثالية: ${lifeStats.parries}/10 • ساحات زرتها: ${lifeStats.arenas.length}/9 • سلسلة التحدي اليومي: ${lifeStats.dailyStreak} أيام`;
   $('achGrid').innerHTML = ACHIEVEMENTS.map(a => `
     <div class="ach ${achState[a.id] ? 'got' : 'locked'}">
       <div class="ic">${a.icon}</div>
@@ -3373,6 +3626,7 @@ function showVS(): Promise<void> {
 }
 function startRound() {
   if (!player || !enemy) return;
+  clearReplayBuffer();
   spawnCrates();
   projectiles.forEach(p => releaseProjectileMesh(p.mesh)); projectiles.length = 0;
   eruptions.forEach(e => scene.remove(e.ring)); eruptions.length = 0;
@@ -3516,8 +3770,12 @@ function afterRound() {
     $('endSub').textContent += ` • المستوى ${profileLevel()} (${profile.xp} XP)`;
     fillEndStats();
     ($('rematchBtn') as HTMLButtonElement).textContent = 'مباراة أخرى';
-    $('endOverlay').classList.remove('hidden');
     refreshSelectMeta();
+    if (mode === 'story' && won && ladderStage >= 3) {
+      showEnding(playerEl, () => $('endOverlay').classList.remove('hidden'));
+    } else {
+      $('endOverlay').classList.remove('hidden');
+    }
   } else {
     round++; startRound();
   }
@@ -3578,6 +3836,83 @@ function showStoryDialogue(): Promise<void> {
     render();
   });
 }
+
+/* ================= Arcade endings (Round 11): one per element ================= */
+const ENDINGS: Record<ElementId, { title: string; earned: string; cards: string[] }> = {
+  water: {
+    title: 'نهاية سيدة الماء', earned: 'حارسة المدّ والجزر',
+    cards: [
+      'سقط سيد العناصر الأربعة على ركبتيه، والماء حوله ساكن كمرآة. لم ترفع سيدة الماء يدها للضربة الأخيرة… بل مدّتها إليه.',
+      '«التيار لا ينتصر حين يغرق خصمه»، قالت، «بل حين يعلّمه السباحة». ابتسم السيد العجوز لأول مرة منذ قرون، وسلّمها ختم التوازن.',
+      'عادت إلى معبد الجليد والشلالات تغنّي باسمها. ومن يومها، كل موجة تصل الشاطئ تحمل درساً: القوة الحقيقية تعرف متى تهدأ.',
+    ],
+  },
+  earth: {
+    title: 'نهاية سيد الأرض', earned: 'الجبل الذي لا يتزحزح',
+    cards: [
+      'تشقّقت أرض معبد الليل تحت قدمي سيد الأرض، لكنه لم يتزحزح خطوة. كل عنصر رماه الزعيم تحطّم على صبره قبل صخره.',
+      'حين سقط الزعيم أخيراً، غرس سيد الأرض رمحه في التراب وقال: «الأرض لا تنتقم… الأرض تبني». فاهتزّ المعبد، ونهضت أعمدته من جديد.',
+      'صار حارس الوادي والمكتبة الرملية، يعلّم الصغار أن الجبل لا يصرخ ليُسمَع. اسمه محفور الآن في كل صخرة: الثبات ينتصر.',
+    ],
+  },
+  fire: {
+    title: 'نهاية سيد النار', earned: 'لهب لا ينطفئ',
+    cards: [
+      'اشتعلت ساحة الليل كفجرٍ ثانٍ. وقف سيد النار وسط اللهب لا يحترق، وعيناه على الزعيم: «ناري لا تأكل… ناري تُنير».',
+      'أطفأ بيده آخر صاعقة، ثم أوقد من رماد المعركة مشعلاً واحداً وزرعه في قلب المعبد. انحنى سيد العناصر الأربعة احتراماً لقلبٍ روّض ناره.',
+      'عاد إلى البركان بطلاً، فصارت حممه دافئة لا مدمّرة، وكل ليلة يوقد المشعل نفسه ليذكّر مملكته: الشجاعة نارٌ تُهدى، لا نارٌ تُحرق.',
+    ],
+  },
+  air: {
+    title: 'نهاية سيد الهواء', earned: 'الريح التي لا تُمسَك',
+    cards: [
+      'طار سيد الهواء فوق آخر عاصفة رماها الزعيم، وضحك وهو يدور حوله: «حاولتَ حبس الريح في قبضة… والريح لا تعرف القبضات».',
+      'حين هدأت الساحة، نزل بخفّة ريشة وساعد الزعيم على النهوض. «الحرية»، قال، «هي أن تختار ألا تؤذي وأنت قادر».',
+      'من يومها تجوب ريحه المعابد الأربعة تحمل البذور والضحكات، وكل علمٍ يرفرف في السماء يروي حكاية السيد الذي انتصر دون أن يثقل قلبه.',
+    ],
+  },
+};
+let endingOpen = false;
+function showEnding(el: ElementId, done: () => void) {
+  const def = ENDINGS[el];
+  const firstTime = !profile.endings[el];
+  if (firstTime) { profile.endings[el] = new Date().toISOString().slice(0, 10); saveProfile(); }
+  endingOpen = true;
+  const overlay = $('endingOverlay'), card = $('endingCard');
+  card.style.setProperty('--ec', ELEMENTS[el].colorCss);
+  overlay.style.setProperty('--ec2', ELEMENTS[el].colorCss + '55');
+  $('endingEmblem').innerHTML = ELEMENTS[el].icon;
+  $('endingTitle').textContent = def.title;
+  const secs = Math.max(1, Math.round(performance.now() / 1000 - matchStats.startAt));
+  $('endingStats').innerHTML = [
+    [`${Object.keys(profile.endings).length}/4`, 'نهايات شاهدتها'],
+    [matchStats.maxCombo, 'أطول كومبو'],
+    [Math.round(matchStats.dealt), 'ضرر ألحقته'],
+    [`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'وقت الحسم'],
+  ].map(([v, l]) => `<div class="st"><b>${v}</b><span>${l}</span></div>`).join('');
+  let i = 0;
+  const render = () => {
+    $('endingKicker').textContent = i >= def.cards.length - 1
+      ? `اللقب المكتسب: ${def.earned}${firstTime ? ' • نهاية جديدة!' : ''}` : `نهاية القصة • ${i + 1} من ${def.cards.length}`;
+    $('endingText').textContent = def.cards[i];
+    $('endingDots').innerHTML = def.cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+    ($('endingNext') as HTMLButtonElement).textContent = i >= def.cards.length - 1 ? 'إلى شاشة النصر' : 'التالي';
+  };
+  const finish = () => {
+    endingOpen = false;
+    overlay.classList.add('hidden');
+    $('endingNext').removeEventListener('click', next);
+    $('endingSkip').removeEventListener('click', finish);
+    done();
+  };
+  const next = () => { audio.ensure(); audio.play('uiClick'); i++; if (i >= def.cards.length) finish(); else render(); };
+  $('endingNext').addEventListener('click', next);
+  $('endingSkip').addEventListener('click', finish);
+  overlay.classList.remove('hidden');
+  audio.sting(true);
+  render();
+}
+
 async function startMatch() {
   if (startInFlight) return;
   startInFlight = true;
@@ -3620,7 +3955,7 @@ async function startMatchInner() {
   $('loadText').textContent = 'كنجهّز الساحة والمقاتلين…';
   difficulty = userDifficulty; // modes below may override for this match only
   const map: MapId = selectedMap === 'random'
-    ? (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[])[Math.floor(Math.random() * 7)]
+    ? ALL_MAPS[Math.floor(Math.random() * ALL_MAPS.length)]
     : selectedMap;
   setMap(map);
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
@@ -3634,8 +3969,8 @@ async function startMatchInner() {
   } else if (mode === 'daily') {
     const seed = dailySeed();
     enemyEl = others[seed % others.length];
-    const dailyMaps = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[];
-    setMap(dailyMaps[Math.floor(seed / 7) % dailyMaps.length]);
+    const dailyMaps = ALL_MAPS;
+    setMap(dailyMaps[Math.floor(seed / 9) % dailyMaps.length]);
     difficulty = 'hard';
     dailyModifier = ['خصم أشرس (+15% ضرر)', 'طاقة البداية ممتلئة جزئياً', 'خصم أسرع'][Math.floor(seed / 49) % 3];
   } else if (mode === 'online' && online.oppEl) {
@@ -3676,7 +4011,7 @@ async function startMatchInner() {
     enemy = new Fighter(ELEMENTS[enemyEl], false);
   }
   player.group.visible = true; enemy.group.visible = true;
-  player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : ELEMENTS[playerEl].color;
+  player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : skinVariant === 6 ? 0xffea00 : skinVariant === 8 ? OUTFIT_COLS[playerEl][0] : ELEMENTS[playerEl].color;
   bossPhase2 = false;
   await Promise.all([player.load(skinVariant), enemy.load(0)]);
   warmUpEffects();
@@ -3687,6 +4022,7 @@ async function startMatchInner() {
   enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
+  replay.bestCount = 0; replay.bestFrames = [];
   matchStats.startAt = performance.now() / 1000;
   $('portP').innerHTML = ELEMENTS[playerEl].icon;
   $('portE').innerHTML = ELEMENTS[enemyEl].icon;
@@ -3702,11 +4038,11 @@ async function startMatchInner() {
     : `${ELEMENTS[enemyEl].title} • ${DIFF[difficulty].label}`;
   $('advP').textContent = ELEMENTS[playerEl].beats === enemyEl ? '▲ أفضلية +25%' : '';
   $('advE').textContent = ELEMENTS[enemyEl].beats === playerEl ? '▲ أفضلية +25%' : '';
-  if (currentMap === playerEl) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
+  if (mapSynergy(currentMap, playerEl)) $('advP').textContent += ($('advP').textContent ? ' • ' : '') + 'تناغم+';
   winsP = 0; winsE = 0; round = 1;
   if (!lifeStats.arenas.includes(currentMap)) {
     lifeStats.arenas.push(currentMap); saveLifeStats();
-    if (lifeStats.arenas.length >= 7) unlockAchievement('explorer');
+    if (lifeStats.arenas.length >= 9) unlockAchievement('explorer');
   }
   $('skillHint').textContent = mode === 'online'
     ? 'أونلاين 1 ضد 1 — الكاميرا مقفلة على صديقك • خفيف+خفيف+خاص = تسخير فرعي'
@@ -3741,6 +4077,7 @@ function showLoadFailure(retry: () => void) {
   $('loadBtns').classList.remove('hidden');
 }
 function backToSelect() {
+  replay.active = false; document.body.classList.remove('replaying'); $('replayBar').classList.add('hidden');
   phase = 'select';
   $('trainBar').classList.add('hidden');
   $('trainOverlay').classList.add('hidden');
@@ -4088,10 +4425,85 @@ bindBtn('btnDash', () => { if (phase === 'fight') queueAction('dash'); });
 bindBtn('btnBlock', () => setBlock(true), () => setBlock(false));
 
 let photoMode = false;
+/* Photo mode upgrade (Round 11): free orbit/zoom, element grade filters, PNG capture */
+const PHOTO_FILTERS: Record<string, string> = {
+  none: 'none',
+  water: 'saturate(1.25) hue-rotate(-12deg) brightness(1.06) contrast(1.05)',
+  earth: 'sepia(0.38) saturate(1.15) contrast(1.08) brightness(1.02)',
+  fire: 'saturate(1.45) hue-rotate(-18deg) contrast(1.12) brightness(1.04)',
+  air: 'brightness(1.14) saturate(0.92) contrast(0.98) hue-rotate(8deg)',
+  night: 'brightness(0.82) saturate(1.2) hue-rotate(18deg) contrast(1.14)',
+};
+const photoCam = { yaw: 0.6, pitch: 0.34, dist: 8.6, filter: 'none', interacted: false };
 function setPhotoMode(on: boolean) {
   photoMode = on;
   document.body.classList.toggle('photo', on);
-  if (on) { $('pauseOverlay').classList.add('hidden'); toast('وضع التصوير — انقر للخروج', 1800); }
+  $('photoBar').classList.toggle('hidden', !on);
+  $('photoHint').classList.toggle('hidden', !on);
+  if (on) {
+    $('pauseOverlay').classList.add('hidden');
+    photoCam.interacted = false;
+    if (player && enemy) {
+      photoCam.yaw = Math.atan2(camera.position.x - player.pos().x, camera.position.z - player.pos().z);
+      photoCam.dist = clamp(camera.position.distanceTo(player.pos()), 4.5, 15);
+    }
+    toast('وضع التصوير — اسحب للتدوير، قرّب، اختر فلتراً والتقط', 2400);
+  } else {
+    renderer.domElement.style.filter = '';
+    if (phase === 'paused') $('pauseOverlay').classList.remove('hidden');
+  }
+}
+function capturePhoto() {
+  renderFrame();
+  const src = renderer.domElement;
+  const out = document.createElement('canvas');
+  out.width = src.width; out.height = src.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) { toast('تعذّر الالتقاط في هاد المتصفح', 2200); return; }
+  try { ctx.filter = PHOTO_FILTERS[photoCam.filter] || 'none'; } catch { /* older canvas */ }
+  ctx.drawImage(src, 0, 0);
+  out.toBlob(blob => {
+    if (!blob) { toast('تعذّر الالتقاط — حاول مجدداً', 2200); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `elemental-legends-${currentMap}-${Date.now()}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('تم التقاط الصورة PNG', 2200);
+    audio.play('uiConfirm');
+  }, 'image/png');
+}
+{ /* photo orbit/zoom input: drag + pinch + wheel, only while photo mode is on */
+  const pointers = new Map<number, { x: number; y: number }>();
+  let lastPinch = 0;
+  addEventListener('pointerdown', e => {
+    if (!photoMode || (e.target as HTMLElement).closest('#photoBar')) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    photoCam.interacted = true;
+  });
+  addEventListener('pointermove', e => {
+    if (!photoMode || !pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId)!;
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      photoCam.yaw -= dx * 0.006;
+      photoCam.pitch = clamp(photoCam.pitch + dy * 0.004, -0.12, 1.15);
+    } else if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinch > 0) photoCam.dist = clamp(photoCam.dist * (lastPinch / Math.max(20, d)), 3.6, 17);
+      lastPinch = d;
+    }
+  });
+  const endPointer = (e: PointerEvent) => { pointers.delete(e.pointerId); if (pointers.size < 2) lastPinch = 0; };
+  addEventListener('pointerup', endPointer);
+  addEventListener('pointercancel', endPointer);
+  addEventListener('wheel', e => {
+    if (!photoMode) return;
+    photoCam.interacted = true;
+    photoCam.dist = clamp(photoCam.dist + Math.sign(e.deltaY) * 0.7, 3.6, 17);
+  }, { passive: true });
 }
 function togglePause(on: boolean) {
   if (mode === 'online' && online.conn) { if (on) toast('الأونلاين ما كيوقفش — المباراة كتكمل عند الطرفين', 1800); return; }
@@ -4111,7 +4523,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mod
 $('muteBtn').addEventListener('click', toggleMute);
 $('resumeBtn').addEventListener('click', () => togglePause(false));
 $('photoBtn')?.addEventListener('click', () => setPhotoMode(true));
-addEventListener('pointerdown', () => { if (photoMode) setPhotoMode(false); });
+$('photoExit').addEventListener('click', () => setPhotoMode(false));
+$('photoCapture').addEventListener('click', capturePhoto);
+document.querySelectorAll('#photoBar [data-f]').forEach(b => {
+  b.addEventListener('click', () => {
+    photoCam.filter = (b as HTMLElement).dataset.f || 'none';
+    document.querySelectorAll('#photoBar [data-f]').forEach(x => x.classList.toggle('on', x === b));
+    renderer.domElement.style.filter = PHOTO_FILTERS[photoCam.filter] === 'none' ? '' : PHOTO_FILTERS[photoCam.filter];
+    audio.play('uiClick');
+  });
+});
 $('restartBtn').addEventListener('click', () => { if (mode === 'online') { toast('إعادة المباراة في الأونلاين من شاشة النهاية وبموافقة الطرفين', 2200); return; } $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
 $('quitBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
 $('rematchBtn').addEventListener('click', () => {
@@ -4120,6 +4541,17 @@ $('rematchBtn').addEventListener('click', () => {
   rematchSame = mode !== 'story';
   void startMatch();
 });
+$('replayBtn').addEventListener('click', () => {
+  const frames = replay.buf.slice(-Math.min(replay.buf.length, 15 * 9));
+  startReplay(frames, 'إعادة لحظة الحسم', 'end');
+});
+$('trainReplayBtn')?.addEventListener('click', () => {
+  if (replay.bestFrames.length < 4) { toast('حقّق كومبو من 3 ضربات أولاً باش تسجّل الإعادة', 2600); return; }
+  startReplay(replay.bestFrames, `أفضل كومبو (${replay.bestCount} ضربات)`, 'training');
+});
+$('replaySlow').addEventListener('click', () => { replay.slow = !replay.slow; $('replaySlow').classList.toggle('on', replay.slow); });
+$('replayRestart').addEventListener('click', () => { replay.t = 0; replay.lastPa = ''; replay.lastEa = ''; });
+$('replayExit').addEventListener('click', exitReplay);
 $('loadRetryBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); loadRetryAction?.(); });
 $('loadBackBtn').addEventListener('click', () => { $('loadBtns').classList.add('hidden'); $('loading').classList.add('hidden'); backToSelect(); });
 $('changeBtn').addEventListener('click', () => { if (mode === 'online') onlineLeave(true); else backToSelect(); });
@@ -4164,7 +4596,7 @@ function updateFighter(f: Fighter, foe: Fighter, dt: number) {
   f.avatarState = Math.max(0, f.avatarState - dt);
   if (f.comboTimer > 0) { f.comboTimer -= dt; if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; if (f.isPlayer || mode === 'versus') $('combo').classList.remove('show'); } }
   // regen
-  const synergy = currentMap === f.def.id ? 1.7 : 1;
+  const synergy = mapSynergy(currentMap, f.def.id) ? 1.7 : 1;
   if (phase === 'fight' && !f.dead) {
     f.energy = clamp(f.energy + dt * 2.1 * synergy * (f.def.id === 'water' ? 1.35 : 1), 0, 100);
     if (!f.blocking) f.stamina = clamp(f.stamina + dt * 17, 0, 100);
@@ -4416,6 +4848,103 @@ function explodeAt(pos: THREE.Vector3, pr: Projectile) {
   if (od < 2.2) { const dir = pr.owner.pos().clone().sub(pos).setY(0).normalize(); pr.owner.vel.x += dir.x * 5; pr.owner.vel.z += dir.z * 5; }
 }
 
+
+/* ================= Replay ghost (Round 11) =================
+   State-lite ring buffer (15 Hz, ~50s max, no video): positions/facing/HP/
+   anim names for both fighters. End screen replays the final seconds/KO
+   with a cinematic camera; training keeps the best-combo clip. */
+interface ReplayFrame {
+  t: number;
+  px: number; py: number; pz: number; pf: number; php: number; pa: string;
+  ex: number; ey: number; ez: number; ef: number; ehp: number; ea: string;
+}
+const replay = {
+  buf: [] as ReplayFrame[], acc: 0, clock: 0,
+  active: false, frames: [] as ReplayFrame[], t: 0, slow: false,
+  label: '', returnTo: 'end' as 'end' | 'training',
+  bestCount: 0, bestFrames: [] as ReplayFrame[],
+  lastPa: '', lastEa: '',
+};
+function clearReplayBuffer() { replay.buf.length = 0; replay.clock = 0; replay.acc = 0; }
+function recordReplayFrame(dt: number) {
+  if (!player || !enemy || replay.active) return;
+  if (phase !== 'fight' && phase !== 'intro' && phase !== 'roundEnd') return;
+  replay.clock += dt; replay.acc += dt;
+  if (replay.acc < 1 / 15) return;
+  replay.acc = 0;
+  replay.buf.push({
+    t: replay.clock,
+    px: player.pos().x, py: player.pos().y, pz: player.pos().z, pf: player.facing, php: player.hp, pa: player.current || 'stance',
+    ex: enemy.pos().x, ey: enemy.pos().y, ez: enemy.pos().z, ef: enemy.facing, ehp: enemy.hp, ea: enemy.current || 'stance',
+  });
+  if (replay.buf.length > 750) replay.buf.splice(0, replay.buf.length - 750);
+  /* training best-combo clip: keep the segment ending at the latest hit */
+  if (mode === 'training' && player.comboCount >= 3 && player.comboCount >= replay.bestCount) {
+    replay.bestCount = player.comboCount;
+    const span = Math.min(replay.buf.length, 26 + player.comboCount * 11);
+    replay.bestFrames = replay.buf.slice(-span);
+  }
+}
+function startReplay(frames: ReplayFrame[], label: string, returnTo: 'end' | 'training') {
+  if (!player || !enemy || frames.length < 4) { toast('ما كايناش إعادة مسجلة بعد — قاتل شوية أولاً', 2400); return; }
+  replay.frames = frames.map(f => ({ ...f }));
+  const t0 = replay.frames[0].t;
+  replay.frames.forEach(f => { f.t -= t0; });
+  replay.t = 0; replay.slow = false; replay.label = label; replay.returnTo = returnTo;
+  replay.active = true; replay.lastPa = ''; replay.lastEa = '';
+  document.body.classList.add('replaying');
+  $('endOverlay').classList.add('hidden');
+  $('pauseOverlay').classList.add('hidden');
+  $('replayBar').classList.remove('hidden');
+  $('replaySlow').classList.remove('on');
+  projectiles.forEach(pr => releaseProjectileMesh(pr.mesh)); projectiles.length = 0;
+  audio.play('uiConfirm');
+}
+function exitReplay() {
+  if (!replay.active) return;
+  replay.active = false;
+  document.body.classList.remove('replaying');
+  $('replayBar').classList.add('hidden');
+  if (replay.returnTo === 'training') { resetPositions(); }
+  else $('endOverlay').classList.remove('hidden');
+}
+function updateReplay(rawDt: number, t: number) {
+  if (!player || !enemy) { exitReplay(); return; }
+  const frames = replay.frames;
+  const dur = frames[frames.length - 1].t;
+  replay.t += rawDt * (replay.slow ? 0.32 : 1);
+  if (replay.t >= dur + 0.9) { replay.t = dur + 0.9; }
+  const rt = Math.min(replay.t, dur);
+  let i = 0;
+  while (i < frames.length - 2 && frames[i + 1].t < rt) i++;
+  const a = frames[i], b = frames[Math.min(i + 1, frames.length - 1)];
+  const k = clamp((rt - a.t) / Math.max(0.001, b.t - a.t), 0, 1);
+  const lerp = (x: number, y: number) => x + (y - x) * k;
+  const lerpAng = (x: number, y: number) => { let d = y - x; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return x + d * k; };
+  player.group.position.set(lerp(a.px, b.px), lerp(a.py, b.py), lerp(a.pz, b.pz));
+  enemy.group.position.set(lerp(a.ex, b.ex), lerp(a.ey, b.ey), lerp(a.ez, b.ez));
+  player.facing = lerpAng(a.pf, b.pf); enemy.facing = lerpAng(a.ef, b.ef);
+  player.group.rotation.y = player.facing; enemy.group.rotation.y = enemy.facing;
+  player.hp = lerp(a.php, b.php); enemy.hp = lerp(a.ehp, b.ehp);
+  const loopAnims = ['stance', 'cheer', 'run', 'walk', 'block', 'strafeL', 'strafeR', 'back'];
+  if (a.pa !== replay.lastPa) { replay.lastPa = a.pa; player.play(a.pa, loopAnims.includes(a.pa), replay.slow ? 0.45 : 1); }
+  if (a.ea !== replay.lastEa) { replay.lastEa = a.ea; enemy.play(a.ea, loopAnims.includes(a.ea), replay.slow ? 0.45 : 1); }
+  player.dead = player.hp <= 0.5; enemy.dead = enemy.hp <= 0.5;
+  player.updateVisual(t, rawDt * (replay.slow ? 0.45 : 1));
+  enemy.updateVisual(t, rawDt * (replay.slow ? 0.45 : 1));
+  updateHUD();
+  $('replayLabel').textContent = `${replay.label} • ${Math.min(replay.t, dur).toFixed(1)}/${dur.toFixed(1)}ث`;
+  /* cinematic camera: slow orbit + push-in toward the decisive moment */
+  const mid = player.pos().clone().lerp(enemy.pos(), 0.5).add(new THREE.Vector3(0, 1.45, 0));
+  const sep = player.pos().distanceTo(enemy.pos());
+  const prog = dur > 0 ? clamp(replay.t / dur, 0, 1) : 1;
+  const ang = Math.atan2(player.pos().x - enemy.pos().x, player.pos().z - enemy.pos().z) + Math.sin(prog * Math.PI * 1.15) * 0.85;
+  const R = clamp(6.4 + sep * 0.34, 7, 11.5) * (1 - prog * 0.24) * (camera.aspect < 0.85 ? 1.3 : 1);
+  camera.position.lerp(new THREE.Vector3(mid.x + Math.sin(ang) * R, mid.y + 1.7 - prog * 0.5, mid.z + Math.cos(ang) * R), 0.09);
+  camTarget.lerp(mid, 0.14);
+  camera.lookAt(camTarget);
+}
+
 /* ================= Select screen ================= */
 function refreshMatchup() {
   const me = ELEMENTS[playerEl];
@@ -4467,6 +4996,10 @@ function refreshSelectMeta() {
   const s4 = $('skin4') as HTMLButtonElement; if (s4) { s4.disabled = progress.wins < 12; s4.textContent = progress.wins < 12 ? 'ليلية (12)' : 'ليلية'; }
   const s5 = $('skin5') as HTMLButtonElement; if (s5) { s5.disabled = progress.wins < 16; s5.textContent = progress.wins < 16 ? 'أرواح (16)' : 'أرواح'; }
   const s6 = $('skin6') as HTMLButtonElement; if (s6) { const lv = profileLevel(); s6.disabled = lv < 5; s6.textContent = lv < 5 ? 'نجمية (مستوى 5)' : 'نجمية'; }
+  const s8 = $('skin8') as HTMLButtonElement;
+  if (s8) { const ml = masteryLevelOf(profile.mastery[playerEl] || 0); s8.disabled = ml < 2; s8.textContent = ml < 2 ? `${OUTFIT_NAMES[playerEl][0]} (إتقان 2)` : OUTFIT_NAMES[playerEl][0]; }
+  const s9 = $('skin9') as HTMLButtonElement;
+  if (s9) { const ml = masteryLevelOf(profile.mastery[playerEl] || 0); s9.disabled = ml < 5; s9.textContent = ml < 5 ? `${OUTFIT_NAMES[playerEl][1]} (إتقان 5)` : OUTFIT_NAMES[playerEl][1]; }
   const s7 = $('skin7') as HTMLButtonElement;
   if (s7) {
     const best = Math.max(...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e => masteryLevelOf(profile.mastery[e] || 0)));
@@ -4492,7 +5025,7 @@ function buildCards() {
       audio.ensure(); audio.play('uiSelect'); playerEl = def.id;
       document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
       card.classList.add('sel');
-      setupStore.save(); refreshMatchup(); onlineLobbyUpdate();
+      setupStore.save(); refreshMatchup(); refreshSelectMeta(); onlineLobbyUpdate();
       void showPreview(def.id);
     });
     wrap.appendChild(card);
@@ -4665,9 +5198,13 @@ function animate() {
   pollGamepad(rawDt);
   if (phase === 'paused') {
     if (photoMode && player) {
-      const a = performance.now() / 1000 * 0.22;
+      if (!photoCam.interacted) photoCam.yaw += rawDt * 0.22; // gentle auto-orbit until touched
       const c = player.pos().clone().lerp(enemy ? enemy.pos() : player.pos(), 0.4).add(new THREE.Vector3(0, 1.5, 0));
-      camera.position.lerp(new THREE.Vector3(c.x + Math.sin(a) * 8.4, c.y + 2.1, c.z + Math.cos(a) * 8.4), 0.05);
+      const cp = Math.cos(photoCam.pitch);
+      camera.position.lerp(new THREE.Vector3(
+        c.x + Math.sin(photoCam.yaw) * cp * photoCam.dist,
+        Math.max(0.7, c.y + Math.sin(photoCam.pitch) * photoCam.dist),
+        c.z + Math.cos(photoCam.yaw) * cp * photoCam.dist), 0.16);
       camera.lookAt(c);
       updateParticles(rawDt); updateRings(rawDt);
       if (previewFighter) { /* select photo not used */ }
@@ -4704,9 +5241,16 @@ function animate() {
       else if (currentMap === 'air') spawnParticles(wx.clone().setY(rand(1.5, 6)), Math.random() < 0.5 ? 0xf8bbd0 : 0xa5d6a7, 3, 2.2, 2.8, 0.4, -0.55, 2);
       else if (currentMap === 'spirit') spawnParticles(wx.clone().setY(rand(0.4, 4)), Math.random() < 0.6 ? 0x64ffda : 0xb388ff, 3, 0.7, 3, 0.9, 0.5, 2);
       else if (currentMap === 'night') spawnParticles(wx.clone().setY(rand(0.4, 3.4)), 0xfff59d, 2, 0.8, 2.4, 0.5, -0.1, 1.6);
+      else if (currentMap === 'library') spawnParticles(wx.clone().setY(rand(0.3, 4.5)), 0xe8c184, 6, 3.4, 1.9, 0.7, -0.5, 1.7);
+      else if (currentMap === 'falls') spawnParticles(wx, 0xb3e5fc, 5, 0.4, 0.9, -6.4, -11, 2.6);
     }
   }
 
+  if (replay.active) {
+    updateReplay(rawDt, t);
+    onlineTick(rawDt);
+    renderFrame(); return;
+  }
   if (phase === 'select') {
     if (heroMode) {
       // slow cinematic drift around the face-off; fighters idle in stance
@@ -4795,6 +5339,7 @@ function animate() {
     updateProjectiles(dt);
     player.updateVisual(t, dt);
     enemy.updateVisual(t, dt);
+    recordReplayFrame(dt);
     }
     // camera follow — default: locked behind player, facing the enemy, both framed
     const sep = player.pos().distanceTo(enemy.pos());
@@ -5049,7 +5594,7 @@ function onlineToggleReady() {
 function maybeStartOnline() {
   if (!online.isHost || online.started || !online.myReady || !online.oppReady || !online.oppEl) return;
   const arena: MapId = selectedMap === 'random'
-    ? (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[])[Math.floor(Math.random() * 7)]
+    ? ALL_MAPS[Math.floor(Math.random() * ALL_MAPS.length)]
     : selectedMap;
   selectedMap = arena;
   onlineSend({ t: 'start', hostEl: playerEl, guestEl: online.oppEl, arena });
@@ -6046,7 +6591,8 @@ pillGroup('skinGroup', v => {
   const skinReq: Record<number, number> = { 1: 1, 2: 5, 3: 8, 4: 12, 5: 16 };
   const sv = parseInt(saved.skinVariant || '0', 10);
   const bestMastery = Math.max(...(['water', 'earth', 'fire', 'air'] as ElementId[]).map(e => masteryLevelOf(profile.mastery[e] || 0)));
-  if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv]) || (sv === 6 && profileLevel() >= 5) || (sv === 7 && bestMastery >= 3)) skinVariant = sv;
+  const myMastery = masteryLevelOf(profile.mastery[playerEl] || 0);
+  if (sv === 0 || (skinReq[sv] !== undefined && progress.wins >= skinReq[sv]) || (sv === 6 && profileLevel() >= 5) || (sv === 7 && bestMastery >= 3) || (sv === 8 && myMastery >= 2) || (sv === 9 && myMastery >= 5)) skinVariant = sv;
   const mark = (groupId: string, v: string) => {
     $(groupId).querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.v === v));
   };
@@ -6127,4 +6673,10 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   shareGame,
   get online() { return { code: online.code, isHost: online.isHost, connected: !!online.conn?.open, stage: online.stage, diag: online.diag, pingMs: online.pingMs, oppEl: online.oppEl, myReady: online.myReady, oppReady: online.oppReady, started: online.started, snaps: online.snapCount, inputs: online.inputCount, iceServers: ICE_SERVERS }; },
   onlineCreate: () => onlineCreateRoom(), onlineJoin: (c: string) => onlineJoinRoom(c), onlineReady: () => onlineToggleReady(),
+  showEnding, startReplay, exitReplay, setPhotoMode, capturePhoto,
+  get replay() { return { active: replay.active, buf: replay.buf.length, bestCount: replay.bestCount, bestFrames: replay.bestFrames.length, frames: replay.frames.length, t: replay.t }; },
+  get endings() { return profile.endings; },
+  get photoMode() { return photoMode; },
+  setSkin(v: number) { skinVariant = v; if (previewFighter) void previewFighter.load(v); },
+  get skinVariant() { return skinVariant; },
 };
