@@ -62,7 +62,7 @@ canvas{display:block}
 .stat span{width:34px;text-align:right;opacity:.85}
 .stat .bar{flex:1;height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
 .stat .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),#fff8);border-radius:99px;animation:statGrow .9s ease-out}
-#options{display:flex;gap:7px 10px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px;max-width:960px;background:rgba(8,11,26,.58);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:9px 14px;backdrop-filter:blur(10px)}
+#options{display:flex;gap:6px 9px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:8px;max-width:min(1140px,97vw);background:rgba(8,11,26,.58);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:9px 14px;backdrop-filter:blur(10px)}
 .pillgroup{display:flex;flex-wrap:wrap;justify-content:center;background:rgba(10,14,30,.72);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:3px;backdrop-filter:blur(6px)}
 .pillgroup button{border:0;background:transparent;color:#dfe6ff;padding:7px 13px;border-radius:99px;font-size:14px;cursor:pointer;font-family:inherit}
 .pillgroup button.on{background:linear-gradient(135deg,#ff8a3d,#e65100);color:#fff;font-weight:700}
@@ -101,6 +101,7 @@ canvas{display:block}
 body.fighting #gearBtn{display:none}
 body.photo #hud,body.photo #touch,body.photo #gearBtn,body.photo #vignette{opacity:0!important;pointer-events:none!important}
 #select{overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:18px}
+#select>*{flex:0 0 auto}
 @media (max-width:640px){#select{justify-content:flex-start}#options{max-width:96vw}.pillgroup button{padding:5px 8px;font-size:11.5px}#startBtn{margin-bottom:14px}}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;z-index:30;pointer-events:none}
@@ -222,6 +223,14 @@ body.editing .tbtn,body.editing #joyBase{outline:2.5px dashed #ffd54f;outline-of
 .moveList{text-align:right;line-height:2;font-size:15.5px}
 .moveList b{color:#ffd54f}
 /* ---------- Round 4: achievements / story / a11y / share ---------- */
+/* ---------- Round 5: versus setup + load retry ---------- */
+.pillgroup.off{opacity:.42;pointer-events:none}
+#matchup{margin-top:8px;font-size:15px;font-weight:900;background:rgba(8,11,26,.72);padding:7px 20px;border-radius:99px;border:1.5px solid rgba(255,213,79,.55);text-shadow:0 1px 6px #000;text-align:center;max-width:94vw}
+#matchup .vs{color:#ffd54f;margin:0 8px}
+#loadBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#loadBtns .bigBtn,#loadBtns .ghostBtn{min-width:190px}
+@media (max-height:860px){#matchup{margin-top:6px;font-size:13.5px;padding:5px 16px}#startBtn{margin-top:7px;padding:10px 48px}#shareRow{margin-top:6px}.shareBtn{padding:7px 18px;font-size:14px}#options{padding:7px 12px}.pillgroup button{padding:5px 11px;font-size:13px}}
+@media (max-height:560px){#matchup{display:none}}
 body.bigHud .fighterHud .name{font-size:21px}body.bigHud #timer{font-size:46px}body.bigHud .hpWrap{height:30px}
 body.bigHud #roundLabel{font-size:16px}body.bigHud #combo .n{font-size:68px}body.bigHud .portrait{width:44px;height:44px;flex-basis:44px}
 body.bigHud .portrait svg{width:27px;height:27px}body.bigHud #skillHint{font-size:16px}
@@ -276,6 +285,10 @@ body.reduceFlash #flash{display:none}
   <div id="loadBarWrap"><div id="loadBar"></div></div>
   <div id="loadText">كنحمّل المقاتلين…</div>
   <div id="loadTip"></div>
+  <div id="loadBtns" class="hidden">
+    <button class="bigBtn" id="loadRetryBtn">حاول مجدداً</button>
+    <button class="ghostBtn" id="loadBackBtn">رجوع للاختيار</button>
+  </div>
 </div>
 
 <div id="select" class="hidden">
@@ -292,6 +305,14 @@ body.reduceFlash #flash{display:none}
     </div>
     <span class="optlabel">النمط</span>
     <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button></div>
+    <span class="optlabel">الخصم</span>
+    <div class="pillgroup" id="opponentGroup">
+      <button data-v="random" class="on">عشوائي</button>
+      <button data-v="water"><i class="mapDot" style="background:linear-gradient(135deg,#4fc3f7,#1565c0)"></i>الماء</button>
+      <button data-v="earth"><i class="mapDot" style="background:linear-gradient(135deg,#a1887f,#33691e)"></i>الأرض</button>
+      <button data-v="fire"><i class="mapDot" style="background:linear-gradient(135deg,#ff7043,#7f0000)"></i>النار</button>
+      <button data-v="air"><i class="mapDot" style="background:linear-gradient(135deg,#fff59d,#7ab8e8)"></i>الهواء</button>
+    </div>
     <span class="optlabel">الساحة</span>
     <div class="pillgroup" id="arenaGroup">
       <button data-v="balance" class="on"><i class="mapDot" style="background:linear-gradient(135deg,#ff9e57,#b85c7a)"></i>التوازن</button>
@@ -306,6 +327,7 @@ body.reduceFlash #flash{display:none}
     <span class="optlabel">الهالة</span>
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button></div>
   </div>
+  <div id="matchup"></div>
   <button id="startBtn">ابدأ القتال</button>
   <div id="shareRow">
     <button class="shareBtn" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>شارك اللعبة</button>
