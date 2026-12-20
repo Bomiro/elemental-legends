@@ -155,3 +155,13 @@ custom AI sliders + presets, dynamic weather evolution with storm
 lightning + accumulation decals, PNG share card. Still gated: 2v2
 (controls verdict), leaderboard (backend decision), real two-phone
 online test.
+
+## Round 15 — shipped v2.5.0 (2026-12-20)
+Fifth playable element «الروح» (unlock: story ch.1 or level 5; Oracle
+model spirit-material variant, purify reaction, projection sub-bending,
+الحارس الصامت AI, trials 30, endings 5, online version-gated), boss rush
+(6 stages, carried HP + partial heal, timer/records/rewards), gauntlet
+modifier draft before boss rush/survival, arena interaction (collapsing
+pillars, slowing splash pool, fair lava-crack telegraphs). Still gated:
+2v2 (controls verdict), leaderboard (backend decision), real two-phone
+online test, Amine's verdicts on lag/quality/text/sound.
