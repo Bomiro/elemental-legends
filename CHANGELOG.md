@@ -1,5 +1,35 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.5.0 — Round 15 (2026-12-20): fifth element «الروح», boss rush, gauntlet modifiers, arena interaction
+- **Playable spirit element «الروح» (unlockable):** finish story chapter 1
+  or reach profile level 5; locked select card shows the unlock hint and
+  cannot be picked. Reuses the Oracle realistic model with a spirit
+  material variant (violet emissive, pale skin tint, halo ring + orbiting
+  orbs) — no new download, disclosed. Own light (شرارة الروح), heavy
+  purifying wave (موجة التطهير), special astral chains (سلاسل الأرواح),
+  sub-bending spirit projection (إسقاط الروح: ghost teleport behind the
+  foe + strike), ultimate «تجلي الروح». Neutral in the advantage cycle;
+  unique purify reaction strips wet/burn/slow and drains energy. AI
+  personality «الحارس الصامت», mastery/trials (30 total)/outfits/
+  cosmetics/ending (5 total)/stats integrated. Online: spirit travels in
+  the existing element payloads plus a version field; spirit vs an old
+  client is blocked with an Arabic update hint instead of crashing it.
+- **Boss rush «سباق الزعماء»:** 6 sequential stages (four masters, the
+  Silent Guardian spirit boss with phase 2, then سيد العناصر الأربعة),
+  single round each, HP carried with +30% partial heal between stages,
+  run timer, records (best stage, clears, fastest clear), XP/mastery per
+  stage + completion bonus.
+- **Gauntlet modifier draft:** before boss rush and survival, pick 1 of 3
+  run modifiers (glass cannon +40% dmg/−25% HP, vampire hits, energy
+  flood ×2.2 regen, swift +22% speed, iron −20% damage taken), kept for
+  the whole run and shown in VS/toasts.
+- **Arena interaction depth:** 4 breakable pillars per arena collapse with
+  debris + dust (pooled particles, respawn each round, collision until
+  fallen); in-arena water pool on balance/water/falls slows movement to
+  70% with splash steps/rings/sound; volcano lava cracks telegraph fair
+  eruptions threatening both fighters equally (story burning modifier
+  unchanged). Minimal fight text, audio balance and quality floors kept.
+
 ## v2.4.0 — Round 14 (2026-12-20): customization, tournament, custom AI, living weather, share card
 - **Fighter customization lite:** per-element hair tint (9 swatches), cloth
   accent colour (9 swatches), accessory variant (original / hidden / gold /
