@@ -3003,9 +3003,11 @@ function showVS(): Promise<void> {
     vsResolve = resolve; vsT = 0;
     phase = 'vs';
     $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
-    // player on the right, enemy on the left — matching the RTL name panels
-    player.reset(3.6, 0, -Math.PI / 2);
-    enemy.reset(-3.6, 0, Math.PI / 2);
+    // player on the right, enemy on the left — matching the RTL name panels;
+    // narrower gap in portrait so both fighters stay in frame
+    const gap = innerWidth < innerHeight ? 2.1 : 3.6;
+    player.reset(gap, 0, -Math.PI / 2);
+    enemy.reset(-gap, 0, Math.PI / 2);
     const pers = PERSONALITY[enemyEl];
     const side = (sideId: string, emblemId: string, nameId: string, roleId: string, el: ElementId, name: string, role: string) => {
       const s = $(sideId);
