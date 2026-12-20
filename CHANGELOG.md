@@ -1,5 +1,34 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.7.0 — Round 17 (2026-12-20): co-op boss, replay library, weekly event, graphics pass, guided first fight
+- **Local co-op boss «تعاون ضد زعيم»:** 2 players on one device (P1 touch/
+  WASD/pad 1, P2 arrows+digits/pad 2) together vs سيد العناصر الأربعة at
+  the night temple — shared boss HP bar (2.7x), boss phases 2 (50%) and 3
+  (25%) with combined-element barrage, boss commits to a target then
+  re-picks, ally HUD bar, side camera framing all three. Downed teammate
+  is reviveable: stand close to channel ~1.9s within a 20s bleed-out,
+  revives at 40% HP; both down = defeat. Rewards both players (XP +
+  mastery for both elements), coop wins persisted.
+- **Replay library:** last 10 match highlights auto-saved (state-lite,
+  compact) with result/arena/date/best-combo star, play/delete from the
+  select screen; playback loads the right fighters/arena and returns to
+  the library.
+- **Weekly event «حدث الأسبوع»:** ISO-week seeded ruleset — one element
+  banned (auto-switch with notice), one boosted (+20% player damage),
+  fixed arena + gauntlet modifier + hard master, event panel with
+  countdown to Monday, one-time weekly completion reward (+150 XP,
+  +60 mastery).
+- **Graphics pass:** woven cloth bump/roughness variation + soft sheen,
+  warmer fake-subsurface skin, stronger hair sheen, per-arena floor gloss
+  (wet/ice/spirit floors reflect, dry stone matte), tighter contact
+  shadow core. No new draw calls (205 calls headless, same budget);
+  v1.9 quality floors untouched.
+- **Guided first fight:** first run replaces the text tutorial with a
+  60-second in-fight guide (move → light → block → special), slim top
+  strip, skippable, foe waits while you learn, never KOs you, +30 XP.
+  Fullscreen-landscape on match start, minimal fight text, audio balance
+  and online protocol untouched.
+
 ## v2.6.0 — Round 16 (2026-12-20): fullscreen landscape on match start, local ranked ladder, loadout variants, arena editor, demo mode, input feel
 - **Fullscreen landscape on match start (Amine's order):** the start/ready
   tap requests fullscreen then locks landscape orientation for every mode
