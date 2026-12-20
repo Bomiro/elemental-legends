@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -21,13 +22,13 @@ const ICONS: Record<ElementId, string> = {
   air: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff59d" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M2 13h14a3 3 0 1 1-3 3"/><path d="M4 18h7"/></svg>',
 };
 const ELEMENTS: Record<ElementId, ElementDef> = {
-  water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
+  water: { id: 'water', ar: 'الماء', title: 'سيدة الماء', role: 'موجات دافعة وشفاء الطاقة', color: 0x2196f3, colorCss: '#4fc3f7', soft: 0xb3e5fc, model: 'models/water.glb?v=3', height: 1.72, speed: 5.4, power: 0.95, hp: 100, beats: 'fire',
     recolor: [['outfit', 0x1565c0], ['shoes', 0x0d47a1], ['hair', 0x263238]], icon: ICONS.water, lightName: 'سوط الماء', heavyName: 'الموجة العاتية' },
-  earth: { id: 'earth', ar: 'الأرض', title: 'سيد الأرض', role: 'صخور ثقيلة وضرر هائل', color: 0x689f38, colorCss: '#9ccc65', soft: 0xd7ccc8, model: 'models/earth.glb', height: 1.92, speed: 4.6, power: 1.18, hp: 118, beats: 'water',
+  earth: { id: 'earth', ar: 'الأرض', title: 'سيد الأرض', role: 'صخور ثقيلة وضرر هائل', color: 0x689f38, colorCss: '#9ccc65', soft: 0xd7ccc8, model: 'models/earth.glb?v=3', height: 1.92, speed: 4.6, power: 1.18, hp: 118, beats: 'water',
     recolor: [['wrapper', 0x33691e], ['drape', 0x4e342e], ['briefs', 0x3e2723], ['beaded', 0xffb300], ['sandal', 0x4e342e]], icon: ICONS.earth, lightName: 'رمي الصخور', heavyName: 'ثوران الصخور' },
-  fire: { id: 'fire', ar: 'النار', title: 'سيد النار', role: 'كرات نار وانفجارات', color: 0xf4511e, colorCss: '#ff8a65', soft: 0xffccbc, model: 'models/fire.glb', height: 1.9, speed: 5.1, power: 1.1, hp: 104, beats: 'air',
+  fire: { id: 'fire', ar: 'النار', title: 'سيد النار', role: 'كرات نار وانفجارات', color: 0xf4511e, colorCss: '#ff8a65', soft: 0xffccbc, model: 'models/fire.glb?v=3', height: 1.9, speed: 5.1, power: 1.1, hp: 104, beats: 'air',
     recolor: [['singlet', 0xb71c1c], ['shorts fabric', 0x4a148c], ['gloves', 0xe65100], ['sneaker leather', 0xbf360c]], icon: ICONS.fire, lightName: 'كرة النار', heavyName: 'الانفجار الناري' },
-  air: { id: 'air', ar: 'الهواء', title: 'سيد الهواء', role: 'سرعة وإعصار وقفز مزدوج', color: 0xf9a825, colorCss: '#fff59d', soft: 0xfffde7, model: 'models/air.glb', height: 1.8, speed: 6.2, power: 0.88, hp: 94, beats: 'earth',
+  air: { id: 'air', ar: 'الهواء', title: 'سيد الهواء', role: 'سرعة وإعصار وقفز مزدوج', color: 0xf9a825, colorCss: '#fff59d', soft: 0xfffde7, model: 'models/air.glb?v=3', height: 1.8, speed: 6.2, power: 0.88, hp: 94, beats: 'earth',
     recolor: [['outfit', 0xf9a825], ['hair', 0x212121]], icon: ICONS.air, lightName: 'شفرة الريح', heavyName: 'الإعصار' },
 };
 const ARENA_R = 15.5;
@@ -423,6 +424,42 @@ const crystals: THREE.Mesh[] = [];
     c.position.set(Math.cos(a) * r, rand(0.35, 0.7), Math.sin(a) * r); c.scale.set(0.72, 1.55, 0.72); c.rotation.y = rand(0, 3);
     crystals.push(c); arena.add(c);
   } }
+/* Guardian statues + hanging lanterns (shared set dressing) */
+{
+  const robeMat = new THREE.MeshStandardMaterial({ color: 0x6a6257, roughness: 0.95 });
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const st = new THREE.Group();
+    st.position.set(Math.cos(a) * (ARENA_R + 6.4), 0, Math.sin(a) * (ARENA_R + 6.4));
+    st.lookAt(0, 0, 0);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.3, 0.9, 10), darkStone); ped.position.y = 0.45; st.add(ped);
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.92, 3.1, 12), robeMat); robe.position.y = 2.45; robe.castShadow = true; st.add(robe);
+    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), robeMat);
+    shoulders.position.y = 3.95; shoulders.scale.set(1.25, 0.62, 0.8); st.add(shoulders);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), robeMat); head.position.y = 4.55; st.add(head);
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.13, 8, 20), darkStone);
+    hood.position.set(0, 4.58, -0.05); hood.rotation.x = 0.35; st.add(hood);
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 4.4, 7), trunkMat);
+    staff.position.set(0.85, 2.9, 0.25); st.add(staff);
+    const gemCols = [0x4fc3f7, 0x9ccc65, 0xff7043, 0xfff59d];
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({ color: gemCols[i], emissive: gemCols[i], emissiveIntensity: 1.4, roughness: 0.25 }));
+    gem.position.set(0.85, 5.25, 0.25); st.add(gem);
+    arena.add(st);
+  }
+  const lampCols = [0xffb74d, 0xff8a65, 0xffe082, 0xffccbc];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    const x = Math.cos(a) * (ARENA_R + 2.1), z = Math.sin(a) * (ARENA_R + 2.1);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.5, 7), trunkMat);
+    post.position.set(x, 1.25, z); arena.add(post);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10),
+      new THREE.MeshStandardMaterial({ color: lampCols[i % 4], emissive: lampCols[i % 4], emissiveIntensity: 1.25, roughness: 0.6, transparent: true, opacity: 0.94 }));
+    lamp.scale.y = 1.25; lamp.position.set(x, 2.75, z); arena.add(lamp);
+    const capL = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.28, 8), darkStone);
+    capL.position.set(x, 3.18, z); arena.add(capL);
+  }
+}
 /* Destructible crates & boulders inside arena */
 interface Crate { mesh: THREE.Mesh; hp: number; alive: boolean; home: THREE.Vector3 }
 const crates: Crate[] = [];
@@ -541,8 +578,58 @@ function updateRings(dt: number) {
   }
 }
 
+/* Ground impact decals (scorch / frost / cracks / swirl), pooled */
+const decalTex: Record<ElementId, THREE.CanvasTexture> = {
+  fire: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+    const gr = g.createRadialGradient(c, c, 10, c, c, c); gr.addColorStop(0, 'rgba(18,10,8,.92)'); gr.addColorStop(0.55, 'rgba(40,18,10,.75)'); gr.addColorStop(0.82, 'rgba(120,45,12,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 260; i++) { const a = rand(0, 6.28), r = rand(0, c * 0.9); g.fillStyle = `rgba(255,${Math.floor(rand(90, 170))},40,${rand(0.2, 0.7)})`; g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, rand(2, 6), rand(2, 6)); } }, 256),
+  water: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+    const gr = g.createRadialGradient(c, c, 10, c, c, c); gr.addColorStop(0, 'rgba(190,235,255,.85)'); gr.addColorStop(0.6, 'rgba(120,200,250,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 26; i++) { const a = rand(0, 6.28); g.lineWidth = rand(1, 3); g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * rand(c * 0.4, c), c + Math.sin(a) * rand(c * 0.4, c)); g.stroke(); } }, 256),
+  earth: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+    const gr = g.createRadialGradient(c, c, 10, c, c, c); gr.addColorStop(0, 'rgba(62,42,26,.9)'); gr.addColorStop(0.65, 'rgba(90,64,40,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(30,20,12,.95)'; for (let i = 0; i < 20; i++) { let x = c, y = c; const a = rand(0, 6.28); g.lineWidth = rand(2, 5); g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += Math.cos(a + rand(-0.5, 0.5)) * rand(18, 42); y += Math.sin(a + rand(-0.5, 0.5)) * rand(18, 42); g.lineTo(x, y); } g.stroke(); } }, 256),
+  air: canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+    for (let r = c * 0.95; r > 18; r -= 20) { g.strokeStyle = `rgba(255,245,180,${0.16 + (c - r) / c * 0.4})`; g.lineWidth = rand(5, 11);
+      g.beginPath(); g.arc(c, c, r, rand(0, 3), rand(3.4, 6.2)); g.stroke(); } }, 256),
+};
+interface Decal { mesh: THREE.Mesh; life: number }
+const decals: Decal[] = [];
+function spawnDecal(pos: THREE.Vector3, el: ElementId, scale = 2.6) {
+  let d = decals.find(x => x.life <= 0);
+  if (!d) {
+    if (decals.length >= 36) d = decals[0];
+    else {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 26),
+        new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 }));
+      mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 2; scene.add(mesh);
+      d = { mesh, life: 0 }; decals.push(d);
+    }
+  }
+  const m = d.mesh.material as THREE.MeshBasicMaterial;
+  m.map = decalTex[el]; m.opacity = 0.88; m.needsUpdate = true;
+  d.mesh.position.set(pos.x, 0.055 + Math.random() * 0.02, pos.z);
+  d.mesh.rotation.z = rand(0, Math.PI * 2);
+  d.mesh.scale.setScalar(scale * rand(0.85, 1.25));
+  d.mesh.visible = true; d.life = 13;
+}
+function updateDecals(dt: number) {
+  for (const d of decals) {
+    if (d.life <= 0) continue;
+    d.life -= dt;
+    const m = d.mesh.material as THREE.MeshBasicMaterial;
+    if (d.life < 3) m.opacity = Math.max(0, 0.88 * d.life / 3);
+    if (d.life <= 0) d.mesh.visible = false;
+  }
+}
+
 /* ================= Model loading ================= */
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder); // fighter GLBs are Meshopt-compressed (v1.3: 15.7MB -> 6.9MB total)
 interface LoadedModel { scene: THREE.Group; animations: THREE.AnimationClip[] }
 const modelCache = new Map<ElementId, Promise<LoadedModel>>();
 function loadModel(el: ElementId, onProgress?: (f: number) => void): Promise<LoadedModel> {
@@ -574,12 +661,15 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
           c.emissive = new THREE.Color(col); c.emissiveIntensity = 0.14;
           if (skinVariant === 1) { c.emissive = new THREE.Color(0x664d00); c.emissiveIntensity = 0.55; }
           if (skinVariant === 3) { c.color.set(0x4a148c).lerp(new THREE.Color(0xffd54f), 0.22); c.emissive = new THREE.Color(0x6a1b9a); c.emissiveIntensity = 0.5; }
+          if (skinVariant === 4) { c.color.set(0x14142b).lerp(new THREE.Color(col), 0.28); c.emissive = new THREE.Color(0x7c4dff); c.emissiveIntensity = 0.42; }
+          if (skinVariant === 5) { c.color.set(0xe0f2f1).lerp(new THREE.Color(col), 0.35); c.emissive = new THREE.Color(0x26a69a); c.emissiveIntensity = 0.5; }
           break;
         }
       }
       const lname = name;
-      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.62; }
-      else if (/hair/.test(lname)) { c.roughness = 0.48; }
+      if (/skin|body|face|head/.test(lname)) { c.roughness = 0.57; c.envMapIntensity = 0.55; }
+      else if (/hair|eyebrow|eyelash/.test(lname)) { c.roughness = 0.38; c.envMapIntensity = 0.8; }
+      else if (/eye/.test(lname)) { c.roughness = 0.12; c.emissive = new THREE.Color(0x11131c); c.emissiveIntensity = 0.6; }
       else { c.roughness = Math.min(c.roughness ?? 0.85, 0.88); }
       return c;
     });
@@ -588,9 +678,9 @@ function recolorModel(root: THREE.Object3D, def: ElementDef, skinVariant: number
 }
 
 /* ================= Arena variants (4 elemental + balance) ================= */
-type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night';
+type MapId = 'balance' | 'water' | 'earth' | 'fire' | 'air' | 'night' | 'spirit';
 const mapGroups: Record<MapId, THREE.Group> = {
-  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(),
+  balance: new THREE.Group(), water: new THREE.Group(), earth: new THREE.Group(), fire: new THREE.Group(), air: new THREE.Group(), night: new THREE.Group(), spirit: new THREE.Group(),
 };
 Object.values(mapGroups).forEach(g => { g.visible = false; arena.add(g); });
 const animatedBits: { obj: THREE.Object3D; kind: string; base: number; phase: number }[] = [];
@@ -779,6 +869,52 @@ function groundHeightAt(x: number, z: number): number {
     animatedBits.push({ obj: rock, kind: 'floatrock', base: rock.position.y, phase: rand(0, 9) });
   }
 }
+/* --- Spirit arena: floating islands, portal ring, spirit orbs --- */
+{
+  const g = mapGroups.spirit;
+  const overlay = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.5, 52),
+    new THREE.MeshStandardMaterial({ color: 0x0d3b4c, roughness: 0.35, transparent: true, opacity: 0.72, emissive: 0x0a4a5e, emissiveIntensity: 0.55, depthWrite: false }));
+  overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.035; overlay.receiveShadow = true; g.add(overlay);
+  const runeRing = new THREE.Mesh(new THREE.TorusGeometry(6.4, 0.09, 8, 64),
+    new THREE.MeshBasicMaterial({ color: 0x64ffda, transparent: true, opacity: 0.85 }));
+  runeRing.rotation.x = Math.PI / 2; runeRing.position.y = 0.09; g.add(runeRing);
+  animatedBits.push({ obj: runeRing, kind: 'spiritring', base: 0, phase: 0 });
+  const portal = new THREE.Mesh(new THREE.TorusGeometry(7.6, 0.34, 12, 64),
+    new THREE.MeshStandardMaterial({ color: 0x26a69a, emissive: 0x64ffda, emissiveIntensity: 1.6, roughness: 0.3, transparent: true, opacity: 0.92 }));
+  portal.position.set(0, 8.2, -ARENA_R - 15); g.add(portal);
+  animatedBits.push({ obj: portal, kind: 'portal', base: 8.2, phase: 0 });
+  const portalCore = new THREE.Mesh(new THREE.CircleGeometry(7.1, 48),
+    new THREE.MeshBasicMaterial({ color: 0x7e57c2, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  portalCore.position.copy(portal.position); g.add(portalCore);
+  animatedBits.push({ obj: portalCore, kind: 'portalcore', base: 0.3, phase: 1.3 });
+  const isleMat = new THREE.MeshStandardMaterial({ color: 0x1d4e5e, roughness: 0.9, flatShading: true });
+  const isleTop = new THREE.MeshStandardMaterial({ color: 0x2e7d6b, roughness: 0.85, flatShading: true });
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(ARENA_R + 8, ARENA_R + 38);
+    const isle = new THREE.Group();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rand(1.8, 4.2), rand(3.4, 6.5), 7), isleMat);
+    cone.rotation.x = Math.PI; cone.position.y = -1.8; isle.add(cone);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(rand(1.7, 3.9), rand(1.9, 4.1), 0.7, 7), isleTop);
+    top.position.y = 0.3; isle.add(top);
+    if (i % 3 === 0) {
+      const cry = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshStandardMaterial({ color: 0x64ffda, emissive: 0x64ffda, emissiveIntensity: 1.5, roughness: 0.2 }));
+      cry.position.y = 1.5; cry.scale.set(0.7, 1.7, 0.7); isle.add(cry);
+    }
+    isle.position.set(Math.cos(a) * r, rand(-2.5, 6.5), Math.sin(a) * r);
+    g.add(isle);
+    animatedBits.push({ obj: isle, kind: 'floatrock', base: isle.position.y, phase: rand(0, 9) });
+  }
+  for (let i = 0; i < 26; i++) {
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(rand(0.13, 0.3), 12, 10),
+      new THREE.MeshBasicMaterial({ color: i % 3 ? 0x64ffda : 0xb388ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const a = rand(0, Math.PI * 2), r = rand(4, ARENA_R + 9);
+    orb.position.set(Math.cos(a) * r, rand(0.8, 7), Math.sin(a) * r);
+    g.add(orb);
+    animatedBits.push({ obj: orb, kind: 'spiritorb', base: orb.position.y, phase: rand(0, 9) });
+  }
+  const glow = new THREE.PointLight(0x26c6da, 130, 48, 1.8); glow.position.set(0, 5, -8); g.add(glow);
+}
 /* --- Balance arena extras: banners + statues silhouettes --- */
 {
   const g = mapGroups.balance;
@@ -806,6 +942,7 @@ const MAP_INFO: Record<MapId, { ar: string; sky: [number, number, number]; fog: 
   fire: { ar: 'ساحة البركان', sky: [0x14081e, 0x571f2e, 0xb23a17], fog: 0x3a1c20, sun: 0xff8a50, sunI: 1.9, hemiI: 0.62, ambient: 0xff7a30, ambientCol: 0xff9040 },
   night: { ar: 'معبد الليل', sky: [0x04061a, 0x14204d, 0x2c3e6e], fog: 0x0c1430, sun: 0xbdd2ff, sunI: 1.45, hemiI: 0.66, ambient: 0x9fd4ff, ambientCol: 0xbfe9ff },
   air: { ar: 'معبد السماء', sky: [0x2a5aa8, 0x7ab8e8, 0xfdeec9], fog: 0xa8cbe8, sun: 0xfff2d8, sunI: 2.8, hemiI: 1.1, ambient: 0xffffff, ambientCol: 0xfff3b0 },
+  spirit: { ar: 'عالم الأرواح', sky: [0x071a2e, 0x14586e, 0x7e57c2], fog: 0x123a4d, sun: 0x9ff5e0, sunI: 1.9, hemiI: 0.92, ambient: 0x64ffda, ambientCol: 0x64ffda },
 };
 function setMap(map: MapId) {
   currentMap = map;
@@ -819,11 +956,12 @@ function setMap(map: MapId) {
   sunDisc.visible = map === 'night';
   (sunDisc.material as THREE.MeshBasicMaterial).color.set(map === 'night' ? 0xe8efff : 0xffd9a0);
   sunDisc.scale.setScalar(map === 'night' ? 0.55 : 1);
-  (stars.material as THREE.PointsMaterial).opacity = map === 'night' ? 1 : map === 'fire' ? 0.85 : 0.3;
-  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'night' ? 1.9 : map === 'fire' ? 1.1 : 0.3));
+  (stars.material as THREE.PointsMaterial).opacity = map === 'night' || map === 'spirit' ? 1 : map === 'fire' ? 0.85 : 0.3;
+  crystals.forEach(c => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = map === 'night' || map === 'spirit' ? 1.9 : map === 'fire' ? 1.1 : 0.3));
   torches.forEach(t => { if (t.light) t.light.intensity = map === 'night' ? 120 : map === 'fire' ? 95 : 55; });
   pond.visible = pond2.visible = map === 'balance' || map === 'water';
   treesGroup.visible = map === 'balance' || map === 'earth' || map === 'air' || map === 'night';
+  ground.visible = map !== 'spirit' && map !== 'air';
   (skyMat.uniforms.sunCol.value as THREE.Color).set(info.sun);
 }
 setMap('balance');
@@ -837,6 +975,10 @@ function updateArenaBits(t: number, dt: number) {
       case 'cloud': b.obj.position.x = b.base + Math.sin(t * 0.07 + b.phase) * 3.2; break;
       case 'lava': b.obj.scale.y = 1 + Math.sin(t * 2.6 + b.phase) * 0.35; break;
       case 'lavalight': (b.obj as THREE.PointLight).intensity = b.base + Math.sin(t * 3.1) * 34; break;
+      case 'spiritring': b.obj.rotation.z += dt * 0.25; break;
+      case 'portal': b.obj.position.y = b.base + Math.sin(t * 0.7) * 0.5; b.obj.rotation.z += dt * 0.16; break;
+      case 'portalcore': (b.obj as THREE.Mesh).material && (((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = b.base + Math.sin(t * 1.8 + b.phase) * 0.12); break;
+      case 'spiritorb': b.obj.position.y = b.base + Math.sin(t * 1.3 + b.phase) * 0.85; b.obj.position.x += Math.sin(t * 0.6 + b.phase) * dt * 0.7; break;
       case 'lavaTime': { const u = (b.obj as unknown as { uniforms?: { uTime: { value: number } } }).uniforms; if (u) u.uTime.value = t; break; }
     }
   }
@@ -851,6 +993,10 @@ function updateArenaBits(t: number, dt: number) {
   (skyMat.uniforms.uTime as { value: number }).value = t;
 }
 
+const blobShadowTex = canvasTexture((g, sz) => { g.clearRect(0, 0, sz, sz); const c = sz / 2;
+  const gr = g.createRadialGradient(c, c, 4, c, c, c);
+  gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(0.55, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill(); }, 128);
 /* ================= Fighter ================= */
 const ANIM_ALIAS: Record<string, string[]> = {
   idle: ['fighting stance', 'idle'], stance: ['fighting stance', 'idle'],
@@ -874,6 +1020,7 @@ class Fighter {
   blocking = false; blockStart = -9; stun = 0; invuln = 0; dashTime = 0; dashDir = new THREE.Vector3();
   dead = false; avatarState = 0; castLock = 0; comboCount = 0; comboTimer = 0;
   aura: THREE.Mesh; shield: THREE.Mesh; orbiters: THREE.Group; eyeGlow: THREE.Group;
+  contactShadow: THREE.Mesh; scarves: THREE.Mesh[] = [];
   handBone: THREE.Object3D | null = null; headBone: THREE.Object3D | null = null;
   skinVariant = 0; auraColor: number;
   constructor(def: ElementDef, isPlayer: boolean) {
@@ -897,6 +1044,10 @@ class Fighter {
       this.orbiters.add(o);
     }
     this.eyeGlow = new THREE.Group(); this.eyeGlow.visible = false; this.group.add(this.eyeGlow);
+    this.contactShadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 26),
+      new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.contactShadow.rotation.x = -Math.PI / 2; this.contactShadow.position.y = 0.045; this.contactShadow.renderOrder = 1;
+    this.group.add(this.contactShadow);
     scene.add(this.group);
   }
   async load(skinVariant: number) {
@@ -970,6 +1121,16 @@ class Fighter {
     const hips = findBone(['hips', 'pelvis']);
     const belt = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.021, 8, 24), goldMat);
     addTo(hips, belt, [0, 0.055, 0], [Math.PI / 2, 0, 0]);
+    // flowing scarf tails from the neck (animated in updateVisual)
+    this.scarves = [];
+    const neck = findBone(['neck', 'spine2', 'chest']);
+    for (let i = 0; i < 2; i++) {
+      const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.62, 1, 5),
+        new THREE.MeshStandardMaterial({ color: this.def.color, roughness: 0.75, side: THREE.DoubleSide, emissive: this.def.color, emissiveIntensity: 0.16 }));
+      scarf.geometry.translate(0, -0.31, 0);
+      addTo(neck, scarf, [(i ? 0.09 : -0.09), 0.1, -0.14], [0.5, 0, i ? 0.16 : -0.16]);
+      this.scarves.push(scarf);
+    }
   }
   play(name: string, loop = false, speed = 1) {
     if (!this.mixer) return;
@@ -979,8 +1140,9 @@ class Fighter {
     const prev = this.actions.get(this.current);
     action.reset(); action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
     action.clampWhenFinished = !loop; action.timeScale = speed; action.enabled = true;
-    action.fadeIn(0.14); action.play();
-    if (prev && prev !== action) prev.fadeOut(0.14);
+    const fade = loop ? 0.2 : 0.1;
+    action.fadeIn(fade); action.play();
+    if (prev && prev !== action) prev.fadeOut(fade);
     this.current = name;
     if (!loop) this.oneShotUntil = performance.now() / 1000 + (action.getClip().duration / speed) * 0.92;
   }
@@ -1003,6 +1165,15 @@ class Fighter {
   }
   updateVisual(t: number, dt: number) {
     this.mixer?.update(dt);
+    const airH = clamp(this.group.position.y, 0, 3.2);
+    this.contactShadow.position.y = 0.045 - this.group.position.y + groundHeightAt(this.group.position.x, this.group.position.z);
+    const cs = 1 + airH * 0.34;
+    this.contactShadow.scale.set(cs, cs, 1);
+    (this.contactShadow.material as THREE.MeshBasicMaterial).opacity = clamp(0.52 - airH * 0.13, 0.12, 0.52);
+    this.scarves.forEach((sc, i) => {
+      sc.rotation.x = 0.5 + Math.sin(t * 5.2 + i * 1.9 + (this.isPlayer ? 0 : 2.4)) * 0.3 + clamp(this.vel.length() * 0.05, 0, 0.65);
+      sc.rotation.z = (i ? 0.16 : -0.16) + Math.sin(t * 4.1 + i * 2.7) * 0.18;
+    });
     const pulse = 1 + Math.sin(t * 4 + (this.isPlayer ? 0 : 2)) * 0.08 + (this.avatarState > 0 ? 0.55 : 0);
     this.aura.scale.set(pulse, pulse, 1);
     (this.aura.material as THREE.MeshBasicMaterial).color.set(this.skinVariant === 2 && this.isPlayer
@@ -1060,6 +1231,9 @@ function makeProjectileMesh(el: ElementId, big: boolean): THREE.Group {
       new THREE.MeshBasicMaterial({ color: 0xe53935, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
     g.add(shell);
   }
+  const trail = new THREE.Mesh(new THREE.ConeGeometry(0.3 * s, 2.1 * s, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  trail.rotation.x = -Math.PI / 2; trail.position.z = -1.15 * s; g.add(trail);
   const glow = new THREE.Mesh(new THREE.SphereGeometry(0.52 * s, 12, 10),
     new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
   g.add(glow);
@@ -1105,7 +1279,9 @@ let prevPhase: Phase = 'fight';
 let playerEl: ElementId = 'fire';
 let enemyEl: ElementId = 'water';
 let difficulty: 'easy' | 'normal' | 'hard' | 'master' = 'normal';
-let mode: 'duel' | 'training' | 'story' | 'survival' = 'duel';
+let mode: 'duel' | 'training' | 'story' | 'survival' | 'daily' = 'duel';
+let dailyModifier = '';
+function dailySeed(): number { const d = new Date(); const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); let h = key * 2654435761 % 4294967296; h ^= h >> 13; return h >>> 0; }
 let selectedMap: MapId | 'random' = 'balance';
 let skinVariant = 0;
 let player: Fighter | null = null;
@@ -1275,6 +1451,7 @@ function damageCrates(pos: THREE.Vector3, radius: number, dmg: number, el: Eleme
   }
 }
 function arenaReact(pos: THREE.Vector3, el: ElementId, big = false) {
+  spawnDecal(pos, el, big ? 4.4 : 2.5);
   // torches flare on fire, pond splash on water, dust on earth, leaves on air
   if (el === 'fire') for (const t of torches) if (t.pos.distanceTo(pos) < 13) t.flare = Math.min(1.4, t.flare + (big ? 1 : 0.55));
   if (el === 'water') {
@@ -1509,7 +1686,7 @@ function updateHUD() {
   $('stP').style.width = player.stamina + '%'; $('stE').style.width = enemy.stamina + '%';
   $('timer').textContent = String(Math.max(0, Math.ceil(timer)));
   $('timer').style.color = timer < 11 ? '#ff5252' : '#fff';
-  $('roundLabel').textContent = mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : `الجولة ${round}`;
+  $('roundLabel').textContent = mode === 'daily' ? 'تحدي اليوم' : mode === 'training' ? 'تدريب' : mode === 'survival' ? `موجة ${survivalWave}` : mode === 'story' ? `مرحلة ${ladderStage + 1}` : `الجولة ${round}`;
   document.querySelectorAll('#pipsP .pip').forEach((p, i) => p.classList.toggle('won', i < winsP));
   document.querySelectorAll('#pipsE .pip').forEach((p, i) => p.classList.toggle('won', i < winsE));
   $('btnUlt').classList.toggle('ultReady', player.energy >= 100);
@@ -1608,6 +1785,7 @@ function afterRound() {
     phase = 'matchEnd';
     const won = winsP >= 2;
     if (player) player.play(won ? 'cheer' : 'stance', won);
+    if (won && player) { spawnRing(player.pos(), 0xffd54f, 7, 0.9, 0.3); spawnParticles(player.chestPos(), 0xffd54f, 70, 5.5, 1.3, 7, -3); }
     if (enemy && !won) enemy.play('cheer', true);
     audio.sting(won);
     let unlockMsg = '';
@@ -1617,6 +1795,12 @@ function afterRound() {
       if (progress.wins === 3) unlockMsg = 'فتحت: صعوبة «سيد العناصر»!';
       if (progress.wins === 5) unlockMsg = 'فتحت: هالة قوس قزح!';
       if (progress.wins === 8) unlockMsg = 'فتحت: الزي الملكي!';
+      if (progress.wins === 12) unlockMsg = 'فتحت: الزي الليلي!';
+      if (progress.wins === 16) unlockMsg = 'فتحت: زي الأرواح!';
+      if (mode === 'daily') {
+        const today = new Date().toDateString();
+        if (localStorage.getItem('el-daily-win') !== today) { localStorage.setItem('el-daily-win', today); unlockMsg = (unlockMsg ? unlockMsg + ' • ' : '') + 'أنجزت تحدي اليوم!'; }
+      }
     }
     $('endTitle').textContent = won ? 'النصر! أنت سيد العنصر' : 'الهزيمة… حاول مجدداً';
     $('endTitle').style.color = won ? '#ffd54f' : '#ff8a80';
@@ -1639,7 +1823,7 @@ async function startMatch() {
   $('loading').classList.remove('hidden');
   $('loadText').textContent = 'كنجهّز الساحة والمقاتلين…';
   const map: MapId = selectedMap === 'random'
-    ? (['balance', 'water', 'earth', 'fire', 'air', 'night'] as MapId[])[Math.floor(Math.random() * 6)]
+    ? (['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[])[Math.floor(Math.random() * 7)]
     : selectedMap;
   setMap(map);
   const others = (Object.keys(ELEMENTS) as ElementId[]).filter(e => e !== playerEl);
@@ -1650,6 +1834,13 @@ async function startMatch() {
     difficulty = (['easy', 'normal', 'hard', 'master'] as const)[Math.min(ladderStage, 3)];
     storyMap = ladderStage >= 3 ? 'night' : enemyEl;
     setMap(storyMap);
+  } else if (mode === 'daily') {
+    const seed = dailySeed();
+    enemyEl = others[seed % others.length];
+    const dailyMaps = ['balance', 'water', 'earth', 'fire', 'air', 'night', 'spirit'] as MapId[];
+    setMap(dailyMaps[Math.floor(seed / 7) % dailyMaps.length]);
+    difficulty = 'hard';
+    dailyModifier = ['خصم أشرس (+15% ضرر)', 'طاقة البداية ممتلئة جزئياً', 'خصم أسرع'][Math.floor(seed / 49) % 3];
   } else {
     enemyEl = others[Math.floor(Math.random() * others.length)];
   }
@@ -1674,10 +1865,12 @@ async function startMatch() {
     enemy = new Fighter(ELEMENTS[enemyEl], false);
   }
   player.group.visible = true; enemy.group.visible = true;
-  player.auraColor = skinVariant === 1 ? 0xffd54f : ELEMENTS[playerEl].color;
+  player.auraColor = skinVariant === 1 ? 0xffd54f : skinVariant === 4 ? 0x7c4dff : skinVariant === 5 ? 0x64ffda : ELEMENTS[playerEl].color;
   await Promise.all([player.load(skinVariant), enemy.load(0)]);
   enemy.isBoss = mode === 'story' && ladderStage >= 3;
-  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : 1;
+  enemy.dmgMult = enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : 1;
+  if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
+  if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier}`), 900);
   enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : 1));
   enemy.hp = enemy.maxHp;
   matchStats.dealt = 0; matchStats.taken = 0; matchStats.maxCombo = 0; matchStats.shots = 0; matchStats.hits = 0;
@@ -1935,6 +2128,12 @@ bindBtn('btnJump', () => { if (phase === 'fight') queueAction('jump'); });
 bindBtn('btnDash', () => { if (phase === 'fight') queueAction('dash'); });
 bindBtn('btnBlock', () => setBlock(true), () => setBlock(false));
 
+let photoMode = false;
+function setPhotoMode(on: boolean) {
+  photoMode = on;
+  document.body.classList.toggle('photo', on);
+  if (on) { $('pauseOverlay').classList.add('hidden'); toast('وضع التصوير — انقر للخروج', 1800); }
+}
 function togglePause(on: boolean) {
   if (on && (phase === 'fight' || phase === 'intro')) {
     prevPhase = phase; phase = 'paused'; $('pauseOverlay').classList.remove('hidden');
@@ -1949,6 +2148,8 @@ function toggleMute() {
 $('pauseBtn').addEventListener('click', () => togglePause(true));
 $('muteBtn').addEventListener('click', toggleMute);
 $('resumeBtn').addEventListener('click', () => togglePause(false));
+$('photoBtn')?.addEventListener('click', () => setPhotoMode(true));
+addEventListener('pointerdown', () => { if (photoMode) setPhotoMode(false); });
 $('restartBtn').addEventListener('click', () => { $('pauseOverlay').classList.add('hidden'); winsP = 0; winsE = 0; round = 1; startRound(); });
 $('quitBtn').addEventListener('click', backToSelect);
 $('rematchBtn').addEventListener('click', () => { $('endOverlay').classList.add('hidden'); void startMatch(); });
@@ -2186,6 +2387,8 @@ function refreshSelectMeta() {
   const s1 = $('skin1') as HTMLButtonElement; s1.disabled = progress.wins < 1; s1.textContent = progress.wins < 1 ? 'ذهبية (فوز)' : 'ذهبية';
   const s2 = $('skin2') as HTMLButtonElement; s2.disabled = progress.wins < 5; s2.textContent = progress.wins < 5 ? 'قوس قزح (5)' : 'قوس قزح';
   const s3 = $('skin3') as HTMLButtonElement; s3.disabled = progress.wins < 8; s3.textContent = progress.wins < 8 ? 'ملكية (8)' : 'ملكية';
+  const s4 = $('skin4') as HTMLButtonElement; if (s4) { s4.disabled = progress.wins < 12; s4.textContent = progress.wins < 12 ? 'ليلية (12)' : 'ليلية'; }
+  const s5 = $('skin5') as HTMLButtonElement; if (s5) { s5.disabled = progress.wins < 16; s5.textContent = progress.wins < 16 ? 'أرواح (16)' : 'أرواح'; }
 }
 function buildCards() {
   const wrap = $('cards'); wrap.innerHTML = '';
@@ -2261,11 +2464,12 @@ async function showPreview(el: ElementId) {
 
 /* ================= Main loop ================= */
 const clock = new THREE.Clock();
+let debugTimeScale = 1;
 let elapsed = 0, fpsAcc = 0, fpsN = 0, fpsTimer = 0, ambientTimer = 0;
 const camTarget = new THREE.Vector3();
 function animate() {
   requestAnimationFrame(animate);
-  let dt = Math.min(clock.getDelta(), 0.05);
+  let dt = Math.min(clock.getDelta(), 0.05) * debugTimeScale;
   const rawDt = dt;
   // fps auto-quality
   fpsAcc += rawDt; fpsN++; fpsTimer += rawDt;
@@ -2275,7 +2479,18 @@ function animate() {
     fpsAcc = 0; fpsN = 0; fpsTimer = 0;
   }
   pollGamepad(rawDt);
-  if (phase === 'paused') { renderFrame(); return; }
+  if (phase === 'paused') {
+    if (photoMode && player) {
+      const a = performance.now() / 1000 * 0.22;
+      const c = player.pos().clone().lerp(enemy ? enemy.pos() : player.pos(), 0.4).add(new THREE.Vector3(0, 1.5, 0));
+      camera.position.lerp(new THREE.Vector3(c.x + Math.sin(a) * 8.4, c.y + 2.1, c.z + Math.cos(a) * 8.4), 0.05);
+      camera.lookAt(c);
+      updateParticles(rawDt); updateRings(rawDt);
+      if (previewFighter) { /* select photo not used */ }
+      player.updateVisual(elapsed, rawDt); enemy?.updateVisual(elapsed, rawDt);
+    }
+    renderFrame(); return;
+  }
   if (hitstop > 0) { hitstop -= rawDt; dt *= 0.06; }
   if (slowmoTimer > 0) { slowmoTimer -= rawDt; dt *= slowmo; if (slowmoTimer <= 0) slowmo = 1; }
   elapsed += dt; matchTime += dt;
@@ -2284,6 +2499,7 @@ function animate() {
   updateArenaBits(t, dt);
   updateParticles(dt);
   updateRings(dt);
+  updateDecals(dt);
   // ambient arena particles
   ambientTimer -= dt;
   if (ambientTimer <= 0) {
@@ -2293,6 +2509,15 @@ function animate() {
     const pos = new THREE.Vector3(Math.cos(a) * r, rand(0.3, 5.5), Math.sin(a) * r);
     const grav = currentMap === 'fire' ? 1.6 : currentMap === 'air' ? -0.4 : -0.7;
     spawnParticles(pos, info.ambientCol, 2, currentMap === 'air' ? 2.6 : 0.7, rand(1.6, 3), currentMap === 'fire' ? 1.8 : 0.5, grav, 1);
+    // weather: rain (water), ash (fire), petals (air), spirit motes (spirit), fireflies (night)
+    if (quality > 0) {
+      const wx = new THREE.Vector3(rand(-16, 16), rand(6, 11), rand(-16, 16));
+      if (currentMap === 'water') spawnParticles(wx, 0xa8d8ff, 7, 0.35, 0.85, -7.5, -13, 3.2);
+      else if (currentMap === 'fire') spawnParticles(wx.clone().setY(rand(0.5, 3)), 0x9e9e9e, 3, 0.9, 2.6, 1.1, 0.55, 2.4);
+      else if (currentMap === 'air') spawnParticles(wx.clone().setY(rand(1.5, 6)), Math.random() < 0.5 ? 0xf8bbd0 : 0xa5d6a7, 3, 2.2, 2.8, 0.4, -0.55, 2);
+      else if (currentMap === 'spirit') spawnParticles(wx.clone().setY(rand(0.4, 4)), Math.random() < 0.6 ? 0x64ffda : 0xb388ff, 3, 0.7, 3, 0.9, 0.5, 2);
+      else if (currentMap === 'night') spawnParticles(wx.clone().setY(rand(0.4, 3.4)), 0xfff59d, 2, 0.8, 2.4, 0.5, -0.1, 1.6);
+    }
   }
 
   if (phase === 'select') {
@@ -2315,7 +2540,7 @@ function animate() {
       ? (player.hp / player.maxHp < 0.3 || enemy.hp / enemy.maxHp < 0.3 || player.avatarState > 0 || enemy.avatarState > 0 ? 2 : 1)
       : 0;
     if (phase === 'fight') {
-      if (mode === 'duel') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
+      if (mode === 'duel' || mode === 'daily') { timer -= dt; if (timer <= 0) { timer = 0; endRoundByTime(); } }
       // player movement
       if (!player.dead && player.stun <= 0) {
         const dir = currentMoveDir();
@@ -2701,6 +2926,10 @@ pillGroup('skinGroup', v => {
 });
 animate();
 void showPreview(playerEl);
+/* Offline-lite cache: models/fonts/assets cache-first (versioned), page network-first */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => undefined); });
+}
 
 /* Debug / screenshot hooks */
 (window as unknown as Record<string, unknown>).__game = {
@@ -2715,6 +2944,12 @@ void showPreview(playerEl);
   get settings() { return settings; },
   queueAction, castSpecial,
   setMode(m: typeof mode) { mode = m; },
+  forceKO() { if (player && enemy) onKO(enemy, player); },
+  get quality() { return quality; },
+  setQuality(q: number) { quality = q; applyQuality(); },
+  get wins() { return { p: winsP, e: winsE }; },
+  get map() { return currentMap; },
+  setTimeScale(v: number) { debugTimeScale = v; },
   get ladderStage() { return ladderStage; },
   get survivalWave() { return survivalWave; },
 };
