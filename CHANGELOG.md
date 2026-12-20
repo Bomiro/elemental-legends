@@ -1,5 +1,50 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v3.0.0 — Round 20 milestone (2026-12-20): full audit, grouped menu, credits, balance
+- **Full mode-matrix audit (headless):** duel, local 2P, story chapters
+  1–4, daily, weekly, survival, boss rush, tower, training, co-op boss,
+  combo trials, tournament, plus rank panel, arena editor, replay
+  library, photo mode and demo/attract — every mode reached `fight`
+  (or its surface) with **0 console errors**. Fixes from the audit:
+  hero chips + OG description still said "9 arenas" (now 10, five
+  elements, 4-chapter story, tower/fusion chips); the resume card was
+  hidden when the last mode was duel (now always shows the last mode).
+  No dead-ends or overlaps found; portrait 390×844 and landscape
+  844×390 clip checks pass (no element crosses the viewport edge).
+- **Menu coherence:** the 13 modes are grouped — قتال (duel/2P/co-op/
+  tournament), قصة, تحديات (daily/weekly/survival/boss rush/tower),
+  أونلاين, تدريب (training/trials) — same pill behaviour, grouped
+  capsules with gold labels. **Quick play** button (your element +
+  difficulty, random foe/arena, fullscreen landscape as usual) and a
+  **last-mode resume card** (shows tower floor / unfinished tournament
+  when present, tap selects that mode).
+- **Credits/about + what's-new:** «عن اللعبة» screen — version 3.0.0,
+  Ara 3D Gen / MakeHuman CC0 model credit (spirit = material variant
+  disclosed), Cairo OFL, Three.js/Vite, controls summary. A one-time
+  «ما الجديد في 3.0؟» card on first entering select after the update
+  (persisted `el-seen-v30`, never repeats).
+- **Performance audit 2:** select screen 131 draw calls / ~52k triangles
+  headless (merged static decor: 554→201 meshes); main bundle ~1.02 MB
+  (293 KB gzip) + PeerJS chunk (~117 KB) already lazy-loaded only for
+  online; models 1.5–2.0 MB each, only the fighters in the match load,
+  SW cache-first after first visit. Hidden mode panels already skip
+  rendering; quality floors and dynamic resolution untouched. Headless
+  startup ~12.4 s under SwiftShader is not a phone number.
+- **Balance pass (small, data-driven):** easy AI gentler (dmg 0.72→0.68,
+  aggression 0.42→0.38, react 0.85→0.90) for onboarding; normal block
+  0.26→0.24 / dmg 0.92→0.90; master slightly less of a wall (block
+  0.58→0.55, dmg 1.22→1.18, react 0.20→0.22) — hard/master stay the
+  challenge, they just stop feeling unfair. Fusion finisher trimmed
+  (eruptions 13→11.5, volley 5.6→5.0, sub cooldown cost 9→10s) since
+  it was deleting most of a health bar for one button. Tower scaling
+  softened (dmg +3.8%/floor, HP +6%/floor capped +105%) and boss-rush
+  scaling softened (dmg +7.5%/stage, HP +11%/stage) so late floors/
+  stages are hard, not stat walls.
+- Fullscreen-landscape on match start, minimal fight text, audio
+  balance, quality floors and online protocol untouched. 2v2 still
+  gated on Amine's controls verdict; leaderboard still needs a backend
+  decision; real two-phone online still unproven.
+
 ## v2.9.0 — Round 19 (2026-12-20): endless tower, fusion ultimates, photo poses, battery saver, match analytics
 - **Endless tower «برج العناصر»:** floors escalate foe element, arena,
   difficulty (normal→hard→master) and a rotating floor modifier (energy
