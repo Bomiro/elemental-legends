@@ -464,6 +464,10 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
 /* announcer caption (accessibility): slim line above bottom controls */
 #caption{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:46;background:rgba(0,0,0,.62);color:#fff;font-size:13px;font-weight:800;padding:3px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap;max-width:94vw}
 #caption.show{opacity:1}
+body.highContrast #caption,body.highContrast #announce,body.highContrast #comboPrompt{background:#000!important;color:#fff!important;border:2px solid #fff;text-shadow:none}
+body.highContrast .hudBox,body.highContrast .panel,body.highContrast .card{border:2px solid #fff!important;box-shadow:0 0 0 2px #000}
+body.highContrast .dmg{text-shadow:0 0 3px #000,0 2px 2px #000,0 0 8px #000}
+body.reduceMotion *{animation-duration:.01s!important;transition-duration:.05s!important}
 @media (pointer:coarse){#caption{bottom:calc(196px + env(safe-area-inset-bottom))}}
 @media (pointer:coarse) and (max-height:560px){#caption{bottom:calc(10px + env(safe-area-inset-bottom));font-size:12px}}
 /* missions + chapter + boons (Round 12) */
@@ -625,7 +629,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <span class="optlabel">النمط</span>
     <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="weekly">حدث الأسبوع</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
-    <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button></div>
+    <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button><button data-v="4" id="chapter4Btn">الفصل الرابع: ما بعد التوازن</button></div>
     <div id="chapterInfo"></div>
     <div id="trialPanel" class="hidden"></div>
     <span class="optlabel" id="oppLabel">الخصم</span>
@@ -648,6 +652,7 @@ body.fightText-hidden #guideBar{display:none!important}
       <button data-v="spirit"><i class="mapDot" style="background:linear-gradient(135deg,#64ffda,#7e57c2)"></i>الأرواح</button>
       <button data-v="library"><i class="mapDot" style="background:linear-gradient(135deg,#ffca7a,#8a5a2b)"></i>مكتبة الرمال</button>
       <button data-v="falls"><i class="mapDot" style="background:linear-gradient(135deg,#b3e5fc,#283593)"></i>شلالات القمر</button>
+      <button data-v="redwind"><i class="mapDot" style="background:linear-gradient(135deg,#ff9e57,#8a3b26)"></i>وادي الرياح الحمراء</button>
       <button data-v="random">عشوائي</button>
     </div>
     <span class="optlabel">الهالة والزي</span>
@@ -817,6 +822,12 @@ body.fightText-hidden #guideBar{display:none!important}
     <div class="setRow"><span>اهتزاز الشاشة</span><input type="range" id="setShake" min="0" max="100" step="10"><span class="val" id="valShake"></span></div>
     <div class="setRow"><span>شدة الومضات</span><input type="range" id="setFlash" min="0" max="100" step="10"><span class="val" id="valFlash"></span></div>
     <div class="setRow"><span>مؤشرات العناصر بالأشكال والأسماء</span><button class="toggle on" id="setShapes" aria-label="مؤشرات بالأشكال"></button></div>
+    <div class="setRow"><span>ألوان العناصر (عمى الألوان)</span><button class="ghostBtn" id="setColorMode" style="padding:7px 18px">عادية</button></div>
+    <div class="setRow"><span>تباين عالٍ للواجهة</span><button class="toggle" id="setHighContrast" aria-label="تباين عال"></button></div>
+    <div class="setRow"><span>أرقام ضرر أكبر</span><button class="toggle" id="setBigDmg" aria-label="أرقام ضرر أكبر"></button></div>
+    <div class="setRow"><span>تقليل الحركة (كاميرا واهتزاز أهدأ)</span><button class="toggle" id="setReduceMotion" aria-label="تقليل الحركة"></button></div>
+    <div class="setRow"><span>أصوات المقاتلين</span><input type="range" id="setVoiceVol" min="0" max="100" step="5"><span class="val" id="valVoiceVol"></span></div>
+    <div class="setRow"><span>ترجمة أصوات المقاتلين</span><button class="toggle on" id="setBarkCaptions" aria-label="ترجمة أصوات المقاتلين"></button></div>
     <div class="setRow"><span>نص HUD أكبر</span><button class="toggle" id="setBigHud" aria-label="نص أكبر"></button></div>
     <div class="setRow"><span>عداد FPS</span><button class="toggle" id="setFps" aria-label="عداد الإطارات"></button></div>
     <div class="setRow"><span>جودة الرسوميات</span><button class="ghostBtn" id="setQualityMode" style="padding:7px 18px">تلقائي</button></div>
@@ -830,6 +841,19 @@ body.fightText-hidden #guideBar{display:none!important}
       <div style="font-weight:800;margin-bottom:8px">اختبار يد التحكم المباشر</div>
       <div id="padTest" style="display:flex;flex-wrap:wrap;gap:6px;direction:ltr"></div>
       <div id="padSticks" style="font-size:13px;opacity:.85;margin-top:8px;direction:ltr;text-align:left">L: 0.00, 0.00 &nbsp; R: 0.00, 0.00</div>
+    </div>
+    <div style="padding:12px 2px;border-bottom:1px solid rgba(255,255,255,.1)">
+      <div style="font-weight:800;margin-bottom:6px">حفظ التقدم (محلي — بلا خادم)</div>
+      <div style="font-size:13px;opacity:.8;line-height:1.7;margin-bottom:8px">صدّر كوداً أو ملفاً يحتفظ بمستواك وقصتك وإتقانك وإعداداتك، واستورده على جهاز آخر. الاستيراد يطلب تأكيداً، والحذف يحتاج تأكيدين.</div>
+      <textarea id="saveCode" rows="3" placeholder="الصق كود الحفظ EL18-… هنا للاستيراد" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px;font-size:12px;direction:ltr;text-align:left"></textarea>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+        <button class="ghostBtn" id="saveExportBtn">تصدير كود</button>
+        <button class="ghostBtn" id="saveFileBtn">تنزيل ملف</button>
+        <button class="ghostBtn" id="saveImportBtn">استيراد الكود</button>
+        <button class="ghostBtn" id="saveFileImportBtn">استيراد ملف</button>
+        <button class="ghostBtn" id="saveResetBtn" style="color:#ff8a80">حذف التقدم</button>
+        <input type="file" id="saveFileIn" accept="application/json,.json,.txt" class="hidden">
+      </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;align-items:center">
       <button class="bigBtn" id="editLayoutBtn">تخصيص مواضع الأزرار</button>
