@@ -1,0 +1,115 @@
+# Roadmap — أسطورة العناصر / Elemental Legends
+
+Standing order (Amine, 2026-12-20): keep developing without waiting until it
+reaches the level of big games; it is still missing a lot. This file is the
+honest gap audit vs big fighting games and the prioritized round queue that
+drives continuous rounds. Deploy only after build + screenshot verification,
+report every round immediately.
+
+**Honest frame:** this is a browser game that must run well on a Poco M8.
+We push toward big-game *feel* (presentation, depth, polish) inside a strict
+perf budget — pooled effects, quality tiers, dynamic resolution. We do not
+claim AAA parity: no motion-capture animation library, no recorded voice
+acting, no server infrastructure yet.
+
+## Gap audit (v1.7.0 baseline)
+
+### Graphics
+- Have: ACES tone mapping, half-res bloom (high tier), sky/lava/water
+  shaders, soft particles, pooled realistic effects, 7 arenas, weather,
+  decals, contact shadows, cloth textures, hero header.
+- Gaps: no per-arena color grade/exposure identity; fog is flat; ground is
+  bare (no instanced detail); characters lack rim separation from background;
+  distant decor is stylized low-poly; no depth of field / motion blur (perf);
+  faces/hair are MakeHuman-level, not AAA.
+- → R8: per-arena grade + fog depth, light shafts + dust motes, instanced
+  ground detail, rim light, FOV kicks. Later: arena-specific hero props,
+  better sky/clouds, selective SSR-ish water reflections (cheap fake first).
+
+### Animation
+- Have: 20 clips/fighter, blends, strafe/backpedal, scarf tails, accessories.
+- Gaps: no anticipation/recovery variety per move, no hit-direction reactions,
+  no throw/grapple cinematics, victory/defeat poses are generic cheer/death,
+  no facial animation, foot sliding at some speeds.
+- → R8: victory pose moment, KO slow-mo push-in. R9: hit-direction reactions,
+  move-specific anticipation scaling, idle variants per personality.
+
+### Combat depth
+- Have: light chains + finisher, grab/throw, heavy, special, sub-bending
+  combos, ultimate, parry, block/stamina, dash i-frames, elemental advantage,
+  arena synergy, destructibles, lava hazard.
+- Gaps: no elemental status reactions (wet/burn/freeze interactions), juggle
+  is basic, no wall bounce, no counter-hit system, parry reward is small,
+  no air-to-air, no wake-up game, combo scaling absent.
+- → R8: reactions (wet+lightning, shatter, burn DoT, soaked vs fire, mud,
+  fan flames), juggle scaling, wall/edge bounce once per combo, counter-hit,
+  perfect-parry reward. R9: wake-up options, air tech, throw break.
+
+### AI
+- Have: difficulty tiers, specials/sub-bending on hard+, eruption dodging,
+  anti-turtle pressure, preferred range per element.
+- Gaps: all masters feel the same; no adaptation to player habits; no
+  personality (aggressive/defensive/zoner/trickster); boss is stat-scaled.
+- → R8: per-master personality profiles + habit adaptation on hard/master.
+  R9: boss phase 2 (element switching), AI combo routes.
+
+### Modes
+- Have: duel, story ladder + boss, survival waves, training dummy, daily
+  challenge, best-of-3, achievements.
+- Gaps: **no online 1v1** (biggest missing piece vs big games), no 2v2,
+  no local versus (2P same device / two gamepads), no tournament/arcade
+  ladder with endings per element, no replay system, training lacks frame
+  data / dummy settings.
+- → R9: local 2P versus (P2 gamepad/keyboard) + training dummy settings.
+  R10: online 1v1 prototype (WebRTC room code, like the shooter game —
+  needs real two-phone test; rollback is out of scope, use delay-based sync
+  with state snapshots and be honest about limits). 2v2 stays gated on
+  Amine's controls verdict.
+
+### Progression
+- Have: wins → aura/outfit/master unlocks, achievements, daily streak.
+- Gaps: no player level/XP, no stats screen, no titles/badges, unlocks only
+  from wins.
+- → R8: profile level/XP + XP bar (hero/select), level-tied unlock,
+  persisted stats screen. R9: titles, per-element mastery tracks.
+
+### Audio
+- Have: procedural per-action SFX (material-realistic synth), pentatonic
+  music with intensity, arena soundscapes, stereo pan, limiter.
+- Gaps: no voice lines/grunts, music is one loop family, no dynamic
+  mixing ducking, no announcer.
+- → R9: announcer stingers (synth voice-ish), per-arena music motifs,
+  grunt/breath layer. Recorded samples only if license-clean.
+
+### UI / presentation
+- Have: hero header, cinematic select, HUD with ghost bars, move list,
+  tutorial, settings incl. layout editor, PWA/share/OG.
+- Gaps: no VS screen, round intro is text-only, select title clips at 720p
+  height, no stats/profile screen, end screen is plain.
+- → R8: VS screen, intro camera sweep, select clipping fix, turntable
+  showcase, stats screen. R9: replay-save/share card, richer end screen.
+
+## Round queue
+
+- **R8 (v1.8.0) — cinematic + depth + identity:** VS screen, KO slow-mo
+  push-in + victory pose, intro sweep, select fix + turntable; elemental
+  reactions, juggle scaling, wall bounce, counter-hit, perfect-parry reward;
+  AI personalities + adaptation; per-arena grade/fog, light shafts/dust,
+  instanced ground detail, rim light, FOV kick; profile XP/level + stats.
+- **R9 (v1.9.0) — versus + mastery:** local 2P (gamepad/keyboard), training
+  dummy settings + frame-data-ish display, wake-up/air-tech/throw-break,
+  boss phase 2, per-element mastery + titles, announcer stingers, hit
+  reactions by direction.
+- **R10 (v2.0.0) — online:** WebRTC 1v1 room-code prototype with honest
+  sync limits, rematch/leave flow, connection quality indicator; only ship
+  as "experimental" until a real two-phone test passes.
+- **R11+:** 2v2 (after controls verdict), arcade endings per element,
+  replay ghost, more arenas/outfits, seasonal daily modifiers, leaderboard
+  (needs backend decision), accessibility pass 2.
+
+## Non-negotiables every round
+Lock-on default, FF thumb buttons + drag layout, gamepad mapping, v1.6 perf
+fixes (balanced touch start, dynamic resolution, pooling, shader warm-up,
+quality + 30fps cap), v1.7 hero/SFX/text-off-opponent, drawn icons only,
+Arabic RTL Cairo UI, no copyrighted Avatar IP, Amine's phone test is the
+final verdict for feel/perf/controls.
