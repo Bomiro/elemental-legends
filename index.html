@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="أسطورة العناصر | Elemental Legends"/>
 <meta property="og:locale" content="ar_MA"/>
 <meta property="og:title" content="أسطورة العناصر | Elemental Legends"/>
-<meta property="og:description" content="عالم تحكمه أربعة عناصر: الماء والأرض والنار والهواء. اختر عنصرك وقاتل سادة التسخير في 9 ساحات أسطورية — حديد وجليد وبرق وفراغ، مجاناً في المتصفح."/>
+<meta property="og:description" content="عالم تحكمه أربعة عناصر: الماء والأرض والنار والهواء. اختر عنصرك وقاتل سادة التسخير في 10 ساحات أسطورية — حديد وجليد وبرق وفراغ، مجاناً في المتصفح."/>
 <meta property="og:url" content="https://elemental-legends.vercel.app/"/>
 <meta property="og:image" content="https://elemental-legends.vercel.app/og.jpg"/>
 <meta property="og:image:width" content="1200"/>
@@ -328,10 +328,10 @@ body.reduceFlash #flash{display:none}
   #shareRow{margin-top:5px}.shareBtn{padding:6px 16px;font-size:13.5px}
   #profileBar{margin-top:4px}
 }
-.profileBar{display:flex;align-items:center;gap:10px;background:rgba(8,11,26,.68);border:1.5px solid rgba(255,213,79,.55);border-radius:99px;padding:5px 16px 5px 8px;backdrop-filter:blur(6px);max-width:94vw}
+.profileBar{display:flex;align-items:center;gap:10px;box-sizing:border-box;background:rgba(8,11,26,.68);border:1.5px solid rgba(255,213,79,.55);border-radius:99px;padding:5px 16px 5px 8px;backdrop-filter:blur(6px);max-width:94vw}
 .profileBar .lvl{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:radial-gradient(circle at 50% 32%,#ffe082,#e65100);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;color:#26160a;box-shadow:0 0 16px rgba(255,170,60,.65);border:2px solid #ffd54f}
 .profileBar .pinfo{text-align:right;line-height:1.35}
-.profileBar .ptitle{font-size:13.5px;font-weight:900;color:#ffe9c4;white-space:nowrap}
+.profileBar .ptitle{font-size:13.5px;font-weight:900;color:#ffe9c4;white-space:normal;line-height:1.5;text-align:center}
 .profileBar .xpWrap{width:min(210px,42vw);height:8px;background:rgba(255,255,255,.16);border-radius:99px;overflow:hidden;margin-top:2px}
 .profileBar .xpFill{height:100%;width:0%;background:linear-gradient(90deg,#40c4ff,#b388ff,#ffd54f);border-radius:99px;transition:width .6s}
 #heroProfile{margin-top:12px;pointer-events:none}
@@ -563,6 +563,22 @@ body.fightText-hidden #guideBar{display:none!important}
 #btnUlt.fusionReady{box-shadow:0 0 0 3px #ffd54f,0 0 26px 6px rgba(255,213,79,.75);animation:fusionPulse .8s ease-in-out infinite alternate}
 @keyframes fusionPulse{from{transform:scale(1)}to{transform:scale(1.09)}}
 #photoVignette{position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,rgba(4,6,18,.62) 100%)}
+
+/* Round 20 v3.0: grouped modes, quick play, credits/whats-new */
+#modeGroups{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;width:100%}
+.modeGroupWrap{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:4px 8px 4px 5px;max-width:100%}
+.modeGroupWrap .mgLabel{font-size:12px;font-weight:900;color:#ffd54f;white-space:nowrap;padding:0 4px}
+.modeGroupWrap .pillgroup{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+#quickRow{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;margin-top:8px;max-width:96vw}
+#quickPlayBtn{border:0;cursor:pointer;font-family:inherit;font-size:17px;font-weight:900;color:#fff;padding:10px 34px;border-radius:99px;background:linear-gradient(135deg,#00bfa5,#00695c);box-shadow:0 8px 26px rgba(0,191,165,.45)}
+#resumeCard{border:1.5px solid rgba(255,213,79,.65);cursor:pointer;font-family:inherit;font-size:14.5px;font-weight:800;color:#ffe9c4;padding:9px 22px;border-radius:99px;background:rgba(8,11,26,.72);max-width:94vw}
+#resumeCard b{color:#ffd54f}
+.creditsBody{text-align:right;line-height:1.95;font-size:15px}
+.creditsBody h3{color:#ffd54f;margin:14px 0 2px;font-size:17px}
+.creditsBody p{font-size:15px!important}
+#whatsNewOverlay .panel{text-align:right}
+@media (max-width:640px){.modeGroupWrap{border-radius:20px}.modeGroupWrap .mgLabel{font-size:11px}#quickPlayBtn{font-size:15px;padding:9px 26px}#resumeCard{font-size:13px;padding:8px 16px}}
+@media (max-height:560px){#quickRow{margin-top:4px}#quickPlayBtn{padding:6px 22px;font-size:14px}#resumeCard{padding:6px 14px;font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -616,7 +632,7 @@ body.fightText-hidden #guideBar{display:none!important}
   <div class="orn"><i></i><b></b><i></i></div>
   <div style="flex:1"></div>
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
-  <div id="heroChips"><span>9 ساحات أسطورية</span><span>بطولة محلية</span><span>تخصيص المقاتل</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <div id="heroChips"><span>10 ساحات أسطورية</span><span>خمسة عناصر</span><span>قصة من 4 فصول</span><span>برج العناصر</span><span>بطولة محلية</span><span>تعاون ضد زعيم</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي واندماج</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <button id="heroDemo" class="ghostBtn" style="margin-top:10px">عرض تجريبي — ذكاء ضد ذكاء</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
@@ -631,6 +647,7 @@ body.fightText-hidden #guideBar{display:none!important}
   <div id="winsLine"></div>
   <div id="unlockWrap"><div id="unlockText"></div><div id="unlockBarWrap"><div id="unlockBar"></div></div></div>
   <div id="seasonalLine"></div>
+  <div id="quickRow"><button id="quickPlayBtn">لعب سريع</button><button id="resumeCard" class="hidden"></button></div>
   <div class="r14Panel" id="rankPanel" style="margin-bottom:8px"></div>
   <div id="missionsPanel"><div class="mHead"><span>مهام اليوم والتحدي الأسبوعي</span><span class="mStreak" id="missionStreak"></span></div><div id="missionsList"></div></div>
   <div id="cards"></div>
@@ -641,7 +658,13 @@ body.fightText-hidden #guideBar{display:none!important}
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="weekly">حدث الأسبوع</button><button data-v="tower">برج العناصر</button></div>
+    <div id="modeGroups"><div class="pillgroup" id="modeGroup">
+      <span class="modeGroupWrap" data-group="قتال"><span class="mgLabel">قتال</span><span class="pillgroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="tourney">بطولة</button></span></span>
+      <span class="modeGroupWrap" data-group="قصة"><span class="mgLabel">قصة</span><span class="pillgroup"><button data-v="story">قصة</button></span></span>
+      <span class="modeGroupWrap" data-group="تحديات"><span class="mgLabel">تحديات</span><span class="pillgroup"><button data-v="daily">تحدي اليوم</button><button data-v="weekly">حدث الأسبوع</button><button data-v="survival">بقاء</button><button data-v="bossrush">سباق الزعماء</button><button data-v="tower">برج العناصر</button></span></span>
+      <span class="modeGroupWrap" data-group="أونلاين"><span class="mgLabel">أونلاين</span><span class="pillgroup"><button data-v="online">أونلاين 1 ضد 1</button></span></span>
+      <span class="modeGroupWrap" data-group="تدريب"><span class="mgLabel">تدريب</span><span class="pillgroup"><button data-v="training">تدريب</button><button data-v="trials">تجارب كومبو</button></span></span>
+    </div></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
     <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button><button data-v="4" id="chapter4Btn">الفصل الرابع: ما بعد التوازن</button></div>
     <div id="chapterInfo"></div>
@@ -737,6 +760,7 @@ body.fightText-hidden #guideBar{display:none!important}
     <button class="shareBtn" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>شارك اللعبة</button>
     <button class="shareBtn hidden" id="installBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12M6.5 10L12 15.5 17.5 10M4 20h16"/></svg>ثبّتها كتطبيق</button>
     <button class="shareBtn" id="achBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z"/></svg>الإنجازات</button>
+    <button class="shareBtn" id="creditsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>عن اللعبة</button>
     <button class="shareBtn" id="statsBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3.4v10zm6.3 0V4h3.4v16zm6.3 0v-7H20v7z"/></svg>إحصائياتي</button>
   </div>
   <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>أونلاين: أنشئ غرفة وشارك الكود أو رابط الدعوة، كل واحد في هاتفه بأزرار اللمس أو يد التحكم<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم<br/>تعاون ضد زعيم: نفس تحكم اللاعبين، لكنكما معاً ضد سيد العناصر — اقترب من صاحبك الساقط لإنعاشه قبل انتهاء عدّاده</div>
@@ -972,6 +996,32 @@ body.fightText-hidden #guideBar{display:none!important}
 <div id="photoHint" class="hidden">اسحب لتدوير الكاميرا • قرّب بإصبعين أو عجلة الفأرة</div>
 <div id="photoBar" class="hidden"><span id="photoLabel">التصوير</span><button data-pose="victory">نصر</button><button data-pose="stance">وقفة تسخير</button><button data-pose="meditate">تأمل</button><button data-pose="faceoff">مواجهة</button><button id="photoVignetteBtn">عمق ميدان</button><button data-f="none" class="on">طبيعي</button><button data-f="water">ماء</button><button data-f="earth">أرض</button><button data-f="fire">نار</button><button data-f="air">هواء</button><button data-f="night">ليل</button><button id="photoCapture">التقط وشارك</button><button id="photoExit">خروج</button></div>
 
+
+<div id="creditsOverlay" class="overlay hidden">
+  <div class="panel" style="width:min(620px,94vw)">
+    <h2>عن اللعبة</h2>
+    <div class="creditsBody">
+      <p><b>أسطورة العناصر / Elemental Legends</b> — الإصدار <span id="creditsVersion">3.0.0</span>. لعبة قتال أصلية مستوحاة من خيال التسخير العنصري عموماً، دون أي شخصيات أو أسماء أو أصول محمية.</p>
+      <h3>النماذج</h3>
+      <p>شخصيات واقعية مولّدة بـ Ara 3D Gen من بيانات MakeHuman (CC0 1.0 — ملكية عامة): سيدة الماء، سيد الأرض، سيد النار، سيد الهواء، وحارس الروح نسخة خامة روحية من نموذج سيدة الهواء. الحركات من مكتبة Ara 3D Gen المدمجة.</p>
+      <h3>التقنية والخط</h3>
+      <p>Three.js وVite وTypeScript. خط Cairo (SIL Open Font License 1.1). كل الساحات والجسيمات والأيقونات المرسومة والأصوات الإجرائية صُنعت في الكود لهذا المشروع.</p>
+      <h3>التحكم باختصار</h3>
+      <p>الهاتف: عصا يساراً وأزرار مهارات يميناً، والكاميرا مقفلة على الخصم، وملء الشاشة الأفقي عند بدء المباراة. الحاسوب: WASD + J/K/I/L وShift وSpace وU. يد التحكم مدعومة بالكامل. التسخير الفرعي: خفيف + خفيف + خاص. الاندماج: طاقة ممتلئة + تسخير فرعي جاهز ثم زر الأفاتار.</p>
+    </div>
+    <div style="text-align:center;margin-top:16px"><button class="bigBtn" id="creditsClose">إغلاق</button></div>
+  </div>
+</div>
+<div id="whatsNewOverlay" class="overlay hidden">
+  <div class="panel" style="width:min(560px,94vw)">
+    <h2>ما الجديد في 3.0؟</h2>
+    <div class="creditsBody">
+      <p>وصلت اللعبة إلى الإصدار <b>3.0</b>: خمسة عناصر، قصة من أربعة فصول، عشرة ساحات، برج عناصر لا ينتهي، اندماج الأفاتار، بطولة وتعاون وأونلاين 1 ضد 1.</p>
+      <p>في هذا الإصدار: قائمة أنماط مجمّعة (قتال/قصة/تحديات/أونلاين/تدريب)، زر لعب سريع، بطاقة أكمل من آخر نمط، شاشة «عن اللعبة»، تدقيق شامل لكل الأنماط، وتوازن أدق للذكاء والاندماج والبرج وسباق الزعماء.</p>
+    </div>
+    <div style="text-align:center;margin-top:16px"><button class="bigBtn" id="whatsNewClose">هيّا نلعب!</button></div>
+  </div>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
