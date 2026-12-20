@@ -1,5 +1,39 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v2.8.0 — Round 18 (2026-12-20): story epilogue, red-wind canyon, save export/import, readability pass, fighter barks
+- **Story chapter 4 epilogue «ما بعد التوازن»:** unlocks after chapter 3;
+  spirit guardian + two rematch masters + boss rematch with the new
+  «صدى التوازن» echo modifier (telegraphed spirit circles) in the new
+  canyon, boss phase 3 kept, harder scaling (dmg 1.58 boss / HP 1.38),
+  new dialogue, persisted ch4Best/ch4Done, first-clear reward +200 XP /
+  +80 mastery and the completion title «حارس ما بعد التوازن» shown in
+  chapter info, end screen and stats.
+- **10th arena «وادي الرياح الحمراء»:** sunset strata canyon walls, natural
+  wind-arch landmark with ember orb, prayer flags, dead trees, red sand;
+  air+fire synergy, wind soundscape, fair telegraphed gusts (warning line
+  with direction, then a push on both fighters), shared destructible
+  crates/pillars, explorer achievement now 10 arenas. In select/random/
+  daily pools and the arena editor.
+- **Save export/import (local only):** settings panel exports all progress
+  (profile/story/mastery/settings/cosmetics/loadouts/presets/…) as a
+  checksummed EL18- code (copy) or JSON file download; import from code or
+  file validates prefix/version/keys/size/checksum and confirms before
+  overwriting, then reloads; reset progress needs a double confirm.
+- **Colorblind + readability pass:** element color palettes for
+  deuteranopia/protanopia/tritanopia (Okabe-Ito based; shapes+names still
+  carry identity) applied to cards/HUD/VS/matchup, high-contrast HUD
+  option, larger damage numbers option (minimal fight text stays the
+  default), reduce-motion option (no intro sweep/turntable spin, damped
+  shake, CSS motion cut). All persisted.
+- **Fighter voice/barks:** per-element procedural formant barks — exertion
+  on heavy/special/ultimate, hurt on heavy hits (replaces generic grunt),
+  victory on KO — each element its own pitch/formant, separate volume
+  slider, bark captions toggle reusing the slim caption line, per-fighter
+  + global cooldowns so they never spam; audio balance untouched.
+- Fullscreen-landscape on match start, minimal fight text, quality floors
+  and online protocol untouched. 2v2 still gated on Amine's controls
+  verdict; leaderboard still needs a backend decision.
+
 ## v2.7.0 — Round 17 (2026-12-20): co-op boss, replay library, weekly event, graphics pass, guided first fight
 - **Local co-op boss «تعاون ضد زعيم»:** 2 players on one device (P1 touch/
   WASD/pad 1, P2 arrows+digits/pad 2) together vs سيد العناصر الأربعة at
