@@ -512,6 +512,18 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
 .rankDivs span small{display:block;font-size:10px;opacity:.75}
 .rankDivs span.on{border-color:var(--rc);color:var(--rc);background:rgba(255,255,255,.07)}
 .rankNote{font-size:12px;font-weight:700;color:#ffe0b2;margin-top:6px;line-height:1.7}
+#allyHud{position:absolute;top:calc(64px + env(safe-area-inset-top));inset-inline-start:10px;width:min(230px,42vw);background:rgba(8,11,26,.55);border:1px solid rgba(100,255,218,.55);border-radius:12px;padding:4px 9px 6px;backdrop-filter:blur(5px);pointer-events:none}
+#allyHud .aName{font-size:11.5px;font-weight:900;color:#b2dfdb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#allyHud .aWrap{height:8px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden;margin-top:2px}
+#allyHud .aFill{height:100%;background:linear-gradient(90deg,#26a69a,#64ffda);border-radius:99px;transition:width .18s}
+#allyHud.down{border-color:#ff8a80}#allyHud.down .aName{color:#ffab91}
+#guideBar{position:absolute;top:calc(60px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:65;display:flex;gap:10px;align-items:center;background:rgba(8,11,26,.78);border:1.5px solid rgba(255,213,79,.75);color:#fff3d6;border-radius:99px;padding:6px 8px 6px 16px;font-size:13.5px;font-weight:900;max-width:96vw;backdrop-filter:blur(6px)}
+#guideBar button{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-family:inherit;font-weight:900;border-radius:99px;padding:5px 14px;cursor:pointer}
+body.fightText-hidden #guideBar{display:none!important}
+.replayRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 2px;border-top:1px solid rgba(255,255,255,.1);font-size:13px;font-weight:800}
+.replayRow .rMeta{opacity:.82;font-size:12px;font-weight:700}
+.replayRow button{border:1px solid rgba(255,213,79,.6);background:rgba(255,213,79,.14);color:#ffe9c4;font-family:inherit;font-weight:900;border-radius:99px;padding:5px 13px;cursor:pointer}
+.replayRow button.del{border-color:rgba(255,138,128,.55);background:rgba(255,138,128,.12);color:#ffab91}
 #demoBar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:60;border:1.5px solid rgba(255,213,79,.7);background:rgba(8,11,26,.72);color:#ffe9c4;font-family:inherit;font-weight:900;font-size:14px;padding:9px 26px;border-radius:99px;cursor:pointer;backdrop-filter:blur(6px)}
 #heroDemo{pointer-events:auto}
 .tbtn.pressed{transform:scale(.9)!important;filter:brightness(1.55)}
@@ -611,7 +623,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button><button data-v="bossrush">سباق الزعماء</button><button data-v="coop">تعاون ضد زعيم</button><button data-v="weekly">حدث الأسبوع</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
     <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button></div>
     <div id="chapterInfo"></div>
@@ -671,6 +683,9 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
         <span id="tourneyStatus" style="font-weight:800"></span>
       </div>
     </div>
+    <div class="r14Panel hidden" id="coopPanel" style="margin-top:8px"></div>
+    <div class="r14Panel hidden" id="weeklyPanel" style="margin-top:8px"></div>
+    <div class="r14Panel" id="replayPanel" style="margin-top:8px"></div>
   </div>
   <div id="matchup"></div>
   <div id="onlinePanel" class="hidden">
@@ -704,7 +719,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
     <button class="shareBtn" id="achBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h4v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h4zm-2 4v1a3 3 0 0 0 3 3V7zm16 0h-3v4a3 3 0 0 0 3-3z"/></svg>الإنجازات</button>
     <button class="shareBtn" id="statsBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3.4v10zm6.3 0V4h3.4v16zm6.3 0v-7H20v7z"/></svg>إحصائياتي</button>
   </div>
-  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>أونلاين: أنشئ غرفة وشارك الكود أو رابط الدعوة، كل واحد في هاتفه بأزرار اللمس أو يد التحكم<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم</div>
+  <div id="help">الحاسوب: WASD للحركة • اسحب بالفأرة للكاميرا • J هجوم خفيف • K مهارة قوية • L صدّ (صدّ مثالي = باري) • Shift اندفاع • Space قفز • U حالة الأفاتار عند امتلاء الطاقة<br/>الهاتف: عصا التحكم يساراً، أزرار المهارات يميناً، واسحب للكاميرا — الكاميرا مقفلة على العدو تلقائياً<br/>يد التحكم مدعومة: عصا يسار للحركة، عصا يمين للكاميرا، أزرار للمهارات والقفز والصدّ وحالة الأفاتار<br/>أونلاين: أنشئ غرفة وشارك الكود أو رابط الدعوة، كل واحد في هاتفه بأزرار اللمس أو يد التحكم<br/>لاعبان: اللاعب 1 بـ WASD + J/K/I/L، واللاعب 2 بالأسهم + 1 خفيف، 2 قوي، 3 خاص، 4 أفاتار، 0 صدّ، Enter قفز، Shift الأيمن اندفاع — أو يدا تحكم<br/>تعاون ضد زعيم: نفس تحكم اللاعبين، لكنكما معاً ضد سيد العناصر — اقترب من صاحبك الساقط لإنعاشه قبل انتهاء عدّاده</div>
 </div>
 
 <div id="hud" class="hidden">
@@ -735,6 +750,8 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <div id="dmgLayer"></div>
   <div id="trainBar" class="hidden"><span id="trainInfo">التدريب</span><button id="trainResetBtn">إعادة المواضع</button><button id="trainSetBtn">إعدادات الدمية</button><button id="trainReplayBtn">إعادة أفضل كومبو</button></div>
   <div id="pingHud" class="hidden">بينغ --</div>
+  <div id="allyHud" class="hidden"><div class="aName" id="allyName">اللاعب 2</div><div class="aWrap"><div class="aFill" id="allyHp"></div></div></div>
+  <div id="guideBar" class="hidden"><span id="guideText"></span><button id="guideSkip">تخطّي</button></div>
   <div id="trialBar" class="hidden"></div>
   <div id="emoteShow"></div>
   <button id="emoteBtn" class="hidden" aria-label="إيموت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><path d="M8 15c1.2 1.4 2.6 2 4 2s2.8-.6 4-2" stroke-linecap="round"/></svg></button>
