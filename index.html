@@ -501,6 +501,26 @@ body.fightText-hidden .sysBtn{width:32px;height:32px;opacity:.7}
 #repickRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:4px 0}
 #onlineQuality{font-size:12.5px;font-weight:900;color:#b2dfdb;min-height:18px;letter-spacing:.5px}
 body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!important}
+
+/* ---------- Round 14: customization / custom AI / tournament ---------- */
+.r14Panel{width:100%;background:rgba(8,11,26,.55);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:8px 12px}
+.r14Panel .r14Head{font-weight:900;font-size:14px;margin-bottom:5px;color:#ffe9c4}
+.r14Row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0;font-size:13px}
+.r14Row .lab{min-width:86px;font-weight:800;opacity:.92}
+.swatch{width:30px;height:30px;border-radius:50%;border:2.5px solid rgba(255,255,255,.45);cursor:pointer;padding:0;box-shadow:inset 0 2px 5px rgba(255,255,255,.35),0 3px 9px rgba(0,0,0,.45)}
+.swatch.on{border-color:#ffd54f;box-shadow:0 0 0 2px rgba(255,213,79,.55),0 0 14px rgba(255,213,79,.6)}
+.r14Row input[type=range]{flex:1;min-width:110px;accent-color:#ff9800}
+.r14Row .val{min-width:44px;font-weight:800}
+#bracketView{display:flex;gap:10px;overflow-x:auto;padding:6px 2px;align-items:stretch}
+.bRound{display:flex;flex-direction:column;justify-content:space-around;gap:8px;min-width:168px}
+.bRound h4{margin:0;text-align:center;font-size:13px;color:#ffd54f}
+.bMatch{background:rgba(16,22,44,.85);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 10px;font-size:13px;line-height:1.75}
+.bMatch .win{color:#ffd54f;font-weight:900}
+.bMatch .out{opacity:.45;text-decoration:line-through}
+.bMatch.next{border-color:#ffd54f;box-shadow:0 0 14px rgba(255,213,79,.35)}
+#tourneyNames{display:flex;gap:6px;flex-wrap:wrap}
+#tourneyNames input{width:104px;background:rgba(10,14,30,.8);border:1px solid rgba(255,255,255,.3);border-radius:10px;color:#fff;padding:7px 9px;font-family:inherit;font-size:13px}
+#shareCardImg{max-width:min(520px,92vw);border-radius:16px;border:2px solid rgba(255,213,79,.55);box-shadow:0 14px 38px rgba(0,0,0,.55);margin:6px auto}
 </style>
 </head>
 <body>
@@ -554,7 +574,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <div class="orn"><i></i><b></b><i></i></div>
   <div style="flex:1"></div>
   <p id="heroDesc">في عالمٍ تحكمه أربعة عناصر — <b>الماء والأرض والنار والهواء</b> — يتواجه سادة التسخير في ساحات أسطورية. اختر عنصرك، أتقن التسخير الفرعي: <b>الحديد والجليد والبرق والفراغ</b>، واصعد حتى تواجه سيد العناصر الأربعة.</p>
-  <div id="heroChips"><span>9 ساحات أسطورية</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
+  <div id="heroChips"><span>9 ساحات أسطورية</span><span>بطولة محلية</span><span>تخصيص المقاتل</span><span>نهايات لكل عنصر</span><span>إعادة لحظة الحسم</span><span>قصة وبقاء وتحدي يومي</span><span>لاعبان على نفس الجهاز</span><span>أونلاين 1 ضد 1</span><span>تسخير فرعي</span><span>يد تحكم مدعومة</span><span>مجانية في المتصفح</span></div>
   <button id="heroPlay">العب</button>
   <div class="profileBar" id="heroProfile"><div class="lvl" id="heroLvl">1</div><div class="pinfo"><div class="ptitle" id="heroPTitle">مبتدئ العناصر</div><div class="xpWrap"><div class="xpFill" id="heroXp"></div></div></div></div>
   <div id="heroMissions"></div>
@@ -577,7 +597,7 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
       <button data-v="easy">سهل</button><button data-v="normal" class="on">عادي</button><button data-v="hard">صعب</button><button data-v="master" id="masterBtn">سيد</button>
     </div>
     <span class="optlabel">النمط</span>
-    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button></div>
+    <div class="pillgroup" id="modeGroup"><button data-v="duel" class="on">مبارزة</button><button data-v="versus">لاعبان</button><button data-v="online">أونلاين</button><button data-v="story">قصة</button><button data-v="survival">بقاء</button><button data-v="training">تدريب</button><button data-v="daily">تحدي اليوم</button><button data-v="trials">تجارب كومبو</button><button data-v="tourney">بطولة</button></div>
     <span class="optlabel" id="chapterLabel">فصل القصة</span>
     <div class="pillgroup" id="chapterGroup"><button data-v="1" class="on">الفصل الأول: سادة العناصر</button><button data-v="2" id="chapter2Btn">الفصل الثاني: العودة</button><button data-v="3" id="chapter3Btn">الفصل الثالث: الخاتمة</button></div>
     <div id="chapterInfo"></div>
@@ -605,6 +625,35 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
     </div>
     <span class="optlabel">الهالة والزي</span>
     <div class="pillgroup" id="skinGroup"><button data-v="0" class="on">الأصلية</button><button data-v="1" id="skin1">ذهبية</button><button data-v="2" id="skin2">قوس قزح</button><button data-v="3" id="skin3">ملكية</button><button data-v="4" id="skin4">ليلية</button><button data-v="5" id="skin5">أرواح</button><button data-v="6" id="skin6">نجمية</button><button data-v="7" id="skin7">إتقان</button><button data-v="8" id="skin8">زي الفجر</button><button data-v="9" id="skin9">زي الأسطورة</button></div>
+
+    <div class="r14Panel" id="customPanel">
+      <div class="r14Head">تخصيص المقاتل — <span id="customElName"></span></div>
+      <div class="r14Row"><span class="lab">لون الشعر</span><span id="hairSwatches"></span></div>
+      <div class="r14Row"><span class="lab">لمسة الزي</span><span id="accentSwatches"></span></div>
+      <div class="r14Row"><span class="lab">الإكسسوار</span><div class="pillgroup" id="accGroup"><button data-v="0" class="on">الأصلي</button><button data-v="1">مخفي</button><button data-v="2">ذهبي</button><button data-v="3">متوهج</button></div></div>
+      <div class="r14Row"><span class="lab">قوة الهالة</span><input type="range" id="auraRange" min="30" max="180" step="10"><span class="val" id="auraVal"></span></div>
+    </div>
+    <div class="r14Panel hidden" id="aiPanel">
+      <div class="r14Head">ذكاء اصطناعي مخصص (المبارزة والتدريب)</div>
+      <div class="r14Row"><span class="lab">النمط</span><div class="pillgroup" id="aiPresetGroup"><button data-v="calm">هادئ</button><button data-v="balanced" class="on">متوازن</button><button data-v="fierce">شرس</button><button data-v="custom">مخصص</button></div></div>
+      <div class="r14Row"><span class="lab">العدوانية</span><input type="range" id="aiAgg" min="30" max="180" step="5"><span class="val" id="aiAggVal"></span></div>
+      <div class="r14Row"><span class="lab">الدفاع</span><input type="range" id="aiDef" min="30" max="180" step="5"><span class="val" id="aiDefVal"></span></div>
+      <div class="r14Row"><span class="lab">استعمال المهارات</span><input type="range" id="aiSkill" min="30" max="180" step="5"><span class="val" id="aiSkillVal"></span></div>
+      <div class="r14Row"><span class="lab">سرعة الرد</span><input type="range" id="aiReact" min="30" max="180" step="5"><span class="val" id="aiReactVal"></span></div>
+    </div>
+    <div class="r14Panel hidden" id="tourneyPanel">
+      <div class="r14Head">بطولة محلية — إقصائيات</div>
+      <div class="r14Row"><span class="lab">عدد المشاركين</span><div class="pillgroup" id="tourneySizeGroup"><button data-v="4" class="on">4</button><button data-v="8">8</button></div>
+      <span class="lab" style="min-width:auto">النوع</span><div class="pillgroup" id="tourneyKindGroup"><button data-v="ai" class="on">أنت ضد السادة</button><button data-v="hotseat">لاعبون على نفس الجهاز</button></div></div>
+      <div class="r14Row hidden" id="tourneyNamesRow"><span class="lab">الأسماء</span><span id="tourneyNames"></span></div>
+      <div id="bracketView"></div>
+      <div class="r14Row">
+        <button class="onBtn main" id="tourneyCreate">بطولة جديدة</button>
+        <button class="onBtn" id="tourneyNext">العب المباراة التالية</button>
+        <button class="onBtn danger" id="tourneyReset">مسح البطولة</button>
+        <span id="tourneyStatus" style="font-weight:800"></span>
+      </div>
+    </div>
   </div>
   <div id="matchup"></div>
   <div id="onlinePanel" class="hidden">
@@ -706,6 +755,8 @@ body.fightText-hidden #trialBar,body.fightText-hidden #emoteShow{display:none!im
   <button class="bigBtn" id="rematchBtn">مباراة أخرى</button>
   <button class="ghostBtn" id="replayBtn">إعادة لحظة الحسم</button>
   <button class="ghostBtn" id="changeBtn">تغيير العنصر</button>
+  <button class="ghostBtn" id="shareCardBtn">بطاقة نتيجة للمشاركة</button>
+  <img id="shareCardImg" class="hidden" alt="بطاقة نتيجة المباراة">
   <button class="ghostBtn" id="shareBtn2">شارك اللعبة مع صحابك</button>
 </div>
 
