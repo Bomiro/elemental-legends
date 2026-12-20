@@ -10,6 +10,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= Config ================= */
+const GAME_VERSION = '3.0.0'; // Round 20 milestone
+const BOOT_AT = performance.now();
 type ElementId = 'water' | 'earth' | 'fire' | 'air' | 'spirit';
 /* Round 15: fifth playable element «الروح» (unlockable). CORE_ELS are the
    original four (story ladder / boss cycle / tournament rotation); spirit
@@ -4381,10 +4383,10 @@ function renderAchievements() {
     </div>`).join('');
 }
 const DIFF = {
-  easy: { react: 0.85, aggression: 0.42, block: 0.12, dmg: 0.72, skill: 0.4, speed: 0.86, label: 'سهل' },
-  normal: { react: 0.55, aggression: 0.62, block: 0.26, dmg: 0.92, skill: 0.65, speed: 0.97, label: 'عادي' },
+  easy: { react: 0.9, aggression: 0.38, block: 0.1, dmg: 0.68, skill: 0.38, speed: 0.85, label: 'سهل' },
+  normal: { react: 0.55, aggression: 0.6, block: 0.24, dmg: 0.9, skill: 0.65, speed: 0.97, label: 'عادي' },
   hard: { react: 0.34, aggression: 0.82, block: 0.42, dmg: 1.08, skill: 0.9, speed: 1.06, label: 'صعب' },
-  master: { react: 0.2, aggression: 1, block: 0.58, dmg: 1.22, skill: 1.15, speed: 1.14, label: 'سيد العناصر' },
+  master: { react: 0.22, aggression: 0.98, block: 0.55, dmg: 1.18, skill: 1.12, speed: 1.13, label: 'سيد العناصر' },
 };
 
 let announceTimer = 0;
@@ -5335,7 +5337,7 @@ let fusionPromptShown = false;
 function castFusion(f: Fighter, foe: Fighter) {
   const name = fusionName(f.def.id, foe.def.id);
   f.energy = 0;
-  f.cooldowns.sub = f.loadSub === 'B' ? 7 : 9; // costs the sub-bending too
+  f.cooldowns.sub = f.loadSub === 'B' ? 8 : 10; // costs the sub-bending too (R20: slightly longer, fusion was chaining too fast)
   f.avatarState = 6; f.castLock = 1.4; f.invuln = 1.4;
   bark(f, 'exert', true);
   f.play('cheer', false, 0.8);
@@ -5354,7 +5356,7 @@ function castFusion(f: Fighter, foe: Fighter) {
     const pos = base.clone().add(new THREE.Vector3(ox, 0, oz));
     pos.x = clamp(pos.x, -ARENA_R + 2, ARENA_R - 2);
     pos.z = clamp(pos.z, -ARENA_R + 2, ARENA_R - 2);
-    spawnEruption(f, pos, 13, 2.8, 1.0 + i * 0.14, i % 2 === 0, i % 2 === 0 ? f.def.id : foe.def.id);
+    spawnEruption(f, pos, 11.5, 2.8, 1.0 + i * 0.14, i % 2 === 0, i % 2 === 0 ? f.def.id : foe.def.id);
   });
   setTimeout(() => {
     if (phase !== 'fight' || f.dead) return;
@@ -5366,7 +5368,7 @@ function castFusion(f: Fighter, foe: Fighter) {
         const spread = to.clone();
         spread.x += rand(-0.15, 0.15); spread.y += rand(-0.04, 0.13); spread.z += rand(-0.15, 0.15);
         const el = i % 2 === 0 ? f.def.id : foe.def.id;
-        spawnProjectile(f, spread.normalize(), { dmg: 5.6, speed: 27, knock: 4.6, big: i % 2 === 0, kind: 'ult', elOverride: el });
+        spawnProjectile(f, spread.normalize(), { dmg: 5.0, speed: 27, knock: 4.6, big: i % 2 === 0, kind: 'ult', elOverride: el });
         audio.throwEl(el, i % 2 === 0, panOf(f));
       }, i * 115);
     }
@@ -6367,12 +6369,12 @@ async function startMatchInner() {
     ...(mode === 'coop' && ally ? [ally.load(0, cosmetics[allyEl])] : [])]);
   warmUpEffects();
   enemy.isBoss = mode === 'coop' || (mode === 'story' && ladderStage >= 3) || (mode === 'survival' && survivalWave % 5 === 0) || (mode === 'bossrush' && RUSH_STAGES[Math.min(rushStage, RUSH_STAGES.length) - 1].boss) || (mode === 'tower' && towerInfo(towerFloor).boss);
-  enemy.dmgMult = mode === 'coop' ? 1.12 : mode === 'tower' ? 1 + (towerFloor - 1) * 0.045 + (enemy.isBoss ? 0.15 : 0) : mode === 'bossrush' ? 1 + (rushStage - 1) * 0.09 + (enemy.isBoss ? 0.18 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 4 ? 1.32 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
+  enemy.dmgMult = mode === 'coop' ? 1.12 : mode === 'tower' ? 1 + (towerFloor - 1) * 0.038 + (enemy.isBoss ? 0.14 : 0) : mode === 'bossrush' ? 1 + (rushStage - 1) * 0.075 + (enemy.isBoss ? 0.16 : 0) : enemy.isBoss ? 1.3 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.12 : mode === 'daily' && dailyModifier.startsWith('خصم أشرس') ? 1.15 : mode === 'story' && storyChapter === 4 ? 1.32 : mode === 'story' && storyChapter === 3 ? 1.22 : mode === 'story' && storyChapter === 2 ? 1.12 : 1;
   if (mode === 'daily' && dailyModifier.startsWith('طاقة')) player.energy = 55;
   if (mode === 'daily') setTimeout(() => toast(`تحدي اليوم: ${dailyModifier} • ${seasonalActive ? SEASONAL[seasonalActive].name + ': ' + SEASONAL[seasonalActive].desc : ''}`, 4200), 900);
   if (mode === 'story' && storyChapter >= 2) setTimeout(() => toast(`${storyChapter === 4 ? 'ما بعد التوازن' : storyChapter === 3 ? 'الفصل الثالث' : 'الفصل الثاني'} • ${STORY_MOD_INFO[storyModifier].label}: ${STORY_MOD_INFO[storyModifier].desc}`, 3600), 900);
   if (mode === 'survival' && survivalWave % 5 === 0) setTimeout(() => toast(`موجة زعيم! اهزم ${ELEMENTS[enemyEl].title} بمرحلتيه`, 3200), 900);
-  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'coop' ? 2.7 : mode === 'tower' ? (1 + Math.min(1.2, (towerFloor - 1) * 0.07)) * (enemy.isBoss ? 1.35 : 1) : mode === 'bossrush' ? 1.08 + (rushStage - 1) * 0.13 + (enemy.isBoss ? 0.35 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 4 ? 1.38 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
+  enemy.maxHp = Math.round(ELEMENTS[enemyEl].hp * (mode === 'coop' ? 2.7 : mode === 'tower' ? (1 + Math.min(1.05, (towerFloor - 1) * 0.06)) * (enemy.isBoss ? 1.32 : 1) : mode === 'bossrush' ? 1.06 + (rushStage - 1) * 0.11 + (enemy.isBoss ? 0.32 : 0) : enemy.isBoss ? 1.5 : mode === 'survival' ? 1 + (survivalWave - 1) * 0.22 : mode === 'story' && storyChapter === 4 ? 1.38 : mode === 'story' && storyChapter === 3 ? 1.3 : mode === 'story' && storyChapter === 2 ? 1.18 : 1));
   enemy.hp = enemy.maxHp;
   /* Player max HP: boon bonus in survival/tower, glass-cannon cut in run modes */
   player.maxHp = ELEMENTS[playerEl].hp + ((mode === 'survival' || mode === 'tower') ? boons.maxHpBonus : 0);
@@ -8020,8 +8022,54 @@ function syncModeGroup() {
   document.querySelectorAll('#modeGroup button').forEach(b =>
     b.classList.toggle('on', (b as HTMLElement).dataset.v === mode));
 }
+/* Round 20 v3.0 menu coherence: quick play + last-mode resume card */
+function renderQuickRow() {
+  const card = document.getElementById('resumeCard') as HTMLButtonElement | null;
+  if (!card) return;
+  const saved = setupStore.load();
+  const last = typeof saved.mode === 'string' ? saved.mode : '';
+  const extra = towerSave.floor > 1 ? ` • برج: أكمل من الطابق ${towerSave.floor}`
+    : tourney && tourney.champion < 0 ? ' • بطولة جارية لم تنتهِ' : '';
+  if (!last || !(last in MODE_AR)) {
+    if (!extra) { card.classList.add('hidden'); return; }
+    card.innerHTML = `<b>أكمل:</b>${extra.replace(/^ • /, ' ')}`;
+    card.classList.remove('hidden');
+    card.onclick = () => selectModeFromCard(towerSave.floor > 1 ? 'tower' : 'tourney');
+    return;
+  }
+  card.innerHTML = `<b>أكمل آخر نمط:</b> ${MODE_AR[last]}${extra}`;
+  card.classList.remove('hidden');
+  card.onclick = () => selectModeFromCard(last as typeof mode);
+}
+function selectModeFromCard(m: typeof mode) {
+  audio.ensure(); audio.play('uiClick');
+  mode = m; ladderStage = 0; survivalWave = 1;
+  syncModeGroup(); setupStore.save(); refreshMatchup();
+  document.getElementById('modeGroups')?.scrollIntoView({ block: 'center', behavior: settings.reduceMotion ? 'auto' : 'smooth' });
+}
+function wireQuickAndCredits() {
+  document.getElementById('quickPlayBtn')?.addEventListener('click', () => {
+    void enterMatchFullscreen(); audio.ensure(); audio.play('uiConfirm');
+    mode = 'duel'; opponentChoice = 'random'; selectedMap = 'random';
+    syncModeGroup(); setupStore.save(); refreshMatchup();
+    runMod.id = 'none'; runMod.name = '';
+    void startMatch();
+  });
+  const cv = document.getElementById('creditsVersion'); if (cv) cv.textContent = GAME_VERSION;
+  document.getElementById('creditsBtn')?.addEventListener('click', () => { audio.ensure(); audio.play('uiClick'); $('creditsOverlay').classList.remove('hidden'); });
+  document.getElementById('creditsClose')?.addEventListener('click', () => { audio.play('uiBack'); $('creditsOverlay').classList.add('hidden'); });
+  document.getElementById('whatsNewClose')?.addEventListener('click', () => {
+    audio.play('uiConfirm'); $('whatsNewOverlay').classList.add('hidden');
+    try { localStorage.setItem('el-seen-v30', '1'); } catch { /* private mode */ }
+  });
+}
+let whatsNewChecked = false;
+function maybeShowWhatsNew() {
+  if (whatsNewChecked) return; whatsNewChecked = true;
+  try { if (!localStorage.getItem('el-seen-v30')) $('whatsNewOverlay').classList.remove('hidden'); } catch { /* private mode */ }
+}
 function refreshMatchup() {
-  renderRankPanel(); renderLoadoutPanel(); renderArenaEditor();
+  renderRankPanel(); renderLoadoutPanel(); renderArenaEditor(); renderQuickRow();
   renderWeeklyPanel(); renderCoopPanel(); renderReplayPanel(); renderTowerPanel();
   refreshChapterUI();
   renderTrials();
@@ -8245,6 +8293,7 @@ function enterSelect() {
   $('hero').classList.add('hidden');
   if (heroFighter) heroFighter.group.visible = false;
   void showPreview(playerEl);
+  maybeShowWhatsNew();
 }
 
 /* ================= Main loop ================= */
@@ -9861,6 +9910,7 @@ wireSettings();
 wireSavePanel();
 wireTutorial();
 wireShareAch();
+wireQuickAndCredits();
 $('loadEmblems').innerHTML = Object.values(ELEMENTS).map(d => d.icon).join('');
 {
   const tips = [
@@ -10077,6 +10127,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   startGuide, endGuide, guideEvent,
   foeOf: (who: string) => { const f = who === 'ally' ? ally : who === 'enemy' ? enemy : player; if (!f) return null; const t = foeOf(f); return t === player ? 'player' : t === ally ? 'ally' : 'enemy'; },
   state: () => ({ phase, mode, winsP, winsE, round, map: currentMap, playerEl, enemyEl, allyEl }),
+  version: GAME_VERSION, bootMs: Math.round(performance.now() - BOOT_AT), renderQuickRow, maybeShowWhatsNew,
   /* Round 12 performance audit hook: renderer.info after a rendered frame */
   perf() {
     renderFrame();
