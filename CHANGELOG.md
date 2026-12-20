@@ -1,5 +1,33 @@
 # Changelog — أسطورة العناصر / Elemental Legends
 
+## v1.3.0 — Round 3 (2026-12-20): half the download, spirit arena, daily challenge, weather
+- **First-load size cut ~56%**: fighter GLBs Meshopt-compressed (gltf-transform, medium)
+  15.7MB -> 6.9MB total (water 3.48->1.51, earth 3.36->1.59, fire 4.41->2.03,
+  air 4.91->1.79MB); MeshoptDecoder wired in the loader, model URLs versioned (?v=3).
+  Default first load (page+JS gzip+font+preview fighter) ~5.2MB -> ~2.8MB raw.
+- **Caching**: vercel.json immutable cache headers for /models /fonts /assets +
+  service-worker-lite (cache-first immutable assets, network-first page with offline
+  fallback) so repeat visits and rematches cost ~0 data.
+- **7th arena «عالم الأرواح»** (spirit world): teal/violet, floating islands, glowing
+  portal ring, spirit orbs, rune ring; selectable + in the random pool.
+- **Daily challenge mode**: deterministic date seed picks opponent/arena/modifier
+  (harsher enemy / bonus starting energy / faster enemy), hard difficulty, first win
+  of the day recorded.
+- **Characters**: contact-shadow blob grounding (scales/fades with jump height),
+  animated scarf tails, face/hair/eye material tuning, smoother animation blends
+  (0.2s locomotion / 0.1s attacks), victory particle burst, two new outfit variants —
+  «ليلية» night (12 wins) and «أرواح» spirit (16 wins).
+- **Graphics**: guardian statues + hanging lanterns in every arena, ground impact
+  decals (scorch/frost/cracks/swirl, pooled, fade out), projectile trail cones,
+  per-arena weather (rain in water, ash in fire, petals in air, spirit motes,
+  fireflies at night; quality-guarded), photo mode (pause menu, hides HUD, slow orbit).
+- **Robustness**: portrait select screen scrolls (start button no longer clipped),
+  smoke tests passed headless: story stages 1-3 auto-won, survival wave advance,
+  daily seed deterministic, gamepad mapping mock (SHANWAN=PS), settings persistence,
+  quality switching, zero console errors. 2v2 skipped this round: the engine/HUD/
+  lock-on are built around one opponent and Amine has not retested v1.1/v1.2 yet —
+  adding a second AI pair risks regressing the controls he just asked to fix.
+
 ## v1.2.0 — Round 2 (2026-12-20): gameplay depth, modes, music, night arena
 - **New special skill per element** (I / خاص button / RB, 30 energy): water ice spikes
   (damage + slow), earth rock armor (55% damage reduction, 4s), fire meteor (telegraphed
